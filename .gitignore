@@ -44,6 +44,7 @@ composer.lock
 *.sql
 # 2.4.0: the shipped passkey table scripts
 !/src/Resources/sql/webauthn/*.sql
+!/src/Resources/sql/saml/*.sql
 *.sql.gz
 
 # Secrets
