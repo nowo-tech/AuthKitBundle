@@ -133,14 +133,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned as **2.10.0** (minor: SAML 2.0 Service Provider sign-in, opt-in). One new table, no BC break: nothing changes
+until a profile sets `saml.mode: enabled` and a provider row exists. See [SAML.md](SAML.md).
+
 ### Added
 
+- **SAML 2.0 SP sign-in, SP-initiated only** (`profiles.<name>.saml`, `mode: disabled` by default; requires
+  `onelogin/php-saml` `^4.6`, now in `suggest`, with `conflict <4.6`). Routes `nowo_auth_kit_saml_login_start`
+  (`GET /login/saml/{provider}`, optional `login_hint`), `nowo_auth_kit_saml_acs` (`POST /login/saml/{provider}/acs`,
+  HTTP-POST binding, relayed same-site before the session is read) and `nowo_auth_kit_saml_metadata`
+  (`GET /saml/{provider}/metadata`), never localized. Keys `clock_skew` (0-180 s, default 60), `request_lifetime`
+  (60-3600 s, default 600), `start_rate_limit` / `start_rate_window`, `routes.*`.
+- **Entity `SamlProvider`** (table `auth_kit_saml_provider`, attribute and XML mapping, SQL scripts for MySQL, MariaDB,
+  PostgreSQL and SQLite in `src/Resources/sql/saml/`) and `SamlProviderRepository` (`findOneByProvider()`,
+  `findByScope()`): one row per identity provider with a host `scope`, the IdP entity id and HTTP-Redirect SSO URL, two
+  accepted IdP signing certificates in plain with their SHA-256 and validity dates, the SP key pair in two encrypted slots
+  (current, next) with their certificates' expiry in plain columns, the requested NameID format, the attribute mapping
+  (`subject`, `email`, `first_name`, `last_name`, `display_name`, `groups`), `email_verified`, `want_encrypted_assertions`,
+  `link_existing_account` and an MFA first-factor policy (`exempt_when_authn_context` with accepted
+  `AuthnContextClassRef` values). New rows are disabled.
+- **Response checks**: onelogin strict mode plus AuthKit's own exact checks (signature on the Response or the Assertion
+  always required, one assertion, no SHA-1, `InResponseTo` bound to the session's single-use pending request,
+  Destination, Recipient, Audience, Issuer, times with `clock_skew`); encrypted assertions accepted with the current or
+  the next SP key. Refusals carry a reason code, are logged without assertion data and are dispatched as
+  `Saml\Event\SamlResponseRejectedEvent`.
+- **The social pipeline for SAML identities** (`saml:<provider>`): `SocialAccountLinker` (the row's
+  `link_existing_account`; no row: `deny`), host `SocialCallbackStepInterface` steps, `SocialLoginTestHandlerInterface`
+  through `Saml\SamlTestStart`, MFA first-factor rule, rollback guard and the 409 conflict answers.
+  `SocialUserProfile::$samlAssertion` (new optional last constructor argument) carries the checked assertion to host
+  handlers; it is never stored.
+- **Helpers**: `Saml\SamlSpKeyGenerator` (RSA 3072 self-signed pairs), `Saml\SamlIdpMetadataImporter` (entity id, SSO URL
+  and two signing certificates from IdP metadata XML), `Saml\SamlSpMetadata`; `SamlProvider::setNextSpKeyPair()` /
+  `promoteNextSpKeyPair()` for rotation; `SocialLoginTestException::REASON_SAML_DISABLED`.
+- **Hardening of the review** (before release): `want_assertions_signed` and `require_persistent_subject` row flags; a
+  NameID of another format than the row's `name_id_format` is never the subject; identity attributes with several
+  values are refused; SHA-1 is refused in signatures only (OAEP SHA-1 mask digests accepted); CBC-encrypted assertions
+  only inside a Response with exactly one signature, which onelogin verifies before it decrypts (audit ZEG-L1: two
+  Response signatures no longer pass; ZEG-L2: a CBC `EncryptionMethod` nested under `EncryptedData` is found too, and
+  onelogin's own `allowCBCEncryption` policy is off for any other document); IdP certificates RSA ≥ 2048 only; `Saml\SamlIssuerGuard` locks the IdP entity id while
+  `saml:<key>` links exist (flush and metadata import); `SamlIdpMetadataImporter::parse()` dry run returning
+  `Saml\SamlIdpMetadata` (duplicates merged, more than two certificates refused); `force_authn=1` / `forceAuthn`;
+  the refusal code on the request (`_nowo_auth_kit_saml_failure`) before a host `handleFailure()`; a SAML profile
+  requires symfony/lock and, outside `test`, a claim pool that is not in process memory.
+- `EnterpriseSecretEncryptionGuard` also refuses to write a SAML provider row with an SP private key when
+  nowo-tech/doctrine-encrypt-bundle does not encrypt on that manager
+  (`EnterpriseSecretNotEncryptedException::forSamlProvider()`).
 - PHP 8.6 support: `composer.json` allows `>=8.2 <8.7`; CI runs a PHP 8.6 cell and a Symfony 8.2 cell (stable Symfony 8.2.0).
 - Symfony 8.2 authentication proofs on `MfaPendingToken`: `getAuthenticationProofs()` returns none while the sign-in is
   pending (the token never satisfies `IS_AUTHENTICATED_RECENTLY`), `setAuthenticationProofs()` keeps the first
   factor's proof on the wrapped token, and the second step records `otp` (TOTP), `hwk` (passkey) and `mfa` on the
   restored token. Implementing both methods removes the Symfony 8.2 deprecation for tokens without them. On Symfony
   7.4 to 8.1 nothing changes.
+
+### Changed
+
+- `doctrine.register_mapping: auto` also maps the entities for a profile with `saml.mode: enabled`.
 
 ## [2.9.0] - 2026-11-27
 
