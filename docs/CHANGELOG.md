@@ -176,6 +176,12 @@ until a profile sets `saml.mode: enabled` and a provider row exists. See [SAML.m
 - `EnterpriseSecretEncryptionGuard` also refuses to write a SAML provider row with an SP private key when
   nowo-tech/doctrine-encrypt-bundle does not encrypt on that manager
   (`EnterpriseSecretNotEncryptedException::forSamlProvider()`).
+- PHP 8.6 support: `composer.json` allows `>=8.2 <8.7`; CI runs a PHP 8.6 cell and a Symfony 8.2 cell (stable Symfony 8.2.0).
+- Symfony 8.2 authentication proofs on `MfaPendingToken`: `getAuthenticationProofs()` returns none while the sign-in is
+  pending (the token never satisfies `IS_AUTHENTICATED_RECENTLY`), `setAuthenticationProofs()` keeps the first
+  factor's proof on the wrapped token, and the second step records `otp` (TOTP), `hwk` (passkey) and `mfa` on the
+  restored token. Implementing both methods removes the Symfony 8.2 deprecation for tokens without them. On Symfony
+  7.4 to 8.1 nothing changes.
 
 ### Changed
 

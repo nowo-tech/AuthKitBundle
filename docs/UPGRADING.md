@@ -219,6 +219,12 @@ nowo-tech/doctrine-encrypt-bundle encrypting on the entity manager (the SP priva
 profile's `social_login.create_user_if_missing`, `require_verified_email` and `link_existing_account` (the row's own
 `link_existing_account` wins); host `SocialCallbackStepInterface` steps see the provider as `saml:<key>`.
 
+Also in 2.10.0:
+
+- PHP 8.6 is allowed (`>=8.2 <8.7`). Nothing to change in the host.
+- Symfony 8.2: after a second step, the firewall token carries the authentication proofs (`otp` / `hwk` and `mfa`, plus
+  the first factor's), so `IS_AUTHENTICATED_RECENTLY` counts the second step. A pending sign-in has no proof.
+
 ## To 2.9.0
 
 From **2.8.0**:
