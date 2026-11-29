@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.10.0] - 2026-11-29](#2100---2026-11-29)
 - [[2.9.0] - 2026-11-27](#290---2026-11-27)
 - [[2.8.0] - 2026-11-27](#280---2026-11-27)
 - [[2.7.1] - 2026-11-27](#271---2026-11-27)
@@ -132,6 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [[1.0.0] - 2026-06-18](#100---2026-06-18)
 
 ## [Unreleased]
+
+## [2.10.0] - 2026-11-29
 
 Planned as **2.10.0** (minor: SAML 2.0 Service Provider sign-in, opt-in). One new table, no BC break: nothing changes
 until a profile sets `saml.mode: enabled` and a provider row exists. See [SAML.md](SAML.md).
