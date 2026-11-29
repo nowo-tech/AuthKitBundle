@@ -120,13 +120,13 @@ final class SamlResponseValidator
             throw new SamlFailure(SamlFailure::MALFORMED, 'The SAMLResponse is empty, too large or not base64.');
         }
 
-        $this->refuseUnsignedCbc($samlResponse);
+        $allowCbc = $this->refuseUnsignedCbc($samlResponse);
 
         $slots    = $provider->getSpNextPrivateKey() !== null ? [SamlSettingsFactory::SLOT_CURRENT, SamlSettingsFactory::SLOT_NEXT] : [SamlSettingsFactory::SLOT_CURRENT];
         $response = null;
         $failure  = null;
         foreach ($slots as $slot) {
-            [$response, $failure] = SamlServerContext::run($acsUrl, fn (): array => $this->libraryCheck($provider, $samlResponse, $requestId, $acsUrl, $spEntityId, $slot));
+            [$response, $failure] = SamlServerContext::run($acsUrl, fn (): array => $this->libraryCheck($provider, $samlResponse, $requestId, $acsUrl, $spEntityId, $slot, $allowCbc));
             if (!$failure instanceof SamlFailure && $response instanceof Response) {
                 break;
             }
@@ -145,12 +145,18 @@ final class SamlResponseValidator
     /**
      * Before anything is decrypted: CBC data encryption has no integrity of its own, so an EncryptedAssertion encrypted
      * with an `aes*-cbc` algorithm is accepted only inside a signed Response (an Assertion signature sits inside the
-     * ciphertext and cannot protect it; refusing it here leaves no padding oracle). GCM is always accepted. A document
-     * that cannot be read is left to the library (its refusal is the same as before).
+     * ciphertext and cannot protect it; refusing it here leaves no padding oracle). "Signed" means exactly one Response
+     * signature: onelogin verifies that one before it decrypts, while with two or more it skips the early check and
+     * decrypts first (audit ZEG-L1). The library picks the data algorithm from the first `EncryptionMethod` anywhere
+     * under the EncryptedData, so every one is looked at (audit ZEG-L2), and the answer also goes to the library as its
+     * `allowCBCEncryption` policy: whatever node it reads, CBC is not decrypted outside a signed Response. GCM is always
+     * accepted. A document that cannot be read is left to the library (its refusal is the same as before), without CBC.
      *
      * @throws SamlFailure `decryption`
+     *
+     * @return bool whether CBC may be decrypted (exactly one Response signature, verified by the library first)
      */
-    private function refuseUnsignedCbc(string $samlResponse): void
+    private function refuseUnsignedCbc(string $samlResponse): bool
     {
         $internalErrors = libxml_use_internal_errors(true);
 
@@ -163,29 +169,31 @@ final class SamlResponseValidator
             libxml_use_internal_errors($internalErrors);
         }
         if (!$document instanceof DOMDocument) {
-            return;
+            return false;
         }
         $xpath = $this->xpath($document);
-        if ((int) $xpath->evaluate('count(/samlp:Response/ds:Signature)') > 0) {
-            return;
+        if ((int) $xpath->evaluate('count(/samlp:Response/ds:Signature)') === 1) {
+            return true;
         }
-        foreach ($this->nodes($xpath, '/samlp:Response/saml:EncryptedAssertion/xenc:EncryptedData/xenc:EncryptionMethod/@Algorithm') as $algorithm) {
+        foreach ($this->nodes($xpath, '/samlp:Response/saml:EncryptedAssertion/xenc:EncryptedData//xenc:EncryptionMethod/@Algorithm') as $algorithm) {
             if (str_ends_with(strtolower(trim($algorithm->textContent)), '-cbc')) {
                 throw new SamlFailure(SamlFailure::DECRYPTION, 'A CBC-encrypted assertion needs a signed Response.');
             }
         }
+
+        return false;
     }
 
     /**
      * @return array{0: Response|null, 1: SamlFailure|null}
      */
-    private function libraryCheck(SamlProvider $provider, string $samlResponse, string $requestId, string $acsUrl, string $spEntityId, string $slot): array
+    private function libraryCheck(SamlProvider $provider, string $samlResponse, string $requestId, string $acsUrl, string $spEntityId, string $slot, bool $allowCbc): array
     {
         // Malformed XML from the network is a refusal, never a PHP warning (process-wide flag, restored in finally).
         $internalErrors = libxml_use_internal_errors(true);
 
         try {
-            $response = new Response($this->settingsFactory->create($provider, $spEntityId, $acsUrl, $slot), $samlResponse);
+            $response = new Response($this->settingsFactory->create($provider, $spEntityId, $acsUrl, $slot, $allowCbc), $samlResponse);
             if ($response->isValid($requestId)) {
                 return [$response, null];
             }

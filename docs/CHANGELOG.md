@@ -168,7 +168,9 @@ until a profile sets `saml.mode: enabled` and a provider row exists. See [SAML.m
 - **Hardening of the review** (before release): `want_assertions_signed` and `require_persistent_subject` row flags; a
   NameID of another format than the row's `name_id_format` is never the subject; identity attributes with several
   values are refused; SHA-1 is refused in signatures only (OAEP SHA-1 mask digests accepted); CBC-encrypted assertions
-  only inside a signed Response; IdP certificates RSA ≥ 2048 only; `Saml\SamlIssuerGuard` locks the IdP entity id while
+  only inside a Response with exactly one signature, which onelogin verifies before it decrypts (audit ZEG-L1: two
+  Response signatures no longer pass; ZEG-L2: a CBC `EncryptionMethod` nested under `EncryptedData` is found too, and
+  onelogin's own `allowCBCEncryption` policy is off for any other document); IdP certificates RSA ≥ 2048 only; `Saml\SamlIssuerGuard` locks the IdP entity id while
   `saml:<key>` links exist (flush and metadata import); `SamlIdpMetadataImporter::parse()` dry run returning
   `Saml\SamlIdpMetadata` (duplicates merged, more than two certificates refused); `force_authn=1` / `forceAuthn`;
   the refusal code on the request (`_nowo_auth_kit_saml_failure`) before a host `handleFailure()`; a SAML profile

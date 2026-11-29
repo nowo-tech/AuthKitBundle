@@ -79,6 +79,12 @@ One `Nowo\AuthKitBundle\Entity\SamlProvider` row per identity provider (table `a
 `scope` is an opaque host value (tenant, organization id) for `SamlProviderRepository::findByScope()`; AuthKit never
 decides on it. A new row is disabled until `setEnabled(true)`.
 
+Rows are not bound to a profile or a scope at sign-in: whoever may edit a row decides whom its identity provider can
+sign in as. With `email_verified: true` and a `link_existing_account` other than `deny`, the row's identity provider can
+take over any local account with an e-mail it asserts, across tenants; `mfa_first_factor: exempt` also skips the second
+step for it. In a multi-tenant host let organization administrators set these three fields only for e-mail domains
+they verified, and keep them at their defaults otherwise.
+
 | Field | |
 |---|---|
 | `idp_entity_id` | the only accepted `Issuer` |
@@ -267,7 +273,8 @@ onelogin/php-saml runs in strict mode, then AuthKit checks the same document aga
   `NotOnOrAfter` and `SessionNotOnOrAfter` with `clock_skew` (the library also applies its own fixed drift).
 - **encryption**: encrypted assertions are decrypted with the current or the next SP key; RSA 1.5 key transport is
   refused; `want_encrypted_assertions` refuses plain ones. CBC data encryption (`aes*-cbc`) has no integrity of its own:
-  it is accepted only inside a signed Response and refused before decryption otherwise; GCM is always accepted. The SHA-1
+  it is accepted only inside a Response with exactly one signature (verified before decryption) and refused before
+  decryption otherwise, wherever its `EncryptionMethod` sits under `EncryptedData`; GCM is always accepted. The SHA-1
   refusal concerns signatures only (an OAEP key transport naming a SHA-1 mask digest is fine).
 - **XML** is parsed without DTD or external entities; a response over 512 KiB is refused before decoding; parse errors
   never surface as PHP warnings.

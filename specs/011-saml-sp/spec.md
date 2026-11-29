@@ -184,8 +184,9 @@ assertion data.
 - **S-11** No per-request state in services (REQ-RUNTIME-003, FrankenPHP worker mode); onelogin's static URL helpers
   are pinned to the ACS URL for one validation and restored.
 
-- **S-12** (review) SHA-1 refused in signatures only; CBC data encryption only inside a signed Response (checked before
-  decryption); IdP certificates RSA ≥ 2048; identity attributes with several values refused; a SAML profile needs
+- **S-12** (review) SHA-1 refused in signatures only; CBC data encryption only inside a Response with exactly one
+  signature (checked before decryption, every `EncryptionMethod` under `EncryptedData`, and onelogin's
+  `allowCBCEncryption` off otherwise; audit ZEG-L1/L2); IdP certificates RSA ≥ 2048; identity attributes with several values refused; a SAML profile needs
   symfony/lock and, outside `test`, a claim pool that is not in process memory; the claim lives `request_lifetime` +
   180 s + 60 s and an unreachable store fails closed; the refusal code is on the request
   (`_nowo_auth_kit_saml_failure`) and the event is dispatched before a host `handleFailure()`.

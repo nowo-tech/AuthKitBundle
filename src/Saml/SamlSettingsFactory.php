@@ -15,7 +15,8 @@ use RobRichards\XMLSecLibs\XMLSecurityKey;
 /**
  * The onelogin/php-saml settings of one provider row (2.10.0), always strict: signed AuthnRequests (RSA-SHA256), the
  * Destination required and matched, unsolicited responses with an InResponseTo refused, schema validation, RSA 1.5 key
- * transport refused, both IdP certificates accepted for the signature. A signature on the Response or the Assertion
+ * transport refused, CBC data encryption refused unless the caller allows it (a once-signed Response), both IdP
+ * certificates accepted for the signature. A signature on the Response or the Assertion
  * is always required by the library (`NO_SIGNATURE_FOUND`), so `wantMessagesSigned` stays off and `wantAssertionsSigned`
  * follows the row's `want_assertions_signed` (default off: IdPs sign one or the other); {@see SamlResponseValidator}
  * checks both again. Stateless.
@@ -30,12 +31,14 @@ final class SamlSettingsFactory
 
     /**
      * @param string $slot which SP key decrypts ({@see self::SLOT_CURRENT} signs AuthnRequests and is published first)
+     * @param bool $allowCbcEncryption whether a CBC-encrypted assertion may be decrypted (only inside a Response with
+     *                                 exactly one signature, which the library verifies before it decrypts)
      *
      * @throws Error when the row's values are refused by the library
      */
-    public function create(SamlProvider $provider, string $spEntityId, string $acsUrl, string $slot = self::SLOT_CURRENT): Settings
+    public function create(SamlProvider $provider, string $spEntityId, string $acsUrl, string $slot = self::SLOT_CURRENT, bool $allowCbcEncryption = false): Settings
     {
-        return new Settings($this->toArray($provider, $spEntityId, $acsUrl, $slot));
+        return new Settings($this->toArray($provider, $spEntityId, $acsUrl, $slot, $allowCbcEncryption));
     }
 
     /**
@@ -43,7 +46,7 @@ final class SamlSettingsFactory
      *
      * @return array<string, mixed>
      */
-    public function toArray(SamlProvider $provider, string $spEntityId, string $acsUrl, string $slot = self::SLOT_CURRENT): array
+    public function toArray(SamlProvider $provider, string $spEntityId, string $acsUrl, string $slot = self::SLOT_CURRENT, bool $allowCbcEncryption = false): array
     {
         $next        = $slot === self::SLOT_NEXT;
         $certificate = (string) ($next ? $provider->getSpNextCertificate() : $provider->getSpCertificate());
@@ -92,7 +95,9 @@ final class SamlSettingsFactory
                 'signatureAlgorithm'                         => XMLSecurityKey::RSA_SHA256,
                 'digestAlgorithm'                            => XMLSecurityDSig::SHA256,
                 'allowRSA15KeyTransport'                     => false,
-                'lowercaseUrlencoding'                       => false,
+                // Audit ZEG-L2: CBC has no integrity; decrypted only under a Response signature verified first.
+                'allowCBCEncryption'   => $allowCbcEncryption,
+                'lowercaseUrlencoding' => false,
             ],
         ];
     }

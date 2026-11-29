@@ -103,6 +103,62 @@ final class SamlResponseValidatorTest extends TestCase
         }
     }
 
+    /**
+     * Audit ZEG-L1: with two Response signatures onelogin skips its verify-before-decrypt step, so a CBC ciphertext is
+     * refused before anything is decrypted (not later, as a signature error after decryption).
+     */
+    public function testCbcEncryptionIsRefusedBeforeDecryptionWithTwoResponseSignatures(): void
+    {
+        $builder                             = $this->builder();
+        $builder->encryptForCertificate      = SamlKeys::pair('sp')['cert'];
+        $builder->encryptionAlgorithm        = XMLSecurityKey::AES256_CBC;
+        $builder->sign                       = 'response';
+        $builder->duplicateResponseSignature = true;
+
+        try {
+            $this->validate($builder);
+            self::fail('A CBC assertion under two Response signatures was accepted.');
+        } catch (SamlFailure $failure) {
+            self::assertSame(SamlFailure::DECRYPTION, $failure->reason);
+            self::assertSame('A CBC-encrypted assertion needs a signed Response.', $failure->getMessage());
+        }
+
+        // The same document with GCM goes to the library, which refuses the two signatures.
+        $builder->encryptionAlgorithm = XMLSecurityKey::AES256_GCM;
+        $this->assertRefused(SamlFailure::SIGNATURE, $builder);
+    }
+
+    /**
+     * Audit ZEG-L2: the library takes the data algorithm from the first EncryptionMethod anywhere under EncryptedData,
+     * so a nested CBC method of an unsigned Response is refused before decryption too.
+     */
+    public function testANestedCbcEncryptionMethodIsRefusedBeforeDecryption(): void
+    {
+        $builder                        = $this->builder();
+        $builder->encryptForCertificate = SamlKeys::pair('sp')['cert'];
+        $builder->encryptionAlgorithm   = XMLSecurityKey::AES256_CBC;
+        $builder->nestEncryptionMethod  = true;
+
+        try {
+            $this->validate($builder);
+            self::fail('A nested CBC method of an unsigned Response was accepted.');
+        } catch (SamlFailure $failure) {
+            self::assertSame(SamlFailure::DECRYPTION, $failure->reason);
+            self::assertSame('A CBC-encrypted assertion needs a signed Response.', $failure->getMessage());
+        }
+    }
+
+    /**
+     * Audit ZEG-L2: the library's own CBC policy follows AuthKit's answer (off unless allowed for a once-signed Response).
+     */
+    public function testTheLibraryRefusesCbcUnlessAllowed(): void
+    {
+        $factory = new SamlSettingsFactory();
+        self::assertFalse($factory->toArray(SamlProviders::acme(), self::ENTITY, self::ACS)['security']['allowCBCEncryption']);
+        self::assertFalse($factory->create(SamlProviders::acme(), self::ENTITY, self::ACS)->getSecurityData()['allowCBCEncryption']);
+        self::assertTrue($factory->create(SamlProviders::acme(), self::ENTITY, self::ACS, SamlSettingsFactory::SLOT_CURRENT, true)->getSecurityData()['allowCBCEncryption']);
+    }
+
     public function testASignedAssertionCanBeRequired(): void
     {
         $provider      = SamlProviders::acme()->setWantAssertionsSigned(true);

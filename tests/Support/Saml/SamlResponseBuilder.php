@@ -81,6 +81,12 @@ final class SamlResponseBuilder
     /** A second, unsigned assertion next to the signed one (signature wrapping). */
     public bool $wrap = false;
 
+    /** The (signed) Response carries a copy of its signature (two Response signatures). */
+    public bool $duplicateResponseSignature = false;
+
+    /** The data EncryptionMethod of an encrypted assertion is nested one level down (not a child of EncryptedData). */
+    public bool $nestEncryptionMethod = false;
+
     /** The NameID is changed after signing. */
     public bool $tamper = false;
 
@@ -157,6 +163,9 @@ final class SamlResponseBuilder
         $xml = (string) $document->saveXML($root);
         if ($this->sign === 'response' || $this->sign === 'both') {
             $xml = $this->signed($xml);
+        }
+        if ($this->duplicateResponseSignature) {
+            $xml = $this->withDuplicatedSignature($xml);
         }
 
         return base64_encode($xml);
@@ -242,6 +251,17 @@ final class SamlResponseBuilder
         return (string) $document->saveXML($root);
     }
 
+    private function withDuplicatedSignature(string $xml): string
+    {
+        $document = new DOMDocument();
+        $document->loadXML($xml);
+        $root      = $document->documentElement ?? throw new RuntimeException('No response element.');
+        $signature = $root->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'Signature')->item(0) ?? throw new RuntimeException('No signature.');
+        $root->insertBefore($signature->cloneNode(true), $signature->nextSibling);
+
+        return (string) $document->saveXML($root);
+    }
+
     private function encrypted(DOMDocument $document, DOMNode $assertion): DOMElement
     {
         $wrapper = $document->createElementNS(Constants::NS_SAML, 'saml:EncryptedAssertion');
@@ -257,6 +277,13 @@ final class SamlResponseBuilder
         $encryption->type = XMLSecEnc::Element;
         $encryption->encryptKey($public, $symmetric);
         $encryption->encryptNode($symmetric);
+        if ($this->nestEncryptionMethod) {
+            $data   = $wrapper->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#', 'EncryptedData')->item(0) ?? throw new RuntimeException('No encrypted data.');
+            $method = $data->firstChild ?? throw new RuntimeException('No encryption method.');
+            $nest   = $document->createElementNS('urn:example:nest', 'n:Nest');
+            $data->insertBefore($nest, $method);
+            $nest->appendChild($method);
+        }
         if ($this->oaepSha1Digest) {
             foreach ($wrapper->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#', 'EncryptedKey') as $key) {
                 $method = $key->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#', 'EncryptionMethod')->item(0);
