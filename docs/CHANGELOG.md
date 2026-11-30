@@ -134,6 +134,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: Symfony 8.2.
+
+
 ## [2.10.0] - 2026-11-29
 
 Planned as **2.10.0** (minor: SAML 2.0 Service Provider sign-in, opt-in). One new table, no BC break: nothing changes
