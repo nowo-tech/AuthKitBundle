@@ -1,6 +1,6 @@
 {
     "name": "nowo-tech/auth-kit-demo-symfony8",
-    "description": "Demo for Auth Kit Bundle - Symfony 8.1",
+    "description": "Demo for Auth Kit Bundle - Symfony 8.2",
     "type": "project",
     "license": "MIT",
     "repositories": [
@@ -26,21 +26,21 @@
         "nowo-tech/password-toggle-bundle": "^2.0",
         "nowo-tech/ui-kit-bundle": "^2.60",
         "nowo-tech/user-kit-bundle": "^1.13",
-        "symfony/asset": "8.1.*",
-        "symfony/console": "8.1.*",
-        "symfony/dotenv": "8.1.*",
+        "symfony/asset": "8.2.*",
+        "symfony/console": "8.2.*",
+        "symfony/dotenv": "8.2.*",
         "symfony/flex": "2.11.*",
-        "symfony/form": "8.1.*",
-        "symfony/framework-bundle": "8.1.*",
-        "symfony/http-client": "8.1.*",
-        "symfony/lock": "8.1.*",
-        "symfony/runtime": "8.1.*",
-        "symfony/security-bundle": "8.1.*",
-        "symfony/translation": "8.1.*",
-        "symfony/twig-bundle": "8.1.*",
+        "symfony/form": "8.2.*",
+        "symfony/framework-bundle": "8.2.*",
+        "symfony/http-client": "8.2.*",
+        "symfony/lock": "8.2.*",
+        "symfony/runtime": "8.2.*",
+        "symfony/security-bundle": "8.2.*",
+        "symfony/translation": "8.2.*",
+        "symfony/twig-bundle": "8.2.*",
         "symfony/ux-icons": "^3.1",
-        "symfony/validator": "8.1.*",
-        "symfony/yaml": "8.1.*",
+        "symfony/validator": "8.2.*",
+        "symfony/yaml": "8.2.*",
         "twig/extra-bundle": "^3.12",
         "twig/string-extra": "^3.12"
     },
@@ -48,10 +48,10 @@
         "nowo-tech/hot-reload-bundle": "^1.4",
         "nowo-tech/twig-inspector-bundle": "^1.2",
         "phpunit/phpunit": "11.5.*",
-        "symfony/browser-kit": "8.1.*",
-        "symfony/css-selector": "8.1.*",
-        "symfony/debug-bundle": "8.1.*",
-        "symfony/web-profiler-bundle": "8.1.*"
+        "symfony/browser-kit": "8.2.*",
+        "symfony/css-selector": "8.2.*",
+        "symfony/debug-bundle": "8.2.*",
+        "symfony/web-profiler-bundle": "8.2.*"
     },
     "config": {
         "allow-plugins": {
@@ -101,7 +101,7 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": "8.1.*"
+            "require": "8.2.*"
         }
     },
     "minimum-stability": "dev",
