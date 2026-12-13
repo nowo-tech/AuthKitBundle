@@ -134,6 +134,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Form login on the bare twin (`POST /login`, route `nowo_auth_kit_login_unlocalized`) with `locale.in_path: both` +
+  `unlocalized: serve` and the firewall `check_path` on the canonical `nowo_auth_kit_login`: the request reached the
+  login page (200) instead of the authenticator. On Symfony 7.4.26 and 8.2.1, `HttpUtils` only accepts a route name
+  that designates the matched route, so a POST to the unlocalized twin is no longer recognised as the check path.
+  AuthKit now decorates `security.http_utils` so a firewall path naming an
+  AuthKit profile route also matches exactly its bare twin in that mode, on every Symfony version (`/login` and every
+  `/{_locale}/login` authenticate).
+  CSRF, throttling and remember-me are unchanged (they stay in the authenticators); no host configuration change.
+
 ### Changed
 
 - Dependency updates (2026-12). A failed social sign-in now also drops the remember-me cookies that Symfony 7.4.26+ lists in the request, so no live cookie of the rolled-back account leaves.
