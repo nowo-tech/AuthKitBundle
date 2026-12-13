@@ -7,6 +7,8 @@ namespace Nowo\AuthKitBundle\Tests\Unit\Security;
 use Nowo\AuthKitBundle\Security\UnlocalizedTwinHttpUtils;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\Matcher\UrlMatcher;
@@ -97,6 +99,25 @@ final class UnlocalizedTwinHttpUtilsTest extends TestCase
         self::assertSame('http://localhost/en/login', $utils->createRedirectResponse($request, 'nowo_auth_kit_login', 303)->getTargetUrl());
         self::assertSame(303, $utils->createRedirectResponse($request, '/home', 303)->getStatusCode());
         self::assertSame('/home', $utils->createRequest($request, '/home')->getPathInfo());
+    }
+
+    /**
+     * The parent is built without a generator or matcher: a public HttpUtils method added by Symfony and not
+     * delegated would run against them. Every public method must be one this decorator overrides.
+     */
+    public function testEveryPublicHttpUtilsMethodIsOverridden(): void
+    {
+        $public = static fn (ReflectionClass $class): array => array_values(array_filter(
+            array_map(static fn (ReflectionMethod $method): string => $method->getName(), $class->getMethods(ReflectionMethod::IS_PUBLIC)),
+            static fn (string $name): bool => $name !== '__construct',
+        ));
+        $parent = $public(new ReflectionClass(HttpUtils::class));
+        sort($parent);
+
+        self::assertSame(['checkRequestPath', 'createRedirectResponse', 'createRequest', 'generateUri'], $parent);
+        foreach ($parent as $name) {
+            self::assertSame(UnlocalizedTwinHttpUtils::class, (new ReflectionMethod(UnlocalizedTwinHttpUtils::class, $name))->getDeclaringClass()->getName(), $name);
+        }
     }
 
     private function utils(): UnlocalizedTwinHttpUtils

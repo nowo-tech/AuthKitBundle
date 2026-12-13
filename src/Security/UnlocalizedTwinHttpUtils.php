@@ -21,11 +21,14 @@ use function is_string;
  * logout.path, login_link check_route, …) also matches that route's bare twin when locale.in_path is "both" and
  * locale.unlocalized is "serve".
  *
- * Symfony matches a route-name path against the matched route ({@code _route}). The bare twin
- * ("nowo_auth_kit_login_unlocalized", "/login") is a different route from the canonical "/{_locale}/login", and
- * Symfony 7.4.26 / 8.2.1 only accept another route name when it is the very same route (HttpUtils::targetsMatchedRoute),
- * so "POST /login" reached the login page instead of the authenticator. The twin serves the same controller with
- * locale.default: it is the same page, so it is the same firewall path.
+ * The bare twin ("nowo_auth_kit_login_unlocalized", "/login") is a different route from the canonical
+ * "/{_locale}/login". On Symfony 7.4.26 and 8.2.1, HttpUtils only accepts a route name that designates the matched
+ * route (HttpUtils::targetsMatchedRoute), so a POST to the unlocalized twin is no longer recognised as the check path.
+ * This decorator accepts exactly the AuthKit twin of the configured path, on every Symfony version. The twin serves
+ * the same controller with locale.default: it is the same page, so it is the same firewall path.
+ *
+ * Every public method of HttpUtils is overridden and delegated (the parent is built without a generator or matcher);
+ * UnlocalizedTwinHttpUtilsTest fails when Symfony adds one.
  *
  * Only the route names of the AuthKit profiles are widened; every other path, and every other HttpUtils call, goes to
  * the decorated service unchanged. CSRF, throttling and remember-me stay in the authenticators.

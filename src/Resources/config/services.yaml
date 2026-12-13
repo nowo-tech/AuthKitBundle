@@ -260,7 +260,8 @@ services:
             $unlocalizedRouteSuffix: '%nowo_auth_kit.locale.unlocalized_route_suffix%'
 
     # 2.10.1: with in_path both + unlocalized serve, a firewall path naming an AuthKit route (form_login check_path,
-    # logout.path, ...) also matches its bare twin ("POST /login"), on Symfony 7.4.26+ / 8.2.1+ too.
+    # logout.path, ...) also matches exactly its bare twin ("POST /login"), on every Symfony version (7.4.26 / 8.2.1
+    # HttpUtils only accept a route name that designates the matched route).
     Nowo\AuthKitBundle\Security\UnlocalizedTwinHttpUtils:
         decorates: security.http_utils
         decoration_on_invalid: ignore

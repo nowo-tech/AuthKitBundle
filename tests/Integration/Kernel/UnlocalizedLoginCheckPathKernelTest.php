@@ -71,6 +71,33 @@ final class UnlocalizedLoginCheckPathKernelTest extends WebTestCase
         self::assertFalse($this->isSignedIn());
     }
 
+    public function testAGetWithCredentialsOnTheBareTwinDoesNotAuthenticate(): void
+    {
+        $crawler = $this->client->request('GET', '/login');
+        $values  = $crawler->filter('[data-nowo-ui-region="form"]')->form([
+            'login_form[_username]' => 'ada@example.com',
+            'login_form[_password]' => 'old-password-123',
+        ])->getPhpValues();
+
+        $this->client->request('GET', '/login', $values);
+
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->isSignedIn());
+    }
+
+    public function testTheSessionIdMigratesOnLoginViaTheBareTwin(): void
+    {
+        $this->client->request('GET', '/login');
+        $before = $this->client->getRequest()->getSession()->getId();
+        self::assertNotSame('', $before);
+
+        $this->postLogin('/login', 'old-password-123');
+        self::assertResponseRedirects('/home');
+
+        self::assertTrue($this->isSignedIn());
+        self::assertNotSame($before, $this->client->getRequest()->getSession()->getId());
+    }
+
     #[DataProvider('loginPaths')]
     public function testAForgedCsrfTokenIsRejectedOn(string $path): void
     {
