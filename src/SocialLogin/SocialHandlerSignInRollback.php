@@ -147,6 +147,9 @@ final readonly class SocialHandlerSignInRollback
     private function undo(Request $request, ?TokenInterface $before, TokenInterface $failed, array $snapshot): void
     {
         $request->attributes->remove(RememberMeResponseListener::COOKIE_ATTR_NAME);
+        // Symfony 7.4.26+ and 8.x also list the cookie of every remember-me handler called during the request here (a
+        // literal: the constant does not exist on the older 7.4 patch releases the bundle still supports).
+        $request->attributes->remove('_security_remember_me_cookies');
         if ($before instanceof TokenInterface) {
             $this->restore($request, $before, $failed, $snapshot);
 
