@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.10.1] - 2026-12-14](#2101---2026-12-14)
 - [[2.10.0] - 2026-11-29](#2100---2026-11-29)
 - [[2.9.0] - 2026-11-27](#290---2026-11-27)
 - [[2.8.0] - 2026-11-27](#280---2026-11-27)
@@ -134,6 +135,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-12-14
+
 ### Fixed
 
 - Form login on the bare twin (`POST /login`, route `nowo_auth_kit_login_unlocalized`) with `locale.in_path: both` +
@@ -149,7 +152,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dependency updates (2026-12). A failed social sign-in now also drops the remember-me cookies that Symfony 7.4.26+ lists in the request, so no live cookie of the rolled-back account leaves.
 - Demo: Symfony 8.2.
-
 
 ## [2.10.0] - 2026-11-29
 
