@@ -145,6 +145,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependency updates (2026-12). A failed social sign-in now also drops the remember-me cookies that Symfony 7.4.26+ lists in the request, so no live cookie of the rolled-back account leaves.
 - Demo: Symfony 8.2.
 
 
