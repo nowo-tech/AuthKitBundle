@@ -19,6 +19,8 @@ class MfaAccountKernelTest extends MfaKernelTestCase
 {
     public function testTrustedDeviceSkipsTheCodeUntilForgotten(): void
     {
+        // The browser's cookie jar checks the cookie lifetime against the real clock, so the mock clock follows it.
+        $this->clock()->modify(gmdate('Y-m-d H:i:s') . ' UTC');
         $this->signIn('member@example.com', 'member-password-123');
         [$secret] = $this->enrol();
         $this->client->request('GET', '/logout');

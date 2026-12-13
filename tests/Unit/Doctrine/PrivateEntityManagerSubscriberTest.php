@@ -83,7 +83,7 @@ final class PrivateEntityManagerSubscriberTest extends TestCase
         $events->command($outer);
         self::assertSame(3, $this->clears());
         $events->terminate(new Command('app:stray'));
-        self::assertSame(3, $this->clears()); // @phpstan-ignore staticMethod.alreadyNarrowedType (changed by the dispatcher)
+        self::assertSame(3, $this->clears());
         $events->terminate($outer);
         self::assertSame(4, $this->clears());
         $events->terminate(new Command('app:stray'));
