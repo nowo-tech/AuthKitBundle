@@ -134,6 +134,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Form login on the bare twin (`POST /login`, route `nowo_auth_kit_login_unlocalized`) with `locale.in_path: both` +
+  `unlocalized: serve` and the firewall `check_path` on the canonical `nowo_auth_kit_login`: the request reached the
+  login page (200) instead of the authenticator on Symfony 7.4.26+ / 8.2.1+, whose `HttpUtils` only accepts another
+  route name when it is the very same route. AuthKit now decorates `security.http_utils` so a firewall path naming an
+  AuthKit profile route also matches its bare twin in that mode (`/login` and every `/{_locale}/login` authenticate).
+  CSRF, throttling and remember-me are unchanged (they stay in the authenticators); no host configuration change.
+
 ### Changed
 
 - Demo: Symfony 8.2.

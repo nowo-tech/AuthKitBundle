@@ -808,6 +808,9 @@ When `in_path: both`:
 
 - `unlocalized: redirect` — bare URL redirects to `/{default}/…` (or current request locale via `auth_kit_route_params()`).
 - `unlocalized: serve` — bare URL renders with `_locale = locale.default`. `UnlocalizedDefaultLocaleSubscriber` (priority `14`) re-applies `locale.default` on each request so a stale warmed route cache cannot stick a wrong locale on `/login` (image build vs runtime `DEFAULT_LOCALE`).
+  A firewall path given as an AuthKit route name (`form_login.check_path: nowo_auth_kit_login`, `logout.path`, …)
+  also matches its bare twin (2.10.1+, `UnlocalizedTwinHttpUtils` decorates `security.http_utils`), so `POST /login`
+  and `POST /{_locale}/login` both authenticate on every supported Symfony version.
 
 `unlocalized_route_suffix` (1.30+) names the bare twins: an application whose routes are already called
 `web.security.login` (localized) and `web.security.login.default` (bare) sets `.default` and keeps its route names
