@@ -30,7 +30,8 @@ use const FILTER_VALIDATE_EMAIL;
  *   exception: it deletes data, so an out-of-range stored value is kept as invalid and the purge fails closed.
  * - A stored timeout / max duration pair whose total limit is below the idle timeout is ignored as a pair.
  * - A stored sender must be an e-mail address (`address` or `Name <address>`); a stored issuer at most 64 characters;
- *   control characters are refused. Anything else is ignored with a warning.
+ *   invalid UTF-8 and control, format (bidi, zero-width) and separator characters are refused. Anything else is
+ *   ignored with a warning.
  * - A store that cannot be read never breaks a sign-in: the bundle configuration applies, the purge age is marked
  *   unavailable (the purge deletes nothing rather than fall back to another window), and a warning with the exception
  *   class only is logged.
@@ -188,7 +189,7 @@ final readonly class InstanceSettingsAuthKitConfigProvider implements AuthKitCon
     }
 
     /**
-     * A stored text, trimmed; null when empty, or when it holds a control character (warned).
+     * A stored text, trimmed; null when empty, or when it is not plain text ({@see AuthKitConfig::isPlainText()}, warned).
      */
     private function text(string $field): ?string
     {
@@ -197,7 +198,7 @@ final readonly class InstanceSettingsAuthKitConfigProvider implements AuthKitCon
         if ($value === '') {
             return null;
         }
-        if (preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+        if (!AuthKitConfig::isPlainText($value)) {
             $this->rejected($field);
 
             return null;

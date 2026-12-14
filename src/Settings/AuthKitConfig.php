@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Settings;
 
 use function is_finite;
 use function max;
+use function mb_check_encoding;
 use function min;
 use function preg_match;
 use function strlen;
@@ -20,8 +21,11 @@ use function trim;
  *   open-ended); `http_client_max_duration` is never below `http_client_timeout`;
  * - `invitations_purge_after_days` deletes data, so it is never clamped: a value outside 1..3650 (or a store that
  *   could not be read) makes {@see self::invitationsPurgeAfterDays()} throw, and the purge deletes nothing;
- * - the sender and the MFA issuer lose nothing silently: a value with a control character (header injection) or over
- *   the length limit is dropped (null) and the caller uses the configured value.
+ * - the sender and the MFA issuer are plain text: a value that is not valid UTF-8, has a control, format (bidi
+ *   override, zero-width), line- or paragraph-separator character (header and display spoofing), or is over the length
+ *   limit is dropped (null). Null means the mailer default sender and the "App" issuer. The Instance Settings provider
+ *   checks a stored value first and keeps the configured one instead; with `source: config` or a host provider an
+ *   invalid configured `from` therefore falls back to the mailer default (before 2.11 it reached the mailer as is).
  */
 final readonly class AuthKitConfig
 {
@@ -59,6 +63,9 @@ final readonly class AuthKitConfig
 
     /** Longest accepted sender (`Name <address>`) and MFA issuer. */
     public const MAX_TEXT_LENGTH = 320;
+
+    /** Characters a sender or issuer never contains: controls, format (bidi, zero-width), line and paragraph separators. */
+    public const UNSAFE_TEXT_PATTERN = '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u';
 
     private float $httpClientTimeout;
     private float $httpClientMaxDuration;
@@ -253,10 +260,18 @@ final readonly class AuthKitConfig
             return null;
         }
         $value = trim($value);
-        if ($value === '' || strlen($value) > self::MAX_TEXT_LENGTH || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+        if ($value === '' || strlen($value) > self::MAX_TEXT_LENGTH || !self::isPlainText($value)) {
             return null;
         }
 
         return $value;
+    }
+
+    /**
+     * ZJN-2: valid UTF-8 without control, format (bidi override, zero-width), line- or paragraph-separator characters.
+     */
+    public static function isPlainText(string $value): bool
+    {
+        return mb_check_encoding($value, 'UTF-8') && preg_match(self::UNSAFE_TEXT_PATTERN, $value) !== 1;
     }
 }

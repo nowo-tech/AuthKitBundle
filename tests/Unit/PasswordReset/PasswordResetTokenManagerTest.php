@@ -21,12 +21,15 @@ use Nowo\AuthKitBundle\Tests\Stub\ParentTestUser;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\PropertyAccess\PropertyAccessor;
 
+use function array_values;
 use function hash;
+use function microtime;
 use function strlen;
 
 final class PasswordResetTokenManagerTest extends TestCase
@@ -63,6 +66,65 @@ final class PasswordResetTokenManagerTest extends TestCase
 
         self::assertSame('2026-12-01 10:10:00', $manager->createForUser($user)->expiresAt->format('Y-m-d H:i:s'));
         self::assertSame('2026-12-01 10:20:00', $manager->createForUser($user)->expiresAt->format('Y-m-d H:i:s'));
+    }
+
+    /**
+     * ZJN-1: a code issued while the runtime lifetime was one day keeps a one-day attempt window after the setting is
+     * lowered to one hour, so the max_code_attempts budget is not refilled every hour of the credential's life.
+     */
+    public function testTheAttemptWindowCoversACodeIssuedWithAHigherLifetime(): void
+    {
+        $user = new TestUser();
+        $user->setEmail('user@example.com');
+        $registry = $this->profileRegistry('code');
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->method('current')->willReturnOnConsecutiveCalls(new AuthKitConfig(passwordResetTokenTtl: 86400), new AuthKitConfig(passwordResetTokenTtl: 3600));
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->method('findBy')->willReturn([$user]);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturn($repository);
+        $cache   = new ArrayAdapter();
+        $clock   = new MockClock('2026-12-01 10:00:00');
+        $manager = new PasswordResetTokenManager(
+            $entityManager,
+            new PropertyAccessor(),
+            new PasswordResetUserResolver($entityManager, $registry),
+            $registry,
+            $clock,
+            new AuthKitAttemptLimiter($cache),
+            settings: $settings,
+        );
+
+        $manager->createForUser($user);
+        $clock->sleep(3600);
+
+        self::assertNull($manager->resolveUserByIdentifierAndCode('user@example.com', 'wrong!'));
+        self::assertEqualsWithDelta(82800, self::counterLifetime($cache), 5);
+    }
+
+    public function testTheAttemptWindowNeverGoesBelowTheConfiguredLifetime(): void
+    {
+        $user = new TestUser();
+        $user->setEmail('user@example.com');
+        $user->setPasswordResetToken(hash('sha256', '123456'));
+        $user->setPasswordResetExpiresAt(new DateTimeImmutable('2026-12-01 10:01:00'));
+        $registry   = $this->profileRegistry('code', ['password_reset' => ['token_ttl' => 1800]]);
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->method('findBy')->willReturn([$user]);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturn($repository);
+        $cache   = new ArrayAdapter();
+        $manager = new PasswordResetTokenManager(
+            $entityManager,
+            new PropertyAccessor(),
+            new PasswordResetUserResolver($entityManager, $registry),
+            $registry,
+            new MockClock('2026-12-01 10:00:00'),
+            new AuthKitAttemptLimiter($cache),
+        );
+
+        self::assertNull($manager->resolveUserByIdentifierAndCode('user@example.com', '000000'));
+        self::assertEqualsWithDelta(1800, self::counterLifetime($cache), 5);
     }
 
     public function testResolveUserByLinkToken(): void
@@ -477,6 +539,18 @@ final class PasswordResetTokenManagerTest extends TestCase
 
         $manager = $this->createManager('code', $entityManager);
         self::assertNull($manager->resolveUserByIdentifierAndCode('user@example.com', '123456'));
+    }
+
+    /**
+     * Seconds left on the only attempt counter in the pool (the limiter sets its window as the item lifetime).
+     */
+    public static function counterLifetime(ArrayAdapter $cache): float
+    {
+        $expiries = (new ReflectionProperty(ArrayAdapter::class, 'expiries'))->getValue($cache);
+        self::assertIsArray($expiries);
+        self::assertCount(1, $expiries);
+
+        return (float) array_values($expiries)[0] - microtime(true);
     }
 
     /**

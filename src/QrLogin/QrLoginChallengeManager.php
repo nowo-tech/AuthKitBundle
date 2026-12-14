@@ -62,7 +62,10 @@ class QrLoginChallengeManager
     }
 
     /**
-     * @return array{challenge: QrLoginChallenge, cookie_value: string, approve_token: string}
+     * 2.11 (ZJN-6): `ttl` is the challenge lifetime this call used (asked once from the settings port), so the desktop
+     * cookie lives exactly as long as the challenge; it is optional for overrides written before 2.11.
+     *
+     * @return array{challenge: QrLoginChallenge, cookie_value: string, approve_token: string, ttl?: int}
      */
     public function create(Request $request, ?string $profileName = null): array
     {
@@ -97,6 +100,7 @@ class QrLoginChallengeManager
             'challenge'     => $challenge,
             'cookie_value'  => $cookieValue,
             'approve_token' => $approveToken,
+            'ttl'           => $ttl,
         ];
     }
 

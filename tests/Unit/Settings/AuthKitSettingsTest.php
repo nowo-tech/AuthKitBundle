@@ -14,9 +14,13 @@ use function array_map;
 use function file_get_contents;
 use function is_array;
 use function iterator_to_array;
+use function preg_match_all;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strpos;
+use function strstr;
+use function substr;
 
 /**
  * 2.11 (REQ-RUNTIME-004 rules 5 and 6): the declared settings, the docs table and the Instance Settings section agree,
@@ -60,10 +64,14 @@ final class AuthKitSettingsTest extends TestCase
     public function testEveryDeclaredSettingIsInTheConfigurationTable(): void
     {
         $doc = (string) file_get_contents(__DIR__ . '/../../../docs/CONFIGURATION.md');
+        $doc = (string) strstr((string) strstr($doc, '## Runtime settings (runtime_settings)'), '## Templates', true);
 
         foreach (AuthKitSettings::SETTINGS as $key => $setting) {
             $cell = $setting['env_only'] ? '| `' . $setting['config'] . '` |' : '| `auth_kit.' . $key . '` (`' . $setting['config'] . '`) |';
             self::assertStringContainsString($cell, $doc, $key);
+            // ZJN-3: a pipe inside a cell is escaped, so every row keeps its six columns (env_only renders right).
+            $line = (string) strstr(substr($doc, (int) strpos($doc, $cell)), "\n", true);
+            self::assertSame(7, preg_match_all('/(?<!\\\\)\|/', $line), $key . ': ' . $line);
         }
     }
 

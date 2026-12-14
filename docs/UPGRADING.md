@@ -227,6 +227,15 @@ Behaviour notes: values outside the configuration bounds are clamped (a `passwor
 code 1 and deletes nothing for a profile whose purge age the port cannot give. Security controls stay in the bundle
 configuration (see SECURITY.md).
 
+`invitations.mail.from` and `mfa.issuer` must be plain text: a value that is not valid UTF-8, or contains a control,
+format (bidi override, zero-width), line- or paragraph-separator character, or is longer than 320 bytes is dropped.
+With `source: config` (the default) or a host provider, an invalid configured `from` therefore falls back to the
+mailer default sender (before 2.11 it reached the mailer as is), and an invalid issuer to `App`; with
+`source: instance_settings` an invalid stored value is ignored with a warning and the configured value is kept.
+
+`QrLoginChallengeManager::create()` also returns `ttl` (the challenge lifetime it used); the start controller sizes the
+desktop cookie with it. An override that does not return it keeps working (the controller then asks the port).
+
 ## To 2.10.1
 
 From **2.10.0**:

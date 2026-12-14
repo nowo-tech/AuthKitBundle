@@ -150,7 +150,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every env-style setting with its type, default, secret and env-only flags. Security controls (rate limits, attempt
   budgets, token entropy, magic-link lifetimes, MFA / passkey / SAML / OIDC checks, `absolute_url.base_uri`, signing
   keys) are env-only and never read from the database (docs/SECURITY.md).
-- `MfaManager::issuer()`.
+- `MfaManager::issuer()`; `QrLoginChallengeManager::create()` also returns `ttl`, so the desktop cookie and the
+  challenge use the same lifetime.
+
+### Fixed
+
+- Password reset by code: the attempt window now covers the stored credential's remaining lifetime (`expires - now`,
+  never below the configured `token_ttl`). Before, lowering the runtime `token_ttl` after a code was issued with a
+  longer one shortened the window, so the `max_code_attempts` budget was refilled several times during the code's life
+  (both `user_entity` and `table` storage; unreleased, found by the ZJN audit).
+- `invitations.mail.from` and `mfa.issuer` refuse invalid UTF-8 and Unicode format, line- and paragraph-separator
+  characters (bidi override, zero-width space, U+2028 / U+2029) and C1 controls, not only ASCII controls.
 
 ## [2.10.1] - 2026-12-14
 

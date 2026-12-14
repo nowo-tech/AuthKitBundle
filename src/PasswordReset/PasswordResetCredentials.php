@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\PasswordReset;
 
+use DateTimeInterface;
 use Nowo\AuthKitBundle\Enum\PasswordResetDeliveryMode;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Security\UserIdentifierMatcher;
@@ -15,6 +16,7 @@ use function explode;
 use function hash;
 use function hash_equals;
 use function is_string;
+use function max;
 use function random_bytes;
 use function random_int;
 use function str_contains;
@@ -84,6 +86,19 @@ final class PasswordResetCredentials
         }
 
         return hash_equals($stored, $codeHash);
+    }
+
+    /**
+     * 2.11 (ZJN-1): how long the code attempt counter lives. It covers the stored credential's remaining lifetime
+     * (`expires - now`), so lowering the runtime `token_ttl` after a code was issued cannot shorten the window and
+     * refill the max_code_attempts budget; it never goes below the configured `token_ttl` (nor 60 seconds), which also
+     * covers the attempts made before an account or credential is found.
+     */
+    public static function attemptWindow(ProfileSettings $profile, mixed $expires, DateTimeInterface $now): int
+    {
+        $remaining = $expires instanceof DateTimeInterface ? $expires->getTimestamp() - $now->getTimestamp() : 0;
+
+        return max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600), $remaining);
     }
 
     /**

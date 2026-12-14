@@ -97,8 +97,12 @@ final class QrLoginChallengeManagerTest extends TestCase
         $this->repository->method('insertNew')->willReturn(true);
         $this->dispatcher->method('dispatch');
 
-        self::assertSame('2026-12-01 10:00:45', $manager->create(Request::create('/login/qr'))['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
-        self::assertSame('2026-12-01 10:02:30', $manager->create(Request::create('/login/qr'))['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
+        $first = $manager->create(Request::create('/login/qr'));
+        self::assertSame('2026-12-01 10:00:45', $first['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
+        self::assertSame(45, $first['ttl'] ?? null);
+        $second = $manager->create(Request::create('/login/qr'));
+        self::assertSame('2026-12-01 10:02:30', $second['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
+        self::assertSame(150, $second['ttl'] ?? null);
     }
 
     public function testATakenPublicCodeIsDrawnAgainAndTheManagedRowIsReturned(): void

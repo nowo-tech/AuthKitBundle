@@ -23,7 +23,6 @@ use function explode;
 use function hash;
 use function is_a;
 use function is_string;
-use function max;
 use function sprintf;
 
 /**
@@ -99,8 +98,8 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
     {
         $profile     = $this->resolveProfile($profileName);
         $maxAttempts = (int) ($profile->passwordReset['max_code_attempts'] ?? 5);
-        // 2.11: the attempt window never gets shorter than the configured lifetime, whatever the runtime setting says.
-        $window     = max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600), ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl());
+        // 2.11 (ZJN-1): the configured lifetime until the stored credential is known, then its remaining lifetime.
+        $window     = PasswordResetCredentials::attemptWindow($profile, null, $this->clock->now());
         $user       = $this->userResolver->findByIdentifier($identifier, $profile->name);
         $attemptKey = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
 
@@ -125,6 +124,7 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
 
             return null;
         }
+        $window = PasswordResetCredentials::attemptWindow($profile, $row->expiresAt, $this->clock->now());
 
         $stored = $row->codeHash !== null ? $row->tokenHash . '|' . $row->codeHash : $row->tokenHash;
         if (!PasswordResetCredentials::codeMatches($stored, $code)) {

@@ -208,9 +208,10 @@ container is built and never from the database, so an administrator who can edit
 Rules the bundle enforces on any provider: every value is validated and clamped (`AuthKitConfig`); the purge age fails
 closed; the Instance Settings provider reads only the runtime keys (an env-only key stored in the section is never
 looked at), refuses out-of-range values and logs the key, never the value. The code-attempt window of a password reset
-never gets shorter than the configured `token_ttl`, so lowering the lifetime from the database cannot widen the
-brute-force budget below the configured one (a credential issued while a longer stored lifetime applied keeps its
-expiry). AuthKit owns no external-service credential served from the database (OAuth client secrets and SAML keys
+covers the stored credential's remaining lifetime and never gets shorter than the configured `token_ttl`, so lowering
+the lifetime from the database cannot refill the `max_code_attempts` budget while a code issued with a longer lifetime
+is still valid. A sender or MFA issuer must be valid UTF-8 without control, format (bidi override, zero-width), line-
+or paragraph-separator characters (header and display spoofing). AuthKit owns no external-service credential served from the database (OAuth client secrets and SAML keys
 live in their encrypted entities), and no outbound URL comes from the runtime settings.
 
 ## Content Security Policy (CSP)

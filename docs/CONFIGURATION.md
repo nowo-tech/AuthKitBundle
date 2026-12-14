@@ -1049,8 +1049,9 @@ nowo_auth_kit:
 | Your own provider | Alias `AuthKitConfigProviderInterface` to your service (it receives the profile name, so it can serve every profile). Keep it worker-safe: no memo across requests, or reset it on `kernel.reset`. |
 
 Whatever the provider, the bundle validates what it gets (`AuthKitConfig`): numbers are clamped to the configuration
-bounds, the total HTTP limit is never below the idle timeout, a sender or MFA issuer with a control character is
-dropped, and the purge age (it deletes data) fails closed: an out-of-range or unreadable value makes
+bounds, the total HTTP limit is never below the idle timeout, a sender or MFA issuer that is not plain text (invalid
+UTF-8, control, bidi / zero-width format, line- or paragraph-separator characters) is dropped, and the purge age (it
+deletes data) fails closed: an out-of-range or unreadable value makes
 `nowo:auth-kit:invitations:purge` delete nothing for that profile and exit with a failure. The Instance Settings
 provider also refuses stored values outside tighter ranges (reset credential at most one day, poll interval at most
 10 s, HTTP timeout at most 60 s and total at most 120 s) and a sender that is not an e-mail address; it logs the key,
@@ -1065,13 +1066,13 @@ of the system itself, so they are env-only.
 |---|---|---|---|---|---|
 | `auth_kit.http_client_timeout` (`http_client.timeout`) | float | `10.0` | no | no | Idle timeout (s) of each OAuth2 / OIDC call. Clamped 0.1..3600; stored value 0.1..60. |
 | `auth_kit.http_client_max_duration` (`http_client.max_duration`) | float | `20.0` | no | no | Total limit (s) of each OAuth2 / OIDC call, never below the timeout. Stored value 0.1..120. |
-| `auth_kit.password_reset_token_ttl` (`profiles.*.password_reset.token_ttl`) | int | `3600` | no | no | Reset credential lifetime (s). Stored value 60..86400. The code attempt window never gets shorter than the configured value. |
+| `auth_kit.password_reset_token_ttl` (`profiles.*.password_reset.token_ttl`) | int | `3600` | no | no | Reset credential lifetime (s). Stored value 60..86400. The code attempt window covers the issued credential's remaining lifetime, never less than the configured value. |
 | `auth_kit.qr_login_challenge_ttl` (`profiles.*.qr_login.challenge_ttl`) | int | `90` | no | no | QR challenge lifetime (s), 30..180. |
 | `auth_kit.qr_login_poll_interval_ms` (`profiles.*.qr_login.poll_interval_ms`) | int | `1500` | no | no | Desktop polling hint (ms). Stored value 500..10000. |
 | `auth_kit.invitations_ttl_days` (`profiles.*.invitations.ttl_days`) | int | `7` | no | no | Default invitation validity (days), 1..90; always offered in the invite form. |
 | `auth_kit.invitations_purge_after_days` (`profiles.*.invitations.purge_after_days`) | int | `90` | no | no | Deletes data: an invalid or unreadable value makes the purge fail closed (deletes nothing). 1..3650. |
-| `auth_kit.invitations_mail_from` (`profiles.*.invitations.mail.from`) | string | `null` | no | no | Invitation sender (`address` or `Name <address>`). Stored value must be a valid address; control characters refused. |
-| `auth_kit.mfa_issuer` (`profiles.*.mfa.issuer`) | string | `null` | no | no | Name shown in authenticator apps for new enrolments. Control characters refused. |
+| `auth_kit.invitations_mail_from` (`profiles.*.invitations.mail.from`) | string | `null` | no | no | Invitation sender (`address` or `Name <address>`). Stored value must be a valid address; control, format and separator characters refused. |
+| `auth_kit.mfa_issuer` (`profiles.*.mfa.issuer`) | string | `null` | no | no | Name shown in authenticator apps for new enrolments. Control, format and separator characters refused. |
 | `auth_kit.mfa_recovery_codes_low_warning` (`profiles.*.mfa.recovery_codes.low_warning`) | int | `3` | no | no | Warn when this many unused recovery codes or fewer are left, 0..20. |
 | `runtime_settings.source` | string | `config` | no | yes | Selects the provider (compile time). |
 | `default_profile` | string | `null` | no | yes | Wiring (compile time). |
@@ -1092,7 +1093,7 @@ of the system itself, so they are env-only.
 | `doctrine.entity_manager` | string | `null` | no | yes | Wiring (compile time). DSN / connection. |
 | `doctrine.private_entity_manager` | bool | `null` | no | yes | Wiring (compile time). DSN / connection. |
 | `doctrine.mapping_type` | string | `attribute` | no | yes | Wiring (compile time). |
-| `doctrine.register_mapping` | bool|string | `true` | no | yes | Wiring (compile time). |
+| `doctrine.register_mapping` | bool\|string | `true` | no | yes | Wiring (compile time). |
 | `doctrine.require_enterprise_secret_encryption` | bool | `true` | no | yes | Security control. |
 | `routing.skip_disabled_features` | bool | `false` | no | yes | Wiring (compile time). Routes. |
 | `conflict_response.status` | int | `null` | no | yes | Used when the database fails: needed before the database is available. |

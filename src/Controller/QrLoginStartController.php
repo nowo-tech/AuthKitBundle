@@ -50,8 +50,9 @@ final class QrLoginStartController
 
         $result    = $this->challengeManager->create($request, $profile->name);
         $challenge = $result['challenge'];
-        $ttl       = ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginChallengeTtl();
-        $cookie    = $this->challengeManager->createDesktopCookie($result['cookie_value'], $ttl + 60);
+        // 2.11 (ZJN-6): the lifetime the challenge was created with; an override without `ttl` asks the port.
+        $ttl    = $result['ttl'] ?? ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginChallengeTtl();
+        $cookie = $this->challengeManager->createDesktopCookie($result['cookie_value'], $ttl + 60);
 
         $request->getSession()->set(
             'ak_qr_approve_' . $challenge->getId(),

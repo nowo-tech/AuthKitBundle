@@ -81,8 +81,8 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
     {
         $profile     = $this->resolveProfile($profileName);
         $maxAttempts = (int) ($profile->passwordReset['max_code_attempts'] ?? 5);
-        // 2.11: the attempt window never gets shorter than the configured lifetime, whatever the runtime setting says.
-        $window     = max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600), ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl());
+        // 2.11 (ZJN-1): the configured lifetime until the stored credential is known, then its remaining lifetime.
+        $window     = PasswordResetCredentials::attemptWindow($profile, null, $this->clock->now());
         $user       = $this->userResolver->findByIdentifier($identifier, $profile->name);
         $attemptKey = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
 
@@ -111,6 +111,7 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
 
             return null;
         }
+        $window = PasswordResetCredentials::attemptWindow($profile, $this->propertyAccessor->getValue($user, $profile->passwordReset['token_expires_field']), $this->clock->now());
 
         if (!PasswordResetCredentials::codeMatches($stored, $code)) {
             $this->attemptLimiter->hit($attemptKey, $window);

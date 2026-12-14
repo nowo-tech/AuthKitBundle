@@ -82,6 +82,13 @@ final class AuthKitConfigTest extends TestCase
         yield 'trimmed' => ['  Acme <noreply@acme.test> ', 'Acme <noreply@acme.test>'];
         yield 'header injection' => ["a@acme.test\r\nBcc: x@evil.test", null];
         yield 'tab' => ["Acme\tCorp", null];
+        yield 'right-to-left override' => ["Acme \u{202E}tset.emca@yrlpeon", null];
+        yield 'zero-width space' => ["Ac\u{200B}me", null];
+        yield 'line separator' => ["Acme\u{2028}Bcc: x@evil.test", null];
+        yield 'paragraph separator' => ["Acme\u{2029}Corp", null];
+        yield 'C1 control' => ["Acme\u{0085}Corp", null];
+        yield 'invalid UTF-8' => ["Acme \xC3\x28", null];
+        yield 'accented name' => ['José <noreply@acme.test>', 'José <noreply@acme.test>'];
         yield 'too long' => [str_repeat('a', AuthKitConfig::MAX_TEXT_LENGTH + 1), null];
     }
 

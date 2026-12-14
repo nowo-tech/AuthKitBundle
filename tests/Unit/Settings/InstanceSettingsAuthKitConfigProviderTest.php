@@ -20,8 +20,11 @@ use function array_keys;
 use function is_float;
 use function is_int;
 use function is_string;
+use function json_encode;
 use function str_repeat;
 use function substr;
+
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 
 /**
  * 2.11 (REQ-RUNTIME-004): the `auth_kit` Instance Settings section over the bundle configuration. Stored values are
@@ -178,6 +181,11 @@ final class InstanceSettingsAuthKitConfigProviderTest extends TestCase
         yield 'not an address' => ['Acme', null];
         yield 'bad address in brackets' => ['Acme <nobody>', null];
         yield 'header injection' => ["noreply@acme.test\nBcc: x@evil.test", null];
+        yield 'right-to-left override' => ["Acme \u{202E} <noreply@acme.test>", null];
+        yield 'zero-width space' => ["Ac\u{200B}me <noreply@acme.test>", null];
+        yield 'line separator' => ["noreply@acme.test\u{2028}Bcc: x@evil.test", null];
+        yield 'C1 control' => ["Acme\u{0085} <noreply@acme.test>", null];
+        yield 'invalid UTF-8' => ["Acme \xC3\x28 <noreply@acme.test>", null];
         yield 'blank' => ['  ', null];
     }
 
@@ -187,6 +195,29 @@ final class InstanceSettingsAuthKitConfigProviderTest extends TestCase
         $this->store = ['auth_kit.invitations_mail_from' => $stored];
 
         self::assertSame($expected ?? 'Configured <configured@acme.test>', $this->provider()->current()->invitationsMailFrom());
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function spoofedIssuers(): iterable
+    {
+        yield 'right-to-left override' => ["Acme\u{202E}"];
+        yield 'zero-width space' => ["Ac\u{200B}me"];
+        yield 'line separator' => ["Acme\u{2028}"];
+        yield 'paragraph separator' => ["Acme\u{2029}"];
+        yield 'C1 control' => ["Acme\u{009B}"];
+        yield 'invalid UTF-8' => ["Acme\xFF"];
+    }
+
+    #[DataProvider('spoofedIssuers')]
+    public function testAStoredIssuerWithUnsafeCharactersIsRejectedWithoutLoggingIt(string $stored): void
+    {
+        $this->store = ['auth_kit.mfa_issuer' => $stored];
+
+        self::assertSame('Configured', $this->provider()->current()->mfaIssuer());
+        self::assertSame('auth_kit.mfa_issuer', $this->logs[0]['context']['key']);
+        self::assertStringNotContainsString('Acme', json_encode($this->logs, JSON_INVALID_UTF8_SUBSTITUTE) ?: '');
     }
 
     public function testAStoredIssuerIsLimitedTo64Characters(): void
