@@ -14,6 +14,8 @@ use Nowo\AuthKitBundle\PasswordReset\PasswordResetRequestHandler;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
 use Nowo\AuthKitBundle\Security\LoginTarget\Reauthentication;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\View\AuthPageFactory;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -41,6 +43,7 @@ final class ResetPasswordRequestController
         private readonly AuthKitFlashMessenger $flashMessenger = new AuthKitFlashMessenger(),
         private readonly AuthPageFactory $pages = new AuthPageFactory(),
         private readonly FeatureAvailability $availability = new FeatureAvailability(),
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -86,7 +89,7 @@ final class ResetPasswordRequestController
                 // Host "check your email" page: same payload for every submit (no user enumeration) except "throttled".
                 (new PasswordResetCheckEmail(
                     $profile->name,
-                    (int) ($profile->passwordReset['token_ttl'] ?? 3600),
+                    ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl(),
                     $outcome->throttled,
                     $outcome->availableAt,
                 ))->store($request);

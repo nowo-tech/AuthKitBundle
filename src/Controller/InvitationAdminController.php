@@ -22,6 +22,8 @@ use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\FormKitBundle\Form\CsrfOnlyFormFactory;
 use Nowo\UiKitBundle\View\Pagination;
 use Psr\Clock\ClockInterface;
@@ -69,6 +71,7 @@ final class InvitationAdminController
         private readonly AuthKitUrlGenerator $urls,
         private readonly AuthKitFlashMessenger $flashMessenger,
         private readonly ClockInterface $clock,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -120,8 +123,8 @@ final class InvitationAdminController
     public function new(Request $request): Response
     {
         $profile  = $this->profile($request);
-        $settings = $profile->invitations;
-        $form     = $this->formFactory->create(InvitationFormType::class, ['ttlDays' => (int) ($settings['ttl_days'] ?? 7)], [
+        $settings = ['ttl_days' => ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->invitationsTtlDays()] + $profile->invitations;
+        $form     = $this->formFactory->create(InvitationFormType::class, ['ttlDays' => $settings['ttl_days']], [
             'action'      => $this->urls->generate(InvitationAdminPages::routes($profile)['new']['name']),
             'roles'       => $this->guard->grantableRoles(array_values(array_filter(is_array($settings['roles'] ?? null) ? $settings['roles'] : [], is_string(...)))),
             'ttl_choices' => InvitationsConfiguration::ttlChoices($settings),

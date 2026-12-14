@@ -15,11 +15,14 @@ use Nowo\AuthKitBundle\PasswordReset\PasswordResetTokenManager;
 use Nowo\AuthKitBundle\PasswordReset\PasswordResetUserResolver;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Tests\Stub\ParentTestUser;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\PropertyAccess\PropertyAccessor;
 
@@ -39,6 +42,27 @@ final class PasswordResetTokenManagerTest extends TestCase
         self::assertNotSame('', $result->plainToken);
         self::assertNotNull($user->getPasswordResetToken());
         self::assertInstanceOf(DateTimeImmutable::class, $user->getPasswordResetExpiresAt());
+    }
+
+    public function testTheLifetimeComesFromTheSettingsPortOnEveryRequest(): void
+    {
+        $user     = new TestUser();
+        $registry = $this->profileRegistry('link');
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->with('default')->willReturnOnConsecutiveCalls(new AuthKitConfig(passwordResetTokenTtl: 600), new AuthKitConfig(passwordResetTokenTtl: 1200));
+        $entityManager = $this->entityManagerForPersist();
+        $manager       = new PasswordResetTokenManager(
+            $entityManager,
+            new PropertyAccessor(),
+            new PasswordResetUserResolver($entityManager, $registry),
+            $registry,
+            new MockClock('2026-12-01 10:00:00'),
+            new AuthKitAttemptLimiter(new ArrayAdapter()),
+            settings: $settings,
+        );
+
+        self::assertSame('2026-12-01 10:10:00', $manager->createForUser($user)->expiresAt->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-01 10:20:00', $manager->createForUser($user)->expiresAt->format('Y-m-d H:i:s'));
     }
 
     public function testResolveUserByLinkToken(): void

@@ -111,6 +111,7 @@ make release-check
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md)
 - [Concurrency (REQ-RUNTIME-003)](docs/CONCURRENCY.md)
+- [Runtime settings from .env or the database (REQ-RUNTIME-004)](docs/CONFIGURATION.md#runtime-settings-runtime_settings)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](docs/CHANGELOG.md)

@@ -20,6 +20,7 @@ use Nowo\AuthKitBundle\Mailer\OutboundMailReadyCheckerInterface;
 use Nowo\AuthKitBundle\Routing\AbsoluteUrlGenerator;
 use Nowo\AuthKitBundle\Routing\PublicUrlGenerator;
 use Nowo\AuthKitBundle\Security\RegistrationGate;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\Twig\AuthKitFlashExtension;
 use PHPUnit\Framework\TestCase;
@@ -595,6 +596,8 @@ final class NowoAuthKitExtensionTest extends TestCase
                         $container->removeDefinition($id);
                     }
                 }
+                // 2.11: the public settings-port alias would point at a removed provider.
+                $container->removeAlias(AuthKitConfigProviderInterface::class);
                 $container->getDefinition(AbsoluteUrlGenerator::class)->setPublic(true);
             }
         });

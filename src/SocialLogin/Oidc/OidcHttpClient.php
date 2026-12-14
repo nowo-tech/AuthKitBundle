@@ -6,6 +6,8 @@ namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
 use InvalidArgumentException;
 use JsonException;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\SocialLogin\OAuthEndpointUrlValidator;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -52,6 +54,7 @@ final class OidcHttpClient
         private readonly OAuthEndpointUrlValidator $urlValidator = new OAuthEndpointUrlValidator(),
         private readonly PublicIpChecker $ipChecker = new PublicIpChecker(),
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -67,8 +70,10 @@ final class OidcHttpClient
         $pinned = $this->pinnedAddress($url, $label);
         $max    = $this->options->maxResponseBytes;
 
-        $options['timeout']       = $this->options->timeout;
-        $options['max_duration']  = $this->options->maxDuration;
+        // 2.11 (REQ-RUNTIME-004): the deadlines are asked on every call when the settings port is wired.
+        $deadlines                = $this->settings?->current() ?? new AuthKitConfig($this->options->timeout, $this->options->maxDuration);
+        $options['timeout']       = $deadlines->httpClientTimeout();
+        $options['max_duration']  = $deadlines->httpClientMaxDuration();
         $options['max_redirects'] = 0;
         $options['headers']       = ['Accept' => 'application/json'] + (is_array($options['headers'] ?? null) ? $options['headers'] : []);
         $options['on_progress']   = static function (int $downloaded, int $size) use ($max): void {

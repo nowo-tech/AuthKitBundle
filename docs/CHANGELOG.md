@@ -135,6 +135,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Runtime settings through a provider port (REQ-RUNTIME-004): `Settings\AuthKitConfigProviderInterface` serves ten
+  operational values (`http_client.timeout` / `max_duration`, `password_reset.token_ttl`, `qr_login.challenge_ttl` /
+  `poll_interval_ms`, `invitations.ttl_days` / `purge_after_days` / `mail.from`, `mfa.issuer`,
+  `mfa.recovery_codes.low_warning`) and every consumer asks it on each use, so a value changed in the database applies
+  to the next request with no container rebuild (worker-safe). Default `ConfiguredAuthKitConfigProvider` keeps the 2.10
+  behaviour; `runtime_settings.source: instance_settings` serves the `auth_kit` section of
+  nowo-tech/instance-settings-bundle (^1.25, optional) over the configuration; a host may alias the port to its own
+  provider. `AuthKitConfig` validates and clamps every value, and the invitation purge fails closed (deletes nothing,
+  exit code 1) when the purge age is invalid or unreadable.
+- `Settings\AuthKitSettings::SETTINGS` / `settings()` / `runtimeKeys()` and the table in docs/CONFIGURATION.md declare
+  every env-style setting with its type, default, secret and env-only flags. Security controls (rate limits, attempt
+  budgets, token entropy, magic-link lifetimes, MFA / passkey / SAML / OIDC checks, `absolute_url.base_uri`, signing
+  keys) are env-only and never read from the database (docs/SECURITY.md).
+- `MfaManager::issuer()`.
+
 ## [2.10.1] - 2026-12-14
 
 ### Fixed

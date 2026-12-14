@@ -18,6 +18,8 @@ use Nowo\AuthKitBundle\QrLogin\Event\QrLoginChallengeCreatedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginCompletedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginDeniedEvent;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -55,6 +57,7 @@ class QrLoginChallengeManager
         private readonly string $kernelSecret,
         EntityManagerRecovery $entityManagerRecovery = new EntityManagerRecovery(),
         private readonly ?ClockInterface $clock = null,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -64,7 +67,7 @@ class QrLoginChallengeManager
     public function create(Request $request, ?string $profileName = null): array
     {
         $profile      = $this->resolveProfile($profileName);
-        $ttl          = (int) ($profile->qrLogin['challenge_ttl'] ?? 90);
+        $ttl          = ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginChallengeTtl();
         $cookieValue  = bin2hex(random_bytes(32));
         $approveToken = bin2hex(random_bytes(32));
 

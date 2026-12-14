@@ -21,6 +21,8 @@ use Nowo\AuthKitBundle\Port\Ports;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\Webauthn\WebauthnErasure;
 use Nowo\AuthKitBundle\Webauthn\WebauthnManager;
 use Nowo\UserKitBundle\Sessions\Model\RevocationReason;
@@ -71,6 +73,7 @@ final readonly class MfaManager
         private LoggerInterface $logger = new NullLogger(),
         private ?WebauthnManager $passkeys = null,
         private ?WebauthnErasure $passkeyErasure = null,
+        private ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -134,7 +137,7 @@ final readonly class MfaManager
             $enabled instanceof MfaCredential ? $this->store->devices($enabled, $this->now()) : [],
             $required,
             $required && !$enabled instanceof MfaCredential ? $this->graceEndsAt($profile, $credential) : null,
-            (int) ($profile->mfa['recovery_codes']['low_warning'] ?? 3),
+            ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->mfaRecoveryCodesLowWarning(),
         );
     }
 
@@ -241,9 +244,17 @@ final readonly class MfaManager
     public function provisioningUri(UserInterface $user, string $secret): string
     {
         $profile = $this->requireProfile($user);
-        $issuer  = (string) ($profile->mfa['issuer'] ?? 'App');
 
-        return $this->totp($profile)->provisioningUri($issuer, $user->getUserIdentifier(), $secret);
+        return $this->totp($profile)->provisioningUri($this->issuer($profile) ?? 'App', $user->getUserIdentifier(), $secret);
+    }
+
+    /**
+     * The name authenticator apps show for this profile (`mfa.issuer`, 2.11: from the settings port, asked now); null
+     * when the profile has none.
+     */
+    public function issuer(ProfileSettings $profile): ?string
+    {
+        return ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->mfaIssuer();
     }
 
     /**

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+  - [Runtime settings (2.11, optional)](#runtime-settings-211-optional)
 - [To 2.10.1](#to-2101)
 - [To 2.10.0](#to-2100)
 - [To 2.9.0](#to-290)
@@ -195,6 +196,36 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+### Runtime settings (2.11, optional)
+
+Nothing to do: without `runtime_settings` the bundle reads its configuration exactly as in 2.10.
+
+To serve the operational values from the database with nowo-tech/instance-settings-bundle:
+
+```bash
+composer require nowo-tech/instance-settings-bundle:^1.25
+```
+
+```yaml
+nowo_auth_kit:
+    runtime_settings:
+        source: instance_settings
+```
+
+The `auth_kit` section then appears in the Instance Settings screen; an empty field keeps the configured value, and the
+profile values serve the default profile. To use your own store instead, alias the port:
+
+```yaml
+services:
+    Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface: '@App\Settings\MyAuthKitConfigProvider'
+```
+
+Behaviour notes: values outside the configuration bounds are clamped (a `password_reset.token_ttl` above ten years,
+`http_client` deadlines above one hour, `qr_login.poll_interval_ms` above one hour and
+`mfa.recovery_codes.low_warning` above 20, which already behaved like 20); `nowo:auth-kit:invitations:purge` exits with
+code 1 and deletes nothing for a profile whose purge age the port cannot give. Security controls stay in the bundle
+configuration (see SECURITY.md).
 
 ## To 2.10.1
 

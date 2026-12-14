@@ -17,6 +17,8 @@ use Nowo\AuthKitBundle\Enum\PasswordResetDeliveryMode;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\Transaction\AuthKitTransactionRunner;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -44,6 +46,7 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
         private readonly AuthKitAttemptLimiter $attemptLimiter,
         EntityManagerRecovery $entityManagerRecovery = new EntityManagerRecovery(),
         private readonly ?AuthKitTransactionRunner $transactions = null,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -52,7 +55,7 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
         $profile  = $this->requireProfileForUser($user);
         $settings = $profile->passwordReset;
         $delivery = PasswordResetDeliveryMode::from($settings['delivery']);
-        $expires  = $this->clock->now()->modify('+' . $settings['token_ttl'] . ' seconds');
+        $expires  = $this->clock->now()->modify('+' . ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl() . ' seconds');
         $plain    = PasswordResetCredentials::generate($profile, $delivery);
         $stored   = PasswordResetCredentials::storageValue($plain, $delivery);
 
@@ -78,9 +81,10 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
     {
         $profile     = $this->resolveProfile($profileName);
         $maxAttempts = (int) ($profile->passwordReset['max_code_attempts'] ?? 5);
-        $window      = max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600));
-        $user        = $this->userResolver->findByIdentifier($identifier, $profile->name);
-        $attemptKey  = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
+        // 2.11: the attempt window never gets shorter than the configured lifetime, whatever the runtime setting says.
+        $window     = max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600), ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl());
+        $user       = $this->userResolver->findByIdentifier($identifier, $profile->name);
+        $attemptKey = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
 
         if (!$this->attemptLimiter->isAllowed($attemptKey, $maxAttempts)) {
             if ($user instanceof UserInterface) {

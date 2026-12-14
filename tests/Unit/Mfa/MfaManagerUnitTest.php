@@ -13,6 +13,8 @@ use Nowo\AuthKitBundle\Mfa\MfaManager;
 use Nowo\AuthKitBundle\Mfa\MfaOwnerResolver;
 use Nowo\AuthKitBundle\Mfa\MfaStore;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +35,20 @@ final class MfaManagerUnitTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('has mfa.enabled: false');
         $manager->profileNamed('default');
+    }
+
+    public function testTheIssuerComesFromTheSettingsPortOnEveryCall(): void
+    {
+        $registry = ProfileRegistryFactory::single(TestUser::class, ['mfa' => ['enabled' => true, 'issuer' => 'Configured']]);
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->with('default')->willReturnOnConsecutiveCalls(new AuthKitConfig(mfaIssuer: 'Acme'), new AuthKitConfig(mfaIssuer: 'Acme EU'));
+        $manager = new MfaManager($registry, new MfaStore($this->createStub(ManagerRegistry::class)), new MfaOwnerResolver(), new MockClock(), new AuthKitAttemptLimiter(new ArrayAdapter()), settings: $settings);
+
+        self::assertSame('Acme', $manager->issuer($registry->getDefault()));
+        self::assertSame('Acme EU', $manager->issuer($registry->getDefault()));
+
+        $configured = new MfaManager($registry, new MfaStore($this->createStub(ManagerRegistry::class)), new MfaOwnerResolver(), new MockClock(), new AuthKitAttemptLimiter(new ArrayAdapter()));
+        self::assertSame('Configured', $configured->issuer($registry->getDefault()));
     }
 
     public function testCompositeIdentifiersCannotHaveMfa(): void

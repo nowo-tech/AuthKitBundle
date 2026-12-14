@@ -39,6 +39,7 @@
 - [Post-login target and expired-session 401](#post-login-target-and-expired-session-401)
 - [Identifier normaliser (identifier_normalizer)](#identifier-normaliser-identifier_normalizer)
 - [Admin CLI (create-admin)](#admin-cli-create-admin)
+- [Runtime settings (runtime_settings)](#runtime-settings-runtime_settings)
 - [Templates](#templates)
   - [FormKit profile (`auth_kit`)](#formkit-profile-auth_kit)
 - [Routes](#routes)
@@ -1025,6 +1026,206 @@ php bin/console nowo:auth-kit:create-admin admin@example.com [--auth-profile=def
 - Applies `min_password_length` and, when the profile enables `password_strength` and the bundle is installed, the same strength policy as registration.
 - Rejects an existing identifier; ignores `registration_mode` (operator provisioning).
 - Events: `Nowo\AuthKitBundle\Admin\AdminUserCreatingEvent` (before persist; fill required host fields such as a display name) and `AdminUserCreatedEvent` (after flush; e.g. mark an installation wizard as completed).
+
+## Runtime settings (runtime_settings)
+
+Since 2.11 (REQ-RUNTIME-004). A few operational values can be served from `.env` **or** from the database at run time,
+through the port `Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface`. The bundle asks the port on every use
+(each reset request, QR challenge, invitation, purge run, OAuth / OIDC call, MFA page), so a changed value applies to
+the next request without a cache clear or a worker restart. Security controls are **env-only**: they are never read
+from the database (see [SECURITY.md](SECURITY.md#runtime-settings-and-env-only-controls)).
+
+```yaml
+nowo_auth_kit:
+    runtime_settings:
+        source: config   # default: bundle configuration and env, the 2.10 behaviour
+        # source: instance_settings   # the "auth_kit" section of nowo-tech/instance-settings-bundle (^1.25)
+```
+
+| `source` | Where the runtime settings come from |
+|---|---|
+| `config` (default) | `ConfiguredAuthKitConfigProvider`: the bundle configuration (and the env variables you put in it). Nothing changes for a host that does not opt in. |
+| `instance_settings` | `InstanceSettingsAuthKitConfigProvider`: the `auth_kit` Instance Settings section; every empty field falls back to the bundle configuration. Needs `NowoInstanceSettingsBundle` registered (the container refuses to compile otherwise). The profile values serve the **default profile**; the HTTP deadlines serve every profile. |
+| Your own provider | Alias `AuthKitConfigProviderInterface` to your service (it receives the profile name, so it can serve every profile). Keep it worker-safe: no memo across requests, or reset it on `kernel.reset`. |
+
+Whatever the provider, the bundle validates what it gets (`AuthKitConfig`): numbers are clamped to the configuration
+bounds, the total HTTP limit is never below the idle timeout, a sender or MFA issuer with a control character is
+dropped, and the purge age (it deletes data) fails closed: an out-of-range or unreadable value makes
+`nowo:auth-kit:invitations:purge` delete nothing for that profile and exit with a failure. The Instance Settings
+provider also refuses stored values outside tighter ranges (reset credential at most one day, poll interval at most
+10 s, HTTP timeout at most 60 s and total at most 120 s) and a sender that is not an e-mail address; it logs the key,
+never the value.
+
+The same list is available in code: `Nowo\AuthKitBundle\Settings\AuthKitSettings::SETTINGS` (or `settings()`), and
+`AuthKitSettings::runtimeKeys()` for the database-capable keys. `env` is always null: you choose the variable names in
+your YAML (for example `token_ttl: '%env(int:AUTH_RESET_TOKEN_TTL)%'`). Secret settings of this bundle are signing keys
+of the system itself, so they are env-only.
+
+| Key | Type | Default | Secret | Env-only | Notes |
+|---|---|---|---|---|---|
+| `auth_kit.http_client_timeout` (`http_client.timeout`) | float | `10.0` | no | no | Idle timeout (s) of each OAuth2 / OIDC call. Clamped 0.1..3600; stored value 0.1..60. |
+| `auth_kit.http_client_max_duration` (`http_client.max_duration`) | float | `20.0` | no | no | Total limit (s) of each OAuth2 / OIDC call, never below the timeout. Stored value 0.1..120. |
+| `auth_kit.password_reset_token_ttl` (`profiles.*.password_reset.token_ttl`) | int | `3600` | no | no | Reset credential lifetime (s). Stored value 60..86400. The code attempt window never gets shorter than the configured value. |
+| `auth_kit.qr_login_challenge_ttl` (`profiles.*.qr_login.challenge_ttl`) | int | `90` | no | no | QR challenge lifetime (s), 30..180. |
+| `auth_kit.qr_login_poll_interval_ms` (`profiles.*.qr_login.poll_interval_ms`) | int | `1500` | no | no | Desktop polling hint (ms). Stored value 500..10000. |
+| `auth_kit.invitations_ttl_days` (`profiles.*.invitations.ttl_days`) | int | `7` | no | no | Default invitation validity (days), 1..90; always offered in the invite form. |
+| `auth_kit.invitations_purge_after_days` (`profiles.*.invitations.purge_after_days`) | int | `90` | no | no | Deletes data: an invalid or unreadable value makes the purge fail closed (deletes nothing). 1..3650. |
+| `auth_kit.invitations_mail_from` (`profiles.*.invitations.mail.from`) | string | `null` | no | no | Invitation sender (`address` or `Name <address>`). Stored value must be a valid address; control characters refused. |
+| `auth_kit.mfa_issuer` (`profiles.*.mfa.issuer`) | string | `null` | no | no | Name shown in authenticator apps for new enrolments. Control characters refused. |
+| `auth_kit.mfa_recovery_codes_low_warning` (`profiles.*.mfa.recovery_codes.low_warning`) | int | `3` | no | no | Warn when this many unused recovery codes or fewer are left, 0..20. |
+| `runtime_settings.source` | string | `config` | no | yes | Selects the provider (compile time). |
+| `default_profile` | string | `null` | no | yes | Wiring (compile time). |
+| `identifier_normalizer` | string | `null` | no | yes | Security control and wiring: how identifiers are matched. |
+| `login_throttle_required` | bool | `false` | no | yes | Security control. Production hardening switch. |
+| `absolute_url.base_uri` | url | `null` | no | yes | Security control. Origin of the reset / magic / QR / OAuth links (Host header poisoning hardening); a database value could send tokens to another host. |
+| `oidc.allowed_algorithms` | list | `["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"]` | no | yes | Security control. |
+| `oidc.clock_skew` | int | `60` | no | yes | Security control. ID token time checks. |
+| `oidc.max_id_token_age` | int | `600` | no | yes | Security control. |
+| `oidc.metadata_cache_ttl` | int | `3600` | no | yes | Security control. How long a discovery document is trusted. |
+| `oidc.jwks_cache_ttl` | int | `3600` | no | yes | Security control. How long a signing key set is trusted (key rotation). |
+| `oidc.jwks_refresh_interval` | int | `60` | no | yes | Security control. |
+| `oidc.discovery_failure_ttl` | int | `30` | no | yes | Security control. |
+| `oidc.max_response_bytes` | int | `524288` | no | yes | Security control. Response size cap. |
+| `oidc.trusted_private_hosts` | list | `[]` | no | yes | Security control. SSRF switch, test environment only. |
+| `oidc.cache_pool` | string | `cache.app` | no | yes | Wiring (compile time). |
+| `doctrine.table_prefix` | string | `''` | no | yes | Wiring (compile time). Mapping. |
+| `doctrine.entity_manager` | string | `null` | no | yes | Wiring (compile time). DSN / connection. |
+| `doctrine.private_entity_manager` | bool | `null` | no | yes | Wiring (compile time). DSN / connection. |
+| `doctrine.mapping_type` | string | `attribute` | no | yes | Wiring (compile time). |
+| `doctrine.register_mapping` | bool|string | `true` | no | yes | Wiring (compile time). |
+| `doctrine.require_enterprise_secret_encryption` | bool | `true` | no | yes | Security control. |
+| `routing.skip_disabled_features` | bool | `false` | no | yes | Wiring (compile time). Routes. |
+| `conflict_response.status` | int | `null` | no | yes | Used when the database fails: needed before the database is available. |
+| `conflict_response.retry_after` | int | `null` | no | yes | Used when the database fails: needed before the database is available. |
+| `conflict_response.commit_detection` | bool | `true` | no | yes | Used when the database fails: needed before the database is available. |
+| `attempt_limiter.cache_pool` | string | `cache.app` | no | yes | Wiring (compile time). |
+| `personal_data.enabled` | bool | `true` | no | yes | Wiring (compile time). |
+| `create_admin.min_password_length` | int | `12` | no | yes | Security control. |
+| `create_admin.roles` | list | `["ROLE_ADMIN"]` | no | yes | Security control. |
+| `session_expired.enabled` | bool | `false` | no | yes | Wiring (compile time). |
+| `login_target.enabled` | bool | `false` | no | yes | Wiring (compile time). |
+| `profiles.*.user_class` | string | `null` | no | yes | Wiring (compile time). |
+| `profiles.*.user_identifier_field` | string | `email` | no | yes | Wiring (compile time). Mapping. |
+| `profiles.*.firewall` | string | `main` | no | yes | Wiring (compile time). |
+| `profiles.*.registration_mode` | string | `first_user_only` | no | yes | Security control. Who may register. |
+| `profiles.*.registration_role` | string | `ROLE_USER` | no | yes | Security control. |
+| `profiles.*.registration_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.registration_rate_window` | int | `900` | no | yes | Security control. Abuse limit. |
+| `profiles.*.remember_me.enabled` | bool | `false` | no | yes | Security control. |
+| `profiles.*.remember_me.lifetime` | int | `604800` | no | yes | Security control. Session length (written to security.yaml). |
+| `profiles.*.password_strength.enabled` | bool | `false` | no | yes | Security control. |
+| `profiles.*.password_strength.level` | string | `medium` | no | yes | Security control. |
+| `profiles.*.password_strength.policy_mode` | string | `level` | no | yes | Security control. |
+| `profiles.*.password_policy.min_length` | int | `12` | no | yes | Security control. |
+| `profiles.*.password_policy.not_compromised` | bool | `false` | no | yes | Security control. |
+| `profiles.*.device_intelligence.enabled` | bool | `false` | no | yes | Wiring (compile time). |
+| `profiles.*.device_intelligence.collect_on_auth_pages` | bool | `true` | no | yes | Wiring (compile time). |
+| `profiles.*.device_intelligence.collect_endpoint` | string | `/_device/collect` | no | yes | Wiring (compile time). Route of the collector. |
+| `profiles.*.device_intelligence.new_device_notify` | bool | `false` | no | yes | Security control. New-device sign-in notice. |
+| `profiles.*.device_intelligence.device_rate_limit` | bool | `false` | no | yes | Security control. |
+| `profiles.*.device_intelligence.qr_login.approve_require_trusted` | bool | `false` | no | yes | Security control. |
+| `profiles.*.otp_input.enabled` | bool | `false` | no | yes | Wiring (compile time). Form type (needs the OTP input bundle). |
+| `profiles.*.otp_input.password_reset_code` | bool | `true` | no | yes | Wiring (compile time). Form type. |
+| `profiles.*.otp_input.mfa_code` | bool | `true` | no | yes | Wiring (compile time). Form type. |
+| `profiles.*.otp_input.mfa_code_autosubmit` | bool | `false` | no | yes | Wiring (compile time). Form type. |
+| `profiles.*.password_reset.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.password_reset.storage` | string | `user_entity` | no | yes | Wiring (compile time). Mapping. |
+| `profiles.*.password_reset.delivery` | string | `link` | no | yes | Security control. |
+| `profiles.*.password_reset.token_bytes` | int | `32` | no | yes | Security control. Token entropy. |
+| `profiles.*.password_reset.code_length` | int | `6` | no | yes | Security control. |
+| `profiles.*.password_reset.code_charset` | string | `numeric` | no | yes | Security control. |
+| `profiles.*.password_reset.max_code_attempts` | int | `5` | no | yes | Security control. Brute-force budget. |
+| `profiles.*.password_reset.code_rate_limit` | int | `10` | no | yes | Security control. Abuse limit. |
+| `profiles.*.password_reset.code_rate_window` | int | `900` | no | yes | Security control. Abuse limit. |
+| `profiles.*.password_reset.request_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.password_reset.request_rate_window` | int | `900` | no | yes | Security control. Abuse limit. |
+| `profiles.*.password_reset.token_field` | string | `passwordResetToken` | no | yes | Wiring (compile time). Mapping (used in DQL). |
+| `profiles.*.password_reset.token_expires_field` | string | `passwordResetExpiresAt` | no | yes | Wiring (compile time). Mapping (used in DQL). |
+| `profiles.*.password_reset.password_field` | string | `password` | no | yes | Wiring (compile time). Mapping. |
+| `profiles.*.password_reset.token_in_session` | bool | `false` | no | yes | Security control. |
+| `profiles.*.magic_login.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.magic_login.lifetime` | int | `600` | no | yes | Security control. Bound to the firewall login_link lifetime written to security.yaml, which limits link reuse. |
+| `profiles.*.magic_login.max_uses` | int | `1` | no | yes | Security control. Written to security.yaml. |
+| `profiles.*.magic_login.request_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.magic_login.request_rate_window` | int | `900` | no | yes | Security control. Abuse limit. |
+| `profiles.*.magic_login.confirm_interstitial` | bool | `false` | no | yes | Security control. |
+| `profiles.*.magic_login.admin_link.lifetime` | int | `3600` | no | yes | Security control. Same coupling as magic_login.lifetime. |
+| `profiles.*.magic_login.admin_link.protected_roles` | list | `["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]` | no | yes | Security control. |
+| `profiles.*.social_login.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.social_login.create_user_if_missing` | bool | `false` | no | yes | Security control. |
+| `profiles.*.social_login.link_existing_account` | string | `reset_password` | no | yes | Security control. |
+| `profiles.*.social_login.require_verified_email` | bool | `true` | no | yes | Security control. |
+| `profiles.*.social_login.start_rate_limit` | int | `20` | no | yes | Security control. Abuse limit. |
+| `profiles.*.social_login.start_rate_window` | int | `60` | no | yes | Security control. Abuse limit. |
+| `profiles.*.qr_login.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.qr_login.approve_requires` | string | `session` | no | yes | Security control. |
+| `profiles.*.qr_login.desktop_binding` | string | `strict` | no | yes | Security control. |
+| `profiles.*.qr_login.create_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.qr_login.create_rate_window` | int | `600` | no | yes | Security control. Abuse limit. |
+| `profiles.*.qr_login.approve_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.mode` | string | `disabled` | no | yes | Wiring (compile time). Entity, routes. |
+| `profiles.*.invitations.admin_routes` | bool | `true` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.invitations.ttl_choices` | list | `[1, 3, 7, 14, 30]` | no | yes | Form choices, kept with the configuration. |
+| `profiles.*.invitations.lock_email` | bool | `true` | no | yes | Security control. |
+| `profiles.*.invitations.roles` | list | `[]` | no | yes | Security control. Grantable roles. |
+| `profiles.*.invitations.registration_role` | string | `null` | no | yes | Security control. |
+| `profiles.*.invitations.show_link_when_undelivered` | bool | `false` | no | yes | Security control. |
+| `profiles.*.invitations.invite_rate_limit` | int | `20` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.invite_rate_window` | int | `3600` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.resend_rate_limit` | int | `3` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.resend_rate_window` | int | `3600` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.accept_rate_limit` | int | `10` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.accept_rate_window` | int | `900` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.batch.max_size` | int | `0` | no | yes | Switch (0 refuses batches) and abuse limit. |
+| `profiles.*.invitations.batch.rate_limit` | int | `3` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.batch.rate_window` | int | `3600` | no | yes | Security control. Abuse limit. |
+| `profiles.*.invitations.security.access_roles` | list | `["ROLE_ADMIN"]` | no | yes | Security control. |
+| `profiles.*.invitations.security.allow_unauthenticated` | bool | `false` | no | yes | Security control. |
+| `profiles.*.mfa.enabled` | bool | `false` | no | yes | Wiring (compile time). Services, routes, entity. |
+| `profiles.*.mfa.require_encryption` | bool | `true` | no | yes | Security control. |
+| `profiles.*.mfa.totp.digits` | int | `6` | no | yes | Security control. |
+| `profiles.*.mfa.totp.period` | int | `30` | no | yes | Security control. |
+| `profiles.*.mfa.totp.window` | int | `1` | no | yes | Security control. |
+| `profiles.*.mfa.recovery_codes.count` | int | `10` | no | yes | Security control. |
+| `profiles.*.mfa.required_roles` | list | `[]` | no | yes | Security control. |
+| `profiles.*.mfa.grace_period` | int | `604800` | no | yes | Security control. |
+| `profiles.*.mfa.pending_lifetime` | int | `300` | no | yes | Security control. |
+| `profiles.*.mfa.recent_sign_in` | int | `900` | no | yes | Security control. |
+| `profiles.*.mfa.max_attempts` | int | `5` | no | yes | Security control. Brute-force budget. |
+| `profiles.*.mfa.rate_limit.*` | map | `null` | no | yes | Security control. Abuse limits (account, ip). |
+| `profiles.*.mfa.first_factors.*` | map | `null` | no | yes | Security control. |
+| `profiles.*.mfa.remember_me` | string | `trusted` | no | yes | Security control. |
+| `profiles.*.mfa.trusted_devices.lifetime` | int | `2592000` | no | yes | Security control. |
+| `profiles.*.mfa.trusted_devices.max` | int | `5` | no | yes | Security control. |
+| `profiles.*.mfa.hash_secret` | string | `null` | yes | yes | Signing key of the system itself (defaults to kernel.secret). |
+| `profiles.*.multi_account.enabled` | bool | `false` | no | yes | Wiring (compile time). |
+| `profiles.*.multi_account.max_accounts` | int | `5` | no | yes | Security control. |
+| `profiles.*.multi_account.max_lifetime` | int | `2592000` | no | yes | Security control. |
+| `profiles.*.multi_account.rotation_grace` | int | `30` | no | yes | Security control. |
+| `profiles.*.multi_account.hash_secret` | string | `null` | yes | yes | Signing key of the system itself (defaults to kernel.secret). |
+| `profiles.*.multi_account.cookie.lifetime` | int | `null` | no | yes | Security control. |
+| `profiles.*.multi_account.cookie.samesite` | string | `lax` | no | yes | Security control. |
+| `profiles.*.multi_account.cookie.secure` | string | `auto` | no | yes | Security control. |
+| `profiles.*.multi_account.rate_limit.*` | map | `null` | no | yes | Security control. Abuse limits. |
+| `profiles.*.webauthn.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.webauthn.rp_id` | string | `null` | no | yes | Security control. |
+| `profiles.*.webauthn.allowed_origins` | list | `[]` | no | yes | Security control. |
+| `profiles.*.webauthn.allow_http_localhost` | bool | `null` | no | yes | Security control. |
+| `profiles.*.webauthn.timeout_ms` | int | `60000` | no | yes | Security control. Ceremony lifetime. |
+| `profiles.*.webauthn.attestation` | string | `none` | no | yes | Security control. |
+| `profiles.*.webauthn.max_credentials` | int | `10` | no | yes | Security control. |
+| `profiles.*.webauthn.recent_sign_in` | int | `900` | no | yes | Security control. |
+| `profiles.*.webauthn.hash_secret` | string | `null` | yes | yes | Signing key of the system itself (defaults to kernel.secret). |
+| `profiles.*.webauthn.rate_limit.*` | map | `null` | no | yes | Security control. Abuse limits. |
+| `profiles.*.saml.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.saml.clock_skew` | int | `60` | no | yes | Security control. Assertion time checks. |
+| `profiles.*.saml.request_lifetime` | int | `600` | no | yes | Security control. Replay window. |
+| `profiles.*.saml.start_rate_limit` | int | `20` | no | yes | Security control. Abuse limit. |
+| `profiles.*.saml.start_rate_window` | int | `60` | no | yes | Security control. Abuse limit. |
+
+Configuration paths starting with `profiles.*.` exist for every profile (with the legacy flat layout, directly under
+`nowo_auth_kit`). Route paths and names, templates, CSS classes and other presentation options are not env-style and
+are not listed.
 
 ## Templates
 

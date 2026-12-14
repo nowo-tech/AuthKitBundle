@@ -23,6 +23,8 @@ use Nowo\AuthKitBundle\Repository\InvitationRepository;
 use Nowo\AuthKitBundle\Routing\AbsoluteUrlGenerator;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use OverflowException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -85,6 +87,7 @@ final readonly class InvitationManager
         private ?AbsoluteUrlGenerator $absoluteUrls = null,
         private LoggerInterface $logger = new NullLogger(),
         private iterable $authorizers = [],
+        private ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -227,7 +230,7 @@ final readonly class InvitationManager
             }
         }
 
-        $ttl    = $this->ttl($settings, $request->ttlDays);
+        $ttl    = $this->ttl($profile, $request->ttlDays);
         $resend = $invitation instanceof Invitation;
         if ($invitation instanceof Invitation) {
             $payload = InvitationPayloadMerger::merge((string) ($settings['payload_merge'] ?? InvitationsConfiguration::PAYLOAD_MERGE_REPLACE), $invitation->getPayload(), $request->payload);
@@ -290,7 +293,7 @@ final readonly class InvitationManager
             }
         }
 
-        return $this->deliver($actor, $profile, $invitation, $this->ttl($profile->invitations, $ttlDays ?? $invitation->getTtlDays()), true, $returnLink);
+        return $this->deliver($actor, $profile, $invitation, $this->ttl($profile, $ttlDays ?? $invitation->getTtlDays()), true, $returnLink);
     }
 
     /**
@@ -494,13 +497,14 @@ final readonly class InvitationManager
     }
 
     /**
-     * @param array<string, mixed> $settings
+     * The requested validity when it is offered, else `invitations.ttl_days` (2.11: from the settings port, asked now).
      */
-    private function ttl(array $settings, ?int $days): int
+    private function ttl(ProfileSettings $profile, ?int $days): int
     {
-        $choices = InvitationsConfiguration::ttlChoices($settings);
+        $default = ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->invitationsTtlDays();
+        $choices = InvitationsConfiguration::ttlChoices(['ttl_days' => $default] + $profile->invitations);
 
-        return $days !== null && in_array($days, $choices, true) ? $days : (int) ($settings['ttl_days'] ?? 7);
+        return $days !== null && in_array($days, $choices, true) ? $days : $default;
     }
 
     private function locale(?string $locale): ?string

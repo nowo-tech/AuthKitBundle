@@ -96,7 +96,7 @@ final readonly class MfaEnrolment
         return [
             'qr'     => $this->qrCodes->generateDataUri($this->manager->provisioningUri($user, $secret)),
             'secret' => Base32::group($secret),
-            'issuer' => (string) ($profile?->mfa['issuer'] ?? ''),
+            'issuer' => ($profile instanceof ProfileSettings ? $this->manager->issuer($profile) : null) ?? '',
             'label'  => $user->getUserIdentifier(),
         ];
     }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\SocialLogin;
 
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -69,13 +71,24 @@ final class OAuth2Client
     /**
      * @param float $timeout idle timeout in seconds for token/userinfo calls
      * @param float $maxDuration total time limit in seconds for token/userinfo calls
+     * @param AuthKitConfigProviderInterface|null $settings 2.11: when set, the deadlines are asked on every call
+     *                                                      (REQ-RUNTIME-004); the two floats above are then unused
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly ProviderEndpointCatalog $endpoints,
         private readonly float $timeout = self::DEFAULT_TIMEOUT,
         private readonly float $maxDuration = self::DEFAULT_MAX_DURATION,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
+    }
+
+    /**
+     * The deadlines of a call happening now (validated and clamped by {@see AuthKitConfig}).
+     */
+    private function deadlines(): AuthKitConfig
+    {
+        return $this->settings?->current() ?? new AuthKitConfig($this->timeout, $this->maxDuration);
     }
 
     /**
@@ -222,8 +235,9 @@ final class OAuth2Client
      */
     public function exchangeCode(SocialLoginCredential $credential, string $code, string $redirectUri, ?string $codeVerifier = null): array
     {
-        $resolved = $this->endpoints->resolve($credential);
-        $body     = [
+        $resolved  = $this->endpoints->resolve($credential);
+        $deadlines = $this->deadlines();
+        $body      = [
             'grant_type'    => 'authorization_code',
             'client_id'     => $credential->getClientId(),
             'client_secret' => $credential->getClientSecret(),
@@ -234,8 +248,8 @@ final class OAuth2Client
             $body['code_verifier'] = $codeVerifier;
         }
         $response = $this->httpClient->request('POST', $resolved['token_url'], [
-            'timeout'      => $this->timeout,
-            'max_duration' => $this->maxDuration,
+            'timeout'      => $deadlines->httpClientTimeout(),
+            'max_duration' => $deadlines->httpClientMaxDuration(),
             'headers'      => [
                 'Accept'       => 'application/json',
                 'Content-Type' => 'application/x-www-form-urlencoded',
@@ -262,10 +276,11 @@ final class OAuth2Client
 
     public function fetchUserProfile(SocialLoginCredential $credential, string $accessToken): SocialUserProfile
     {
-        $resolved = $this->endpoints->resolve($credential);
-        $response = $this->httpClient->request('GET', $resolved['userinfo_url'], [
-            'timeout'      => $this->timeout,
-            'max_duration' => $this->maxDuration,
+        $resolved  = $this->endpoints->resolve($credential);
+        $deadlines = $this->deadlines();
+        $response  = $this->httpClient->request('GET', $resolved['userinfo_url'], [
+            'timeout'      => $deadlines->httpClientTimeout(),
+            'max_duration' => $deadlines->httpClientMaxDuration(),
             'headers'      => [
                 'Accept'        => 'application/json',
                 'Authorization' => 'Bearer ' . $accessToken,

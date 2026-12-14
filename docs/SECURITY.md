@@ -9,6 +9,7 @@
 - [Social login client secrets](#social-login-client-secrets)
 - [Enterprise OIDC (2.7.0)](#enterprise-oidc-270)
 - [Password-reset poisoning (Host header)](#password-reset-poisoning-host-header)
+- [Runtime settings and env-only controls](#runtime-settings-and-env-only-controls)
 - [Content Security Policy (CSP)](#content-security-policy-csp)
 - [1.40.0 (markup only)](#1400-markup-only)
 - [AI security audit](#ai-security-audit)
@@ -181,6 +182,36 @@ Mitigations (use at least one, ideally both):
 2. `framework.trusted_hosts: ['^app\\.example\\.com$']` — Symfony rejects requests for other hosts (protects every absolute URL the app builds, not only AuthKit's).
 
 Custom notifiers that build their own URLs (e.g. asset URLs in email templates) should use the same base.
+
+## Runtime settings and env-only controls
+
+Since 2.11 (REQ-RUNTIME-004) a host may serve ten operational values from the database
+(`runtime_settings.source: instance_settings`, or its own `AuthKitConfigProviderInterface`): the OAuth / OIDC
+deadlines, the password-reset credential lifetime, the QR challenge lifetime and polling hint, the invitation validity,
+purge age and sender, and the MFA issuer label and low recovery-code warning. See
+[CONFIGURATION.md](CONFIGURATION.md#runtime-settings-runtime_settings) for the full table.
+
+Everything else that can weaken sign-in stays **env-only**: it is read from the bundle configuration when the
+container is built and never from the database, so an administrator who can edit settings cannot turn it off.
+
+| Env-only group | Why |
+|---|---|
+| Rate limits and windows (registration, reset request and code, magic login, social start, QR create / approve, invitations, MFA, passkeys, several accounts, SAML), `max_code_attempts`, `mfa.max_attempts` | Brute-force and abuse controls |
+| `password_reset.token_bytes`, `code_length`, `code_charset`, `delivery`, `token_in_session` | Credential strength and exposure |
+| `magic_login.lifetime`, `max_uses`, `admin_link.lifetime`, `confirm_interstitial` | Written to the firewall `login_link` of `security.yaml`, which also bounds how long used links are remembered |
+| `remember_me.*`, `mfa.*` timings and policies, `webauthn.*`, `saml.*`, `oidc.*`, `multi_account.*` | Session, second factor, assertion and token checks |
+| `absolute_url.base_uri` | Origin of the reset / magic / QR / OAuth links: a database value could send tokens to another host |
+| `mfa.hash_secret`, `multi_account.hash_secret`, `webauthn.hash_secret` (and `kernel.secret`) | Signing keys of the system itself |
+| `*.mode`, `*.enabled`, mappings, entity managers, cache pools, routes | Compile-time wiring |
+| `conflict_response.*` | Used when the database fails, so it cannot depend on it |
+
+Rules the bundle enforces on any provider: every value is validated and clamped (`AuthKitConfig`); the purge age fails
+closed; the Instance Settings provider reads only the runtime keys (an env-only key stored in the section is never
+looked at), refuses out-of-range values and logs the key, never the value. The code-attempt window of a password reset
+never gets shorter than the configured `token_ttl`, so lowering the lifetime from the database cannot widen the
+brute-force budget below the configured one (a credential issued while a longer stored lifetime applied keeps its
+expiry). AuthKit owns no external-service credential served from the database (OAuth client secrets and SAML keys
+live in their encrypted entities), and no outbound URL comes from the runtime settings.
 
 ## Content Security Policy (CSP)
 

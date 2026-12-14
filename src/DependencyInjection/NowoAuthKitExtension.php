@@ -70,6 +70,7 @@ use Nowo\AuthKitBundle\PersonalData\InvitationUserKitExportProvider;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountPersonalDataEraser;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountPersonalDataExporterInterface;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountUserKitExportProvider;
+use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
@@ -82,6 +83,10 @@ use Nowo\AuthKitBundle\Security\LoginTarget\LoginTargetGuard;
 use Nowo\AuthKitBundle\Security\LoginTarget\LoginTargetPolicy;
 use Nowo\AuthKitBundle\Security\LoginTarget\LoginTargetVoterInterface;
 use Nowo\AuthKitBundle\Security\SessionExpired\SessionExpiredResponder;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\AuthKitSettingsSection;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
+use Nowo\AuthKitBundle\Settings\InstanceSettingsAuthKitConfigProvider;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\JwksProvider;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcDiscovery;
 use Nowo\AuthKitBundle\SocialLogin\SocialAccountLinker;
@@ -296,6 +301,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
 
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.yaml');
+        $this->registerConfigProvider($container, $config['runtime_settings']['source'], $defaultProfileName, is_array($bundles) ? $bundles : null);
         // 1.46.0: the per-profile port services checked by AuthKitPortsPass (filled by the register* methods below).
         $container->setParameter(AuthKitPortsPass::SERVICES_PARAMETER, []);
         // 1.42: the pool of the rate-limit / lockout counters (default cache.app, as before).
@@ -735,6 +741,43 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     public function getAlias(): string
     {
         return Configuration::ALIAS;
+    }
+
+    /**
+     * 2.11 (REQ-RUNTIME-004): the settings port. {@see ConfiguredAuthKitConfigProvider} reads the processed profiles
+     * and the HTTP deadlines (env placeholders resolve at run time, as in 2.10; every consumer asks the port per use);
+     * with `runtime_settings.source: instance_settings` the Instance Settings provider and its `auth_kit` section are
+     * registered on top of it. The alias is set here, so a host alias in its own services wins (rule 4).
+     *
+     * @param array<string, mixed>|null $bundles kernel.bundles
+     *
+     * @throws InvalidConfigurationException When instance_settings is selected without NowoInstanceSettingsBundle
+     */
+    private function registerConfigProvider(ContainerBuilder $container, string $source, string $defaultProfile, ?array $bundles): void
+    {
+        $container->setParameter('nowo_auth_kit.runtime_settings.source', $source);
+        $container->setDefinition(ConfiguredAuthKitConfigProvider::class, new Definition(ConfiguredAuthKitConfigProvider::class, [
+            new Reference(ProfileRegistry::class),
+            '%nowo_auth_kit.http_client.timeout%',
+            '%nowo_auth_kit.http_client.max_duration%',
+        ]));
+
+        $default = ConfiguredAuthKitConfigProvider::class;
+        if ($source === 'instance_settings') {
+            if (!isset($bundles['NowoInstanceSettingsBundle']) && !$container->hasExtension('nowo_instance_settings')) {
+                throw new InvalidConfigurationException('nowo_auth_kit.runtime_settings.source is "instance_settings", but NowoInstanceSettingsBundle is not registered. Install nowo-tech/instance-settings-bundle and enable it, or use source "config".');
+            }
+            $container->setDefinition(InstanceSettingsAuthKitConfigProvider::class, new Definition(InstanceSettingsAuthKitConfigProvider::class, [
+                new Reference('Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface'),
+                new Reference(ConfiguredAuthKitConfigProvider::class),
+                $defaultProfile,
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ]));
+            $container->setDefinition(AuthKitSettingsSection::class, (new Definition(AuthKitSettingsSection::class))
+                ->addTag('nowo_instance_settings.section'));
+            $default = InstanceSettingsAuthKitConfigProvider::class;
+        }
+        $container->setAlias(AuthKitConfigProviderInterface::class, $default)->setPublic(true);
     }
 
     public function prepend(ContainerBuilder $container): void

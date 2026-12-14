@@ -11,6 +11,8 @@ use Nowo\AuthKitBundle\QrLogin\QrCodeGeneratorInterface;
 use Nowo\AuthKitBundle\QrLogin\QrLoginChallengeManager;
 use Nowo\AuthKitBundle\QrLogin\QrLoginGate;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\View\AuthPageFactory;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\Forms;
@@ -36,6 +38,7 @@ final class QrLoginShowController
         private readonly RequestProfileResolver $profileResolver,
         private readonly ?FormFactoryInterface $formFactory = null,
         private readonly AuthPageFactory $pages = new AuthPageFactory(),
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -88,7 +91,7 @@ final class QrLoginShowController
         $startUrl     = $this->urlGenerator->generate($profile->routes['qr_login_start']['name']);
         $statusUrl    = $this->urlGenerator->generate($profile->routes['qr_login_status']['name'], ['id' => $challenge->getId()]);
         $completeUrl  = $this->urlGenerator->generate($profile->routes['qr_login_complete']['name'], ['id' => $challenge->getId()]);
-        $pollInterval = (int) ($profile->qrLogin['poll_interval_ms'] ?? 1500);
+        $pollInterval = ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginPollIntervalMs();
         $controller   = $profile->webUi['qr_login']['stimulus_controller'] ?? null;
         $retryForm    = ($this->formFactory ?? Forms::createFormFactory())
             ->createNamed('', QrLoginRetryType::class, null, ['action' => $startUrl])
