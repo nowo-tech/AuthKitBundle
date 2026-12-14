@@ -65,12 +65,14 @@
         "web-auth/webauthn-lib": "^5.3.17"
     },
     "conflict": {
+        "nowo-tech/instance-settings-bundle": "<1.25 || >=2.0",
         "nowo-tech/otp-input-bundle": "<1.9",
         "nowo-tech/password-toggle-bundle": "<2.0.3",
         "nowo-tech/user-kit-bundle": "<1.13",
         "onelogin/php-saml": "<4.6"
     },
     "suggest": {
+        "nowo-tech/instance-settings-bundle": "Serve the operational runtime settings (OAuth / OIDC deadlines, reset and QR lifetimes, invitation validity, purge age and sender, MFA issuer) from the database at run time (^1.25; runtime_settings.source: instance_settings, REQ-RUNTIME-004)",
         "nowo-tech/device-intelligence-bundle": "Device observation on auth pages, new-device notify, QR trusted-device step-up (^1.1; PHP 8.3+)",
         "nowo-tech/login-throttle-bundle": "Required for production login forms \u2014 credential stuffing protection (^3.1; installed by Flex recipe)",
         "nowo-tech/otp-input-bundle": "Multi-box OTP field on the password-reset and MFA codes (^1.9; UX only, server checks stay mandatory)",
@@ -89,6 +91,7 @@
         "endroid/qr-code": "^6.0",
         "friendsofphp/php-cs-fixer": "^3.0",
         "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
+        "nowo-tech/instance-settings-bundle": "^1.25",
         "nowo-tech/migrations-kit-bundle": "^2.8",
         "nowo-tech/otp-input-bundle": "^1.9",
         "nowo-tech/password-strength-bundle": "^2.0",

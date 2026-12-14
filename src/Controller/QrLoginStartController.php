@@ -9,6 +9,8 @@ use Nowo\AuthKitBundle\QrLogin\QrLoginChallengeManager;
 use Nowo\AuthKitBundle\QrLogin\QrLoginGate;
 use Nowo\AuthKitBundle\QrLogin\QrLoginRateLimiter;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -24,6 +26,7 @@ final class QrLoginStartController
         private readonly QrLoginRateLimiter $rateLimiter,
         private readonly AuthKitUrlGenerator $urlGenerator,
         private readonly RequestProfileResolver $profileResolver,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -47,8 +50,9 @@ final class QrLoginStartController
 
         $result    = $this->challengeManager->create($request, $profile->name);
         $challenge = $result['challenge'];
-        $ttl       = (int) ($profile->qrLogin['challenge_ttl'] ?? 90);
-        $cookie    = $this->challengeManager->createDesktopCookie($result['cookie_value'], $ttl + 60);
+        // 2.11 (ZJN-6): the lifetime the challenge was created with; an override without `ttl` asks the port.
+        $ttl    = $result['ttl'] ?? ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginChallengeTtl();
+        $cookie = $this->challengeManager->createDesktopCookie($result['cookie_value'], $ttl + 60);
 
         $request->getSession()->set(
             'ak_qr_approve_' . $challenge->getId(),

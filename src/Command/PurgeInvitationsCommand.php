@@ -9,6 +9,9 @@ use Nowo\AuthKitBundle\Invitation\Event\InvitationsPurgedEvent;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\UnknownProfileException;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
+use Nowo\AuthKitBundle\Settings\InvalidAuthKitConfigException;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -27,6 +30,10 @@ use function sprintf;
  * last change is older than `--days` (default: the profile `invitations.purge_after_days`), in bounded batches.
  * `--include-accepted` also deletes accepted ones; `--dry-run` only counts; `--auth-profile` limits it to one profile.
  * Run it from a scheduler.
+ *
+ * 2.11 (REQ-RUNTIME-004): the default age comes from the settings port on every run. It deletes data, so a value the
+ * port cannot give (out of range, store unreadable) fails closed: nothing is deleted for that profile and the command
+ * ends with a failure status, the other profiles are still purged.
  */
 #[AsCommand(
     name: 'nowo:auth-kit:invitations:purge',
@@ -39,6 +46,7 @@ final class PurgeInvitationsCommand extends Command
         private readonly ProfileRegistry $profiles,
         private readonly ClockInterface $clock,
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
         parent::__construct();
     }
@@ -75,11 +83,19 @@ final class PurgeInvitationsCommand extends Command
         $includeAccepted = (bool) $input->getOption('include-accepted');
         $now             = DateTimeImmutable::createFromInterface($this->clock->now());
         $total           = 0;
+        $failed          = false;
         foreach ($selected as $settings) {
             if (!$settings->invitationsEnabled()) {
                 continue;
             }
-            $age     = $days !== null ? (int) $days : (int) ($settings->invitations['purge_after_days'] ?? 90);
+            try {
+                $age = $days !== null ? (int) $days : ConfiguredAuthKitConfigProvider::resolve($this->settings, $settings)->invitationsPurgeAfterDays();
+            } catch (InvalidAuthKitConfigException $exception) {
+                $io->error(sprintf('%s: %s', $settings->name, $exception->getMessage()));
+                $failed = true;
+
+                continue;
+            }
             $before  = $now->modify(sprintf('-%d days', $age));
             $deleted = $this->invitations->deleteClosedBefore($before, $settings->name, $includeAccepted, dryRun: $dryRun);
             $total += $deleted;
@@ -87,6 +103,10 @@ final class PurgeInvitationsCommand extends Command
             if (!$dryRun) {
                 $this->eventDispatcher?->dispatch(new InvitationsPurgedEvent($deleted, $before, $settings->name, $includeAccepted));
             }
+        }
+
+        if ($failed) {
+            return Command::FAILURE;
         }
 
         $io->success(sprintf($dryRun ? '%d invitation(s) would be deleted.' : 'Deleted %d invitation(s).', $total));

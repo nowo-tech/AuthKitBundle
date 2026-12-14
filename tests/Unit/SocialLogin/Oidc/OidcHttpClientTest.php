@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Unit\SocialLogin\Oidc;
 
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcException;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcHttpClient;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcOptions;
@@ -191,5 +193,23 @@ final class OidcHttpClientTest extends TestCase
         } catch (OidcException $e) {
             self::assertSame($reason, $e->reason);
         }
+    }
+
+    public function testDeadlinesComeFromTheSettingsPortOnEveryCall(): void
+    {
+        $seen   = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = [$options['timeout'], $options['max_duration']];
+
+            return new MockResponse('{}');
+        });
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->willReturnOnConsecutiveCalls(new AuthKitConfig(1.5, 2.5), new AuthKitConfig(4.0, 8.0));
+        $http = new OidcHttpClient($client, new OidcOptions(timeout: 3.0, maxDuration: 5.0), new FakeResolver(), settings: $settings);
+
+        $http->requestJson('GET', 'https://93.184.215.14/a', 'jwks');
+        $http->requestJson('GET', 'https://93.184.215.14/b', 'jwks');
+
+        self::assertSame([[1.5, 2.5], [4.0, 8.0]], $seen);
     }
 }

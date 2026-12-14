@@ -11,6 +11,8 @@ use Nowo\AuthKitBundle\QrLogin\Event\QrLoginApprovedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginChallengeCreatedEvent;
 use Nowo\AuthKitBundle\QrLogin\QrLoginChallengeManager;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -84,6 +86,23 @@ final class QrLoginChallengeManagerTest extends TestCase
         self::assertNotEmpty($result['approve_token']);
         self::assertSame(36, strlen($result['challenge']->getId()));
         self::assertSame(8, strlen($result['challenge']->getPublicCode()));
+    }
+
+    public function testTheChallengeLifetimeComesFromTheSettingsPortOnEveryCreate(): void
+    {
+        $clock    = new MockClock('2026-12-01 10:00:00');
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->with('default')->willReturnOnConsecutiveCalls(new AuthKitConfig(qrLoginChallengeTtl: 45), new AuthKitConfig(qrLoginChallengeTtl: 150));
+        $manager = new QrLoginChallengeManager($this->repository, ProfileRegistryFactory::single(TestUser::class), $this->dispatcher, 'test_kernel_secret_for_hmac', clock: $clock, settings: $settings);
+        $this->repository->method('insertNew')->willReturn(true);
+        $this->dispatcher->method('dispatch');
+
+        $first = $manager->create(Request::create('/login/qr'));
+        self::assertSame('2026-12-01 10:00:45', $first['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
+        self::assertSame(45, $first['ttl'] ?? null);
+        $second = $manager->create(Request::create('/login/qr'));
+        self::assertSame('2026-12-01 10:02:30', $second['challenge']->getExpiresAt()->format('Y-m-d H:i:s'));
+        self::assertSame(150, $second['ttl'] ?? null);
     }
 
     public function testATakenPublicCodeIsDrawnAgainAndTheManagedRowIsReturned(): void

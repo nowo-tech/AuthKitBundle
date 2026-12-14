@@ -16,12 +16,15 @@ use Nowo\AuthKitBundle\Port\UserDirectoryGate;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Repository\PasswordResetRequestRepository;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Tests\Integration\Kernel\Entity\KernelUser;
 use Nowo\AuthKitBundle\Tests\Integration\PasswordReset\Entity\ResetUser;
 use Nowo\AuthKitBundle\Tests\Integration\PasswordReset\Stub\PlainResetUser;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use Nowo\AuthKitBundle\Tests\Support\SqliteManagerRegistry;
+use Nowo\AuthKitBundle\Tests\Unit\PasswordReset\PasswordResetTokenManagerTest;
 use Nowo\AuthKitBundle\User\Doctrine\DoctrineUserLookup;
 use Nowo\AuthKitBundle\User\UserIds;
 use PHPUnit\Framework\TestCase;
@@ -125,6 +128,25 @@ final class TablePasswordResetTokenManagerTest extends TestCase
         self::assertNull($manager->resolveUserByIdentifierAndCode('nobody@example.com', $code));
     }
 
+    /**
+     * ZJN-1: the code attempt window follows the stored row's remaining lifetime, so lowering the runtime lifetime
+     * after a code was issued does not refill the max_code_attempts budget every (shorter) window.
+     */
+    public function testTheAttemptWindowCoversACodeIssuedWithAHigherLifetime(): void
+    {
+        $h        = new ResetStorageHarness('table', 'code');
+        $ada      = $h->addUser('ada@example.com');
+        $cache    = new ArrayAdapter();
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->method('current')->willReturnOnConsecutiveCalls(new AuthKitConfig(passwordResetTokenTtl: 86400), new AuthKitConfig(passwordResetTokenTtl: 3600));
+        $manager = $this->manager($h, new UserDirectoryGate(new DoctrineUserLookup($h->em)), null, new AuthKitAttemptLimiter($cache), $settings);
+        $manager->createForUser($ada);
+        $h->clock->sleep(3600);
+
+        self::assertNull($manager->resolveUserByIdentifierAndCode('ada@example.com', 'wrong!'));
+        self::assertEqualsWithDelta(82800, PasswordResetTokenManagerTest::counterLifetime($cache), 5);
+    }
+
     public function testAUserOfNoProfileIsRefused(): void
     {
         $h = new ResetStorageHarness('table');
@@ -212,7 +234,7 @@ final class TablePasswordResetTokenManagerTest extends TestCase
         self::assertSame(1, $h->count('SELECT COUNT(*) FROM ' . $h->resetTable()));
     }
 
-    private function manager(ResetStorageHarness $h, UserLookupInterface $lookup, ?ProfileRegistry $profiles = null, ?AuthKitAttemptLimiter $limiter = null): TablePasswordResetTokenManager
+    private function manager(ResetStorageHarness $h, UserLookupInterface $lookup, ?ProfileRegistry $profiles = null, ?AuthKitAttemptLimiter $limiter = null, ?AuthKitConfigProviderInterface $settings = null): TablePasswordResetTokenManager
     {
         $profiles ??= $h->profiles;
 
@@ -224,6 +246,7 @@ final class TablePasswordResetTokenManagerTest extends TestCase
             $profiles,
             $h->clock,
             $limiter ?? new AuthKitAttemptLimiter(new ArrayAdapter()),
+            $settings,
         );
     }
 

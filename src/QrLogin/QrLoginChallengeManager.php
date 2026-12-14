@@ -18,6 +18,8 @@ use Nowo\AuthKitBundle\QrLogin\Event\QrLoginChallengeCreatedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginCompletedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginDeniedEvent;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -55,16 +57,20 @@ class QrLoginChallengeManager
         private readonly string $kernelSecret,
         EntityManagerRecovery $entityManagerRecovery = new EntityManagerRecovery(),
         private readonly ?ClockInterface $clock = null,
+        private readonly ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
     /**
-     * @return array{challenge: QrLoginChallenge, cookie_value: string, approve_token: string}
+     * 2.11 (ZJN-6): `ttl` is the challenge lifetime this call used (asked once from the settings port), so the desktop
+     * cookie lives exactly as long as the challenge; it is optional for overrides written before 2.11.
+     *
+     * @return array{challenge: QrLoginChallenge, cookie_value: string, approve_token: string, ttl?: int}
      */
     public function create(Request $request, ?string $profileName = null): array
     {
         $profile      = $this->resolveProfile($profileName);
-        $ttl          = (int) ($profile->qrLogin['challenge_ttl'] ?? 90);
+        $ttl          = ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->qrLoginChallengeTtl();
         $cookieValue  = bin2hex(random_bytes(32));
         $approveToken = bin2hex(random_bytes(32));
 
@@ -94,6 +100,7 @@ class QrLoginChallengeManager
             'challenge'     => $challenge,
             'cookie_value'  => $cookieValue,
             'approve_token' => $approveToken,
+            'ttl'           => $ttl,
         ];
     }
 

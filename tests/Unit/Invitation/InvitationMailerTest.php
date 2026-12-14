@@ -10,6 +10,8 @@ use Nowo\AuthKitBundle\Invitation\InvitationMail;
 use Nowo\AuthKitBundle\Invitation\InvitationSnapshot;
 use Nowo\AuthKitBundle\Invitation\MailerInvitationMailer;
 use Nowo\AuthKitBundle\Invitation\NullInvitationMailer;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
 use PHPUnit\Framework\TestCase;
@@ -75,6 +77,30 @@ final class InvitationMailerTest extends TestCase
         self::assertFalse($this->mailer($mailer, [], $logger)->send($this->mail(null)));
     }
 
+    public function testTheSenderComesFromTheSettingsPortOnEverySend(): void
+    {
+        $mailer = new class implements MailerInterface {
+            public ?RawMessage $message = null;
+
+            public function send(RawMessage $message, ?Envelope $envelope = null): void
+            {
+                $this->message = $message;
+            }
+        };
+        $answers  = [new AuthKitConfig(invitationsMailFrom: 'Acme <first@acme.test>'), new AuthKitConfig(invitationsMailFrom: 'second@acme.test')];
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->with('default')->willReturnOnConsecutiveCalls(...$answers);
+        $sender = $this->mailer($mailer, ['from' => 'noreply@example.com'], settings: $settings);
+
+        self::assertTrue($sender->send($this->mail('es')));
+        self::assertInstanceOf(Email::class, $mailer->message);
+        self::assertSame('first@acme.test', $mailer->message->getFrom()[0]->getAddress());
+        self::assertSame('Acme', $mailer->message->getFrom()[0]->getName());
+
+        self::assertTrue($sender->send($this->mail('es')));
+        self::assertSame('second@acme.test', $mailer->message->getFrom()[0]->getAddress());
+    }
+
     public function testNullMailerNeverSends(): void
     {
         self::assertFalse((new NullInvitationMailer())->send($this->mail(null)));
@@ -83,7 +109,7 @@ final class InvitationMailerTest extends TestCase
     /**
      * @param array<string, mixed> $mail
      */
-    private function mailer(MailerInterface $mailer, array $mail, ?LoggerInterface $logger = null): MailerInvitationMailer
+    private function mailer(MailerInterface $mailer, array $mail, ?LoggerInterface $logger = null, ?AuthKitConfigProviderInterface $settings = null): MailerInvitationMailer
     {
         $views  = dirname(__DIR__, 3) . '/src/Resources/views';
         $loader = new FilesystemLoader();
@@ -105,6 +131,10 @@ final class InvitationMailerTest extends TestCase
             }
         });
         $registry = ProfileRegistryFactory::single(TestUser::class, ['web_ui' => ['brand' => 'Acme'], 'invitations' => ['mode' => 'enabled', 'mail' => $mail]]);
+
+        if ($settings instanceof AuthKitConfigProviderInterface) {
+            return new MailerInvitationMailer($mailer, $twig, $translator, $registry, settings: $settings);
+        }
 
         return $logger instanceof LoggerInterface
             ? new MailerInvitationMailer($mailer, $twig, $translator, $registry, logger: $logger)

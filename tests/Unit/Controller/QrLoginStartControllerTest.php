@@ -173,4 +173,50 @@ final class QrLoginStartControllerTest extends TestCase
         self::assertNotSame([], $response->headers->getCookies());
         self::assertSame('test_approve_token', $session->get('ak_qr_approve_test-uuid-0000-0000-000000000000'));
     }
+
+    /**
+     * ZJN-6: the desktop cookie uses the lifetime the challenge was created with (plus the 60 s grace), even when the
+     * runtime setting changes between the two reads.
+     */
+    public function testTheCookieUsesTheLifetimeOfTheCreatedChallenge(): void
+    {
+        $inner = $this->createMock(UrlGeneratorInterface::class);
+        $inner->method('generate')->willReturn('/login/qr/x');
+        $profileOverrides = ['qr_login' => ['mode' => 'enabled', 'challenge_ttl' => 90, 'create_rate_limit' => 5, 'create_rate_window' => 600]];
+
+        $challenge = new QrLoginChallenge(
+            'ttl-uuid-0000-0000-000000000000',
+            'TTL12345',
+            hash('sha256', 'cookie'),
+            hash_hmac('sha256', '127.0.0.1', 'secret'),
+            hash_hmac('sha256', 'UA', 'secret'),
+            'Chrome · Windows',
+            hash('sha256', 'token'),
+            new DateTimeImmutable('+150 seconds'),
+        );
+        $challengeManager = $this->createMock(QrLoginChallengeManager::class);
+        $challengeManager->method('create')->willReturn([
+            'challenge'     => $challenge,
+            'cookie_value'  => 'test_cookie_value',
+            'approve_token' => 'test_approve_token',
+            'ttl'           => 150,
+        ]);
+        $challengeManager->expects(self::once())->method('createDesktopCookie')->with('test_cookie_value', 210)->willReturn(
+            Cookie::create('ak_qr_desk')->withValue('test_cookie_value'),
+        );
+
+        $controller = new QrLoginStartController(
+            new QrLoginGate(ProfileRegistryFactory::single(TestUser::class, $profileOverrides)),
+            $challengeManager,
+            new QrLoginRateLimiter(new AuthKitAttemptLimiter(new ArrayAdapter())),
+            AuthKitTestUrlGenerator::fromMock($inner),
+            ProfileRegistryFactory::requestResolver(TestUser::class, $profileOverrides),
+        );
+        $request = Request::create('/login/qr');
+        $session = new Session(new MockArraySessionStorage());
+        $session->start();
+        $request->setSession($session);
+
+        self::assertSame(Response::HTTP_FOUND, $controller->start($request)->getStatusCode());
+    }
 }

@@ -24,6 +24,8 @@ services:
             - '../../Internal/'
             - '../../Port/'
             - '../../ValueObject/'
+            # 2.11 (REQ-RUNTIME-004): the settings port and its providers are registered by NowoAuthKitExtension.
+            - '../../Settings/'
             # 1.48.0: presentation VOs of the provider buttons (built per render, never services).
             - '../../View/ProviderLink.php'
             - '../../View/ProviderMark.php'

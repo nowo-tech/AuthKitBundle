@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Tests\Unit\SocialLogin;
 
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\ProviderEndpointCatalog;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -302,5 +304,40 @@ final class OAuth2ClientTest extends TestCase
         self::assertFalse($client->usesPkce($custom));
         self::assertFalse($client->usesPkce($google, ['Google' => false]));
         self::assertTrue($client->usesPkce($custom, ['other' => false, 'MY_IDP' => true]));
+    }
+
+    public function testDeadlinesComeFromTheSettingsPortOnEveryCall(): void
+    {
+        $seen = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = [$options['timeout'], $options['max_duration']];
+
+            return new MockResponse(json_encode(['access_token' => 'tok', 'sub' => 'uid-1', 'email' => 'user@example.com'], JSON_THROW_ON_ERROR), ['http_code' => 200]);
+        });
+        $settings = $this->createMock(AuthKitConfigProviderInterface::class);
+        $settings->expects(self::exactly(2))->method('current')->willReturnOnConsecutiveCalls(new AuthKitConfig(2.0, 4.0), new AuthKitConfig(3.0, 1.0));
+        $client     = new OAuth2Client($http, new ProviderEndpointCatalog(), 10.0, 20.0, $settings);
+        $credential = (new SocialLoginCredential())->setProvider('google')->setClientId('id')->setClientSecret('secret');
+
+        $client->exchangeCode($credential, 'code', 'https://app.test/callback');
+        $client->fetchUserProfile($credential, 'tok');
+
+        // The second answer is clamped by AuthKitConfig: the total limit is never below the idle timeout.
+        self::assertSame([[2.0, 4.0], [3.0, 3.0]], $seen);
+    }
+
+    public function testWithoutThePortTheConfiguredDeadlinesApply(): void
+    {
+        $seen = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = [$options['timeout'], $options['max_duration']];
+
+            return new MockResponse(json_encode(['access_token' => 'tok'], JSON_THROW_ON_ERROR), ['http_code' => 200]);
+        });
+        $credential = (new SocialLoginCredential())->setProvider('google')->setClientId('id')->setClientSecret('secret');
+
+        (new OAuth2Client($http, new ProviderEndpointCatalog(), 5.0, 7.0))->exchangeCode($credential, 'code', 'https://app.test/callback');
+
+        self::assertSame([[5.0, 7.0]], $seen);
     }
 }

@@ -8,6 +8,8 @@ use Nowo\AuthKitBundle\DependencyInjection\InvitationsConfiguration;
 use Nowo\AuthKitBundle\Locale\RecipientLocale;
 use Nowo\AuthKitBundle\NowoAuthKitBundle;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Mailer\MailerInterface;
@@ -17,6 +19,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 use Twig\Environment;
 
+use function is_array;
 use function is_string;
 
 /**
@@ -34,6 +37,7 @@ final readonly class MailerInvitationMailer implements InvitationMailerInterface
         private ProfileRegistry $profiles,
         private RecipientLocale $recipientLocale = new RecipientLocale(),
         private LoggerInterface $logger = new NullLogger(),
+        private ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -42,7 +46,7 @@ final readonly class MailerInvitationMailer implements InvitationMailerInterface
         $invitation = $mail->invitation;
         $profile    = $this->profiles->getByName($invitation->profile);
         /** @var array{from?: ?string, html_template?: string, text_template?: string} $settings */
-        $settings = $profile->invitations['mail'] ?? [];
+        $settings = ['from' => ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->invitationsMailFrom()] + (is_array($profile->invitations['mail'] ?? null) ? $profile->invitations['mail'] : []);
         $brand    = $profile->webUi['brand'] ?? null;
         $context  = [
             'invitation' => $invitation,

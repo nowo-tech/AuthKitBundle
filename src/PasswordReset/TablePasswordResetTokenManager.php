@@ -11,6 +11,8 @@ use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Repository\PasswordResetRequestRepository;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
+use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\User\UserIds;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -21,7 +23,6 @@ use function explode;
 use function hash;
 use function is_a;
 use function is_string;
-use function max;
 use function sprintf;
 
 /**
@@ -43,6 +44,7 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
         private ProfileRegistry $profileRegistry,
         private ClockInterface $clock,
         private AuthKitAttemptLimiter $attemptLimiter,
+        private ?AuthKitConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -52,7 +54,7 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
         $settings = $profile->passwordReset;
         $delivery = PasswordResetDeliveryMode::from($settings['delivery']);
         $now      = $this->clock->now();
-        $expires  = $now->modify('+' . $settings['token_ttl'] . ' seconds');
+        $expires  = $now->modify('+' . ConfiguredAuthKitConfigProvider::resolve($this->settings, $profile)->passwordResetTokenTtl() . ' seconds');
         $plain    = PasswordResetCredentials::generate($profile, $delivery);
         $stored   = explode('|', PasswordResetCredentials::storageValue($plain, $delivery), 2);
 
@@ -96,9 +98,10 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
     {
         $profile     = $this->resolveProfile($profileName);
         $maxAttempts = (int) ($profile->passwordReset['max_code_attempts'] ?? 5);
-        $window      = max(60, (int) ($profile->passwordReset['token_ttl'] ?? 3600));
-        $user        = $this->userResolver->findByIdentifier($identifier, $profile->name);
-        $attemptKey  = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
+        // 2.11 (ZJN-1): the configured lifetime until the stored credential is known, then its remaining lifetime.
+        $window     = PasswordResetCredentials::attemptWindow($profile, null, $this->clock->now());
+        $user       = $this->userResolver->findByIdentifier($identifier, $profile->name);
+        $attemptKey = PasswordResetCredentials::codeAttemptKey($this->propertyAccessor, $profile, $user, $identifier);
 
         if (!$this->attemptLimiter->isAllowed($attemptKey, $maxAttempts)) {
             if ($user instanceof UserInterface) {
@@ -121,6 +124,7 @@ final readonly class TablePasswordResetTokenManager implements PasswordResetToke
 
             return null;
         }
+        $window = PasswordResetCredentials::attemptWindow($profile, $row->expiresAt, $this->clock->now());
 
         $stored = $row->codeHash !== null ? $row->tokenHash . '|' . $row->codeHash : $row->tokenHash;
         if (!PasswordResetCredentials::codeMatches($stored, $code)) {
