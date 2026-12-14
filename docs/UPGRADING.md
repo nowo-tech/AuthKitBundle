@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.11.0](#to-2110)
   - [Runtime settings (2.11, optional)](#runtime-settings-211-optional)
 - [To 2.10.1](#to-2101)
 - [To 2.10.0](#to-2100)
@@ -196,6 +197,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.11.0
+
+From **2.10.1**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 ### Runtime settings (2.11, optional)
 
