@@ -66,6 +66,7 @@ services:
     # PhoneVerificationNotifierPass aliases PhoneVerificationNotifierInterface to it unless the host (or
     # nowo-tech/sms-kit-bundle) aliased the port.
     Nowo\AuthKitBundle\PhoneVerification\NullPhoneVerificationNotifier: ~
+    Nowo\AuthKitBundle\PhoneVerification\E164PhoneNumberCanonicalizer: ~
 
     # REQ-SF-004 rule 7: the controllers carry #[Route] and must not be autoconfigured. On Symfony >= 7.3
     # autoconfiguration tags them `routing.controller`, and the host's `controllers: { resource: routing.controllers }`

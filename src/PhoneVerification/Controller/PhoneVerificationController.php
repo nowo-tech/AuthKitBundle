@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\PhoneVerification\Controller;
 
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
+use Nowo\AuthKitBundle\Form\FormCsrf;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaChallengeController;
+use Nowo\AuthKitBundle\Mfa\MfaManager;
 use Nowo\AuthKitBundle\Mfa\Security\MfaPendingToken;
 use Nowo\AuthKitBundle\PhoneVerification\Form\PhoneVerificationCodeFormType;
 use Nowo\AuthKitBundle\PhoneVerification\Form\PhoneVerificationPasswordFormType;
@@ -47,7 +49,9 @@ use function is_string;
  * - Answers 404 when the profile has the feature off or no notifier is available (the Null default).
  * - Sending and confirming need a recent full sign-in (`recent_sign_in`); otherwise the page asks for the password
  *   (rate limited per account), links to the host's `reauth_route`, or asks a remember-me session to sign in again.
- * - Refused while impersonating; every POST is a CSRF-protected form (fail closed); the number is never request input.
+ *   An account with a second factor (MFA) never confirms with its password alone: it signs in again (audit ZKN-L-4).
+ * - Refused while impersonating; every POST is a CSRF-protected form (fail closed: 403 when the form has no CSRF
+ *   protection, and the container refuses to compile without it); the number is never request input.
  * - Responses are `private, no-store`; redirects are path-only (303).
  *
  * Stateless (FrankenPHP worker mode).
@@ -85,6 +89,7 @@ final class PhoneVerificationController
         private readonly AuthKitUrlGenerator $urls,
         private readonly AuthKitFlashMessenger $flash,
         private readonly ?UserPasswordHasherInterface $hasher = null,
+        private readonly ?MfaManager $mfa = null,
     ) {
     }
 
@@ -169,7 +174,7 @@ final class PhoneVerificationController
     {
         [$user, $profile] = $this->context();
         if (!$this->canConfirmPassword($user)) {
-            throw new NotFoundHttpException('This account has no password to confirm.');
+            throw new NotFoundHttpException('This account cannot confirm its password here.');
         }
         $form = $this->submitted($request, $this->passwordForm($profile));
         if (!$form instanceof FormInterface) {
@@ -221,11 +226,16 @@ final class PhoneVerificationController
         return [$user, $profile, $remembered];
     }
 
+    /**
+     * Whether the page may count a password confirmation as a recent sign-in: the account has a password and no second
+     * factor (a full sign-in of an MFA account needs the second factor too).
+     */
     private function canConfirmPassword(UserInterface $user): bool
     {
         return $this->hasher instanceof UserPasswordHasherInterface
             && $user instanceof PasswordAuthenticatedUserInterface
-            && is_string($hash = $user->getPassword()) && $hash !== '';
+            && is_string($hash = $user->getPassword()) && $hash !== ''
+            && $this->mfa?->hasSecondFactor($user) !== true;
     }
 
     /**
@@ -264,10 +274,15 @@ final class PhoneVerificationController
      *
      * @param FormInterface<mixed> $form
      *
+     * @throws AccessDeniedHttpException when the form has no CSRF protection (fail closed, audit ZKN-L-3)
+     *
      * @return FormInterface<mixed>|null
      */
     private function submitted(Request $request, FormInterface $form): ?FormInterface
     {
+        if (!FormCsrf::isProtected($form)) {
+            throw new AccessDeniedHttpException('CSRF protection is required.');
+        }
         $form->handleRequest($request);
 
         return $form->isSubmitted() && $form->isValid() ? $form : null;

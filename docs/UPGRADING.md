@@ -235,6 +235,16 @@ The user entity needs the `qr_login.phone_field` (E.164 string) and `qr_login.ph
 datetime) mapped fields. Link `nowo_auth_kit_phone_verification` from your account page and protect `/account/phone`
 for signed-in users. See [QR-LOGIN.md](QR-LOGIN.md#phone-verification-and-sms-step-up-2120).
 
+- **Number format.** Store canonical E.164 numbers (validate them with libphonenumber when the user saves them), or
+  let nowo-tech/sms-kit-bundle canonicalise them (`PhoneNumberCanonicalizerInterface`).
+- **Seeds and imports.** A flush that changes the number always clears the verified field, even if it also sets it:
+  set the number, flush, then set the verified field. Bulk DQL / DBAL updates of the number must clear the verified
+  field themselves (or call `PhoneVerificationManager::clear()`).
+- **Personal data (GDPR).** AuthKit adds no table or column: the number and `phone_verified_field` are your fields.
+  Include `phone_verified_field` in your personal-data export and erase it with the number. The live codes are kept
+  in the `cache_pool` as HMACs only, until the code and its resend cooldown end (minutes); limiter keys are hashed;
+  logs and events carry the masked number.
+
 ## To 2.11.0
 
 From **2.10.1**:

@@ -18,11 +18,18 @@ services:
             $limiter: '@Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter'
             $limiters: null
 
+    # Writes a verification with a conditional UPDATE on the number the code was sent to (audit ZKN-M-1).
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationRecorder:
+        arguments:
+            $users: '@Nowo\AuthKitBundle\Port\Internal\UserWriterInterface'
+            $doctrine: '@?doctrine'
+
     # Public: the host's "Clear verification" action calls PhoneVerificationManager::clear().
     Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager:
         public: true
         arguments:
             $users: '@Nowo\AuthKitBundle\Port\Internal\UserWriterInterface'
+            $recorder: '@Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationRecorder'
             $dispatcher: '@?event_dispatcher'
             $logger: '@?logger'
         tags:
@@ -48,4 +55,5 @@ services:
         public: true
         arguments:
             $hasher: '@?security.user_password_hasher'
+            $mfa: '@?Nowo\AuthKitBundle\Mfa\MfaManager'
         tags: [controller.service_arguments]

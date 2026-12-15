@@ -7,7 +7,9 @@ namespace Nowo\AuthKitBundle\Tests\Unit\DependencyInjection\Compiler;
 use LogicException;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\MfaLockRequiredPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\PhoneVerificationNotifierPass;
+use Nowo\AuthKitBundle\PhoneVerification\E164PhoneNumberCanonicalizer;
 use Nowo\AuthKitBundle\PhoneVerification\NullPhoneVerificationNotifier;
+use Nowo\AuthKitBundle\PhoneVerification\PhoneNumberCanonicalizerInterface;
 use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -23,6 +25,7 @@ final class PhoneVerificationNotifierPassTest extends TestCase
         (new PhoneVerificationNotifierPass())->process($container);
         self::assertTrue($container->hasDefinition(NullPhoneVerificationNotifier::class));
         self::assertSame(NullPhoneVerificationNotifier::class, (string) $container->getAlias(PhoneVerificationNotifierInterface::class));
+        self::assertSame(E164PhoneNumberCanonicalizer::class, (string) $container->getAlias(PhoneNumberCanonicalizerInterface::class));
     }
 
     public function testAnAliasedNotifierIsKept(): void

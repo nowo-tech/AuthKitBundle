@@ -81,7 +81,7 @@ final readonly class PhoneVerificationCodes
 
             $id   = bin2hex(random_bytes(16));
             $code = str_pad((string) random_int(0, 10 ** self::DIGITS - 1), self::DIGITS, '0', STR_PAD_LEFT);
-            $item->set([
+            $this->store($item, [
                 'id'       => $id,
                 'code'     => $this->mac($secret, 'code', $id . "\0" . $code),
                 'number'   => $this->mac($secret, 'number', $number),
@@ -90,10 +90,8 @@ final readonly class PhoneVerificationCodes
                 'max'      => max(1, $maxAttempts),
                 'expires'  => $now + $ttl,
                 'sent'     => $now,
-            ]);
-            // Kept until the cooldown ends too, so a dead code still spaces the sends.
-            $item->expiresAfter(max($ttl, $cooldown, 1));
-            $this->cache->save($item);
+                'until'    => $now + $cooldown,
+            ], $now);
 
             return new PhoneVerificationIssue($code, $this->clock->now()->add(new DateInterval(sprintf('PT%dS', $ttl))));
         });
@@ -133,12 +131,24 @@ final readonly class PhoneVerificationCodes
 
                 return PhoneVerificationCheck::Exhausted;
             }
-            $item->set($live);
-            $this->cache->save($item);
+            $this->store($item, $live, $this->clock->now()->getTimestamp());
             $details['remaining'] = $live['max'] - $live['attempts'];
 
             return PhoneVerificationCheck::Invalid;
         });
+    }
+
+    /**
+     * Seconds left of the resend cooldown of the account and purpose (0: a code may be sent). A read without the lock:
+     * {@see self::issue()} still enforces the cooldown under it.
+     */
+    public function cooldownRemaining(string $secret, string $subject, PhoneVerificationPurpose $purpose, int $cooldown): int
+    {
+        $item = $this->cache->getItem($this->key($secret, $subject, $purpose));
+        $live = $item->isHit() ? $item->get() : null;
+        $sent = is_array($live) ? ($live['sent'] ?? null) : null;
+
+        return is_int($sent) ? max(0, $sent + $cooldown - $this->clock->now()->getTimestamp()) : 0;
     }
 
     /**
@@ -186,13 +196,35 @@ final readonly class PhoneVerificationCodes
     }
 
     /**
-     * A dead code keeps its send time only (the resend cooldown still applies).
+     * A dead code keeps its send time only, until its resend cooldown ends (then the item is gone).
      *
      * @param array<string, mixed> $live
      */
     private function kill(CacheItemInterface $item, array $live): void
     {
-        $item->set(['sent' => $live['sent'] ?? 0]);
+        $sent  = is_int($live['sent'] ?? null) ? $live['sent'] : 0;
+        $until = is_int($live['until'] ?? null) ? $live['until'] : $sent;
+        $this->store($item, ['sent' => $sent, 'until' => $until], $this->clock->now()->getTimestamp());
+    }
+
+    /**
+     * Saves an item with its deadline (audit ZKN-L-2): the pool does not keep an item's expiry when it is saved again,
+     * so every save sets it: the code's end or the cooldown's end, whichever is later. An item past both is deleted.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function store(CacheItemInterface $item, array $payload, int $now): void
+    {
+        $expires = is_int($payload['expires'] ?? null) ? $payload['expires'] : 0;
+        $until   = is_int($payload['until'] ?? null) ? $payload['until'] : 0;
+        $left    = max($expires, $until) - $now;
+        if ($left <= 0) {
+            $this->cache->deleteItem($item->getKey());
+
+            return;
+        }
+        $item->set($payload);
+        $item->expiresAfter($left);
         $this->cache->save($item);
     }
 

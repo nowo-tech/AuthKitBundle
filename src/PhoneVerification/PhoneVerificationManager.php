@@ -50,6 +50,8 @@ final readonly class PhoneVerificationManager
     /** Session attribute of a password confirmation on the verification page: ['owner' => subject, 'at' => timestamp]. */
     public const REAUTH_AT = '_nowo_auth_kit_phone_reauth_at';
 
+    private PhoneVerificationRecorder $recorder;
+
     public function __construct(
         private PhoneVerificationNotifierInterface $notifier,
         private PhoneVerificationCodes $codes,
@@ -60,7 +62,10 @@ final readonly class PhoneVerificationManager
         private ClockInterface $clock,
         private ?EventDispatcherInterface $dispatcher = null,
         private LoggerInterface $logger = new NullLogger(),
+        ?PhoneVerificationRecorder $recorder = null,
+        private PhoneNumberCanonicalizerInterface $canonicalizer = new E164PhoneNumberCanonicalizer(),
     ) {
+        $this->recorder = $recorder ?? new PhoneVerificationRecorder($propertyAccessor, $users, $canonicalizer);
     }
 
     /**
@@ -72,14 +77,16 @@ final readonly class PhoneVerificationManager
     }
 
     /**
-     * The account's E.164 number (`qr_login.phone_field`), or null when it has none or not in E.164.
+     * The account's number (`qr_login.phone_field`) in canonical E.164 ({@see PhoneNumberCanonicalizerInterface}), or
+     * null when it has none or not a phone number. Codes are sent to it, and the per-number limit and the code binding
+     * are keyed on it.
      */
     public function number(UserInterface $user, ProfileSettings $profile): ?string
     {
         $field = $profile->qrLogin['phone_field'] ?? 'phone';
         $value = is_string($field) && $this->propertyAccessor->isReadable($user, $field) ? $this->propertyAccessor->getValue($user, $field) : null;
 
-        return is_string($value) ? PhoneNumberMask::normalize($value) : null;
+        return is_string($value) ? $this->canonicalizer->canonical($value) : null;
     }
 
     /**
@@ -109,10 +116,16 @@ final readonly class PhoneVerificationManager
         if ($number === null) {
             return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::NO_NUMBER);
         }
-        $secret  = $this->secret($profile);
-        $subject = $this->subject($user, $secret);
-        $masked  = PhoneNumberMask::mask($number);
-        $context = ['profile' => $profile->name, 'purpose' => $purpose->value, 'to' => $masked];
+        $secret   = $this->secret($profile);
+        $subject  = $this->subject($user, $secret);
+        $masked   = PhoneNumberMask::mask($number);
+        $context  = ['profile' => $profile->name, 'purpose' => $purpose->value, 'to' => $masked];
+        $cooldown = $this->int($profile, 'resend_cooldown', 60);
+        // Audit ZKN-I-3: a send refused by the cooldown does not use up the hourly send windows.
+        $wait = $this->codes->cooldownRemaining($secret, $subject, $purpose, $cooldown);
+        if ($wait > 0) {
+            return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::COOLDOWN, retryAfter: $wait);
+        }
         if (!$this->throttle->allowSend($profile, $secret, $subject, $number, $request->getClientIp())) {
             $this->logger->notice('Phone verification code not sent: send limit reached.', $context);
 
@@ -128,11 +141,12 @@ final readonly class PhoneVerificationManager
             $binding,
             max(1, min($ttl ?? $codeTtl, $codeTtl)),
             $maxAttempts ?? $this->int($profile, 'max_attempts', 5),
-            $this->int($profile, 'resend_cooldown', 60),
+            $cooldown,
         );
         $code = $issue->code();
         if ($code === null || !$issue->expiresAt instanceof DateTimeImmutable) {
-            return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::COOLDOWN, retryAfter: $issue->retryAfter);
+            // A concurrent send won between the cooldown read above and the lock.
+            return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::COOLDOWN, retryAfter: $issue->retryAfter); // @codeCoverageIgnore
         }
 
         $ref = AuthUserRefs::fromUser($user);
@@ -171,11 +185,13 @@ final readonly class PhoneVerificationManager
         $masked = PhoneNumberMask::mask($number);
         $ref    = AuthUserRefs::fromUser($user);
 
+        // Audit ZKN-M-1: the flag is written only while the stored number is still the one the code was sent to.
+        if ($result === PhoneVerificationCheck::Verified && $purpose === PhoneVerificationPurpose::Verification
+            && !$this->recorder->record($profile, $user, $number, $this->clock->now())) {
+            $result = PhoneVerificationCheck::NumberChanged;
+        }
+
         if ($result === PhoneVerificationCheck::Verified) {
-            if ($purpose === PhoneVerificationPurpose::Verification) {
-                $this->propertyAccessor->setValue($user, (string) ($profile->qrLogin['phone_verified_field'] ?? 'phoneVerifiedAt'), $this->clock->now());
-                $this->users->save($profile, $user);
-            }
             $this->logger->info('Phone verification code verified.', ['profile' => $profile->name, 'purpose' => $purpose->value, 'to' => $masked]);
             $this->dispatcher?->dispatch(new PhoneVerifiedEvent($profile->name, $ref, $masked, $purpose));
         } elseif ($result === PhoneVerificationCheck::Exhausted || $result === PhoneVerificationCheck::NumberChanged) {

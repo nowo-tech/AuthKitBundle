@@ -228,12 +228,18 @@ final class PhoneVerificationKernelTest extends PhoneVerificationKernelTestCase
         self::assertSame(PhoneVerificationClearedEvent::REASON_NUMBER_CHANGED, $cleared[0]->reason);
         self::assertSame('+34 ••• •• 44', $cleared[0]->maskedNumber);
 
-        // Same number written differently, or both fields in one flush (a seed): left alone.
+        // Both fields in one flush (a form that binds the verified field): the new number is not verified (ZKN-L-1).
         $user = $this->user('member@example.com');
-        $user->setPhone('+34622000444')->setPhoneVerifiedAt(new DateTimeImmutable('2026-12-02'));
+        $user->setPhone('+34622000555')->setPhoneVerifiedAt(new DateTimeImmutable('2026-12-02'));
+        $this->em()->flush();
+        self::assertNull($this->user('member@example.com')->getPhoneVerifiedAt());
+
+        // A seed sets the number, then the verified field in a later flush; the same number written differently keeps it.
+        $user = $this->user('member@example.com');
+        $user->setPhoneVerifiedAt(new DateTimeImmutable('2026-12-02'));
         $this->em()->flush();
         $user = $this->user('member@example.com');
-        $user->setPhone('+34 622 000 444');
+        $user->setPhone('+34 622 000 555');
         $this->em()->flush();
         self::assertNotNull($this->user('member@example.com')->getPhoneVerifiedAt());
         self::assertSame(1, count(array_filter($this->events, static fn (object $e): bool => $e instanceof PhoneVerificationClearedEvent)));

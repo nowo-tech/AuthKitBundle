@@ -453,14 +453,17 @@ nowo_auth_kit:
 | `code_ttl` | `600` | Seconds a code is accepted (60..3600). A QR step-up code never outlives its challenge. |
 | `max_attempts` | `5` | Wrong codes accepted before the code dies (1..10). |
 | `resend_cooldown` | `60` | Seconds between two sends to the same account (0..3600). A new code replaces the live one. |
-| `recent_sign_in` | `900` | Seconds after a full sign-in (or a password confirmation on the page) during which the account may send and confirm codes; later it confirms its password first. A remember-me session signs in again. |
+| `recent_sign_in` | `900` | Seconds after a full sign-in (or a password confirmation on the page) during which the account may send and confirm codes; later it confirms its password first. A remember-me session signs in again, and so does an account with a second factor (MFA: TOTP or a passkey second factor), which never confirms with its password alone. |
 | `reauth_route` | `null` | Host route that re-authenticates the user (called with `_target_path` = the page) instead of the password form. Accounts without a password are sent to sign in again. |
 | `hash_secret` | `null` | HMAC key of the stored code, number and session fingerprints (`null` = `%kernel.secret%`). Rotating it voids the live codes only. |
 | `cache_pool` | `cache.app` | PSR-6 pool of the live codes, the same in every profile. Use a shared pool (never an array pool) on several hosts. |
-| `rate_limit.per_user` / `per_number` / `per_ip` | `5`/`3600`, `5`/`3600`, `20`/`3600` | Built-in send windows (`limit`, `window` seconds). Every send counts, refused ones included. |
+| `rate_limit.per_user` / `per_number` / `per_ip` | `5`/`3600`, `5`/`3600`, `20`/`3600` | Built-in send windows (`limit`, `window` seconds). Every send that passes the resend cooldown counts, refused deliveries included; a click inside the cooldown does not. `per_number` is keyed on the canonical number. `per_ip` uses `Request::getClientIp()`: keep `framework.trusted_proxies` to your own proxies, or `X-Forwarded-For` rotates it freely (the per-account and per-number windows do not depend on it). |
 | `rate_limit.reauth` | `5`/`900` | Wrong password confirmations per account. |
 | `limiters.per_user` / `per_number` / `per_ip` | `null` | Names of Symfony rate limiters (`framework.rate_limiter.<name>`, needs `symfony/rate-limiter`) also consumed on every send, keyed by account, number fingerprint and client IP. |
 | `routes.account` / `send` / `confirm` / `reauth` | `/account/phone`, `/account/phone/send`, `/account/phone/confirm`, `/account/phone/reauthenticate` | Paths and names (`nowo_auth_kit_phone_verification`, `…_send`, `…_confirm`, `…_reauth`). |
+
+The form CSRF protection is required (the container refuses to compile without it, and the page answers 403 for a
+form without it). The WebOTP line of the SMS (`@<host> #<code>`) uses the request host: set `framework.trusted_hosts`.
 
 `otp_input.phone_verification_code` (default `true`) renders the code fields as OTP boxes when `otp_input.enabled` and
 nowo-tech/otp-input-bundle are on; the page works without JavaScript. Host firewall layer: the `/account/phone` routes
@@ -653,7 +656,7 @@ The bundle is **optional**. If it is not installed, or `enabled` is false, AuthK
 | `phone_verification_code` | `true` | 2.12.0: the phone verification code and the QR SMS step-up code use `OtpType` (6 numeric boxes; a text input without JavaScript) |
 | `mfa_code_autosubmit` | `false` | 1.51: submits the sign-in challenge / setup form once every box is filled (JavaScript; needs `mfa_code`; never the account page forms, never while a recovery code is typed) |
 
-The widget is **UX only**. Server verification (`hash_equals`, `max_code_attempts`; for MFA the same length validation, attempt limiter, CSRF and constant-time check as the text field — the submitted value is not normalised) stays mandatory. The MFA field works without JavaScript: until `otp-input.js` has bound the boxes, a single text input is shown (and stays if the script never runs). Login, register, magic-login confirm, and QR `phone_otp` are unchanged.
+The widget is **UX only**. Server verification (`hash_equals`, `max_code_attempts`; for MFA the same length validation, attempt limiter, CSRF and constant-time check as the text field — the submitted value is not normalised) stays mandatory. The MFA field works without JavaScript: until `otp-input.js` has bound the boxes, a single text input is shown (and stays if the script never runs). Login, register and magic-login confirm are unchanged.
 
 1.52: the MFA code uses OtpInputBundle's own widget (`nowo-tech/otp-input-bundle` ^1.9): a visible text input without JavaScript, the boxes once `otp-input.js` has bound them (named by the field label). AuthKit adds the class `nowo-auth-kit-mfa-otp` on the OtpInput host element (styling hook) and no form theme of its own.
 

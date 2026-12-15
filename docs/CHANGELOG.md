@@ -151,8 +151,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `untrusted_device`) and `sms_step_up.max_attempts` (3): the approve page sends a code to the verified number;
   wrong codes beyond the limit deny the challenge; the code never outlives the challenge; without a notifier the
   approval is refused, never skipped.
-- A flush that changes the number clears `phone_verified_field` (`PhoneNumberChangeListener`);
-  `PhoneVerificationManager::clear()` for an admin *Clear verification*.
+- A flush that changes the number clears `phone_verified_field` in the same UPDATE, whatever else it sets
+  (`PhoneNumberChangeListener`); `PhoneVerificationManager::clear()` for an admin *Clear verification*.
+- A verification is written with a conditional UPDATE on the number the code was sent to: a confirm racing a number
+  change never leaves the new number verified (tested with two connections on MySQL, MariaDB and PostgreSQL).
+- `PhoneVerification\PhoneNumberCanonicalizerInterface` port: codes are sent to, limited on and bound to the
+  canonical E.164 number (default: whitespace stripped; nowo-tech/sms-kit-bundle ^2.1 provides libphonenumber).
+- An account with a second factor (MFA) never confirms its password alone on the page: it signs in again.
+- Clicks inside the resend cooldown do not use up the hourly send windows; the stored code items always carry their
+  deadline (the code's end or the cooldown's end).
 - Events `PhoneVerificationCodeSentEvent`, `PhoneVerifiedEvent`, `PhoneVerificationFailedEvent`,
   `PhoneVerificationClearedEvent`; masked numbers (`+34 ••• •• 12`) in every log and event payload; the code is never
   logged.
@@ -160,8 +167,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- symfony/lock is also required by profiles with `phone_verification.enabled` (the build fails without a
-  `lock.factory`). `symfony/rate-limiter` is suggested for `phone_verification.limiters`.
+- symfony/lock and form CSRF protection are also required by profiles with `phone_verification.enabled` (the build
+  fails without a `lock.factory` or without `framework.form.csrf_protection`). `symfony/rate-limiter` is suggested for `phone_verification.limiters`.
 
 
 ## [2.11.0] - 2026-12-14
