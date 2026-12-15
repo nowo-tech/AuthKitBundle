@@ -43,6 +43,22 @@ qr_login:
         slide: Schieben Sie, um diese Anmeldung freizugeben
         confirmed: Freigegeben
         slide_hint: Schieben Sie nur, wenn Sie diese Anmeldung auf einem vertrauenswürdigen Computer gestartet haben.
+    sms:
+        intro: "Zur Bestätigung senden wir einen Code per SMS an %phone%."
+        code_sent: "Gib den Code ein, den wir per SMS an %phone% gesendet haben."
+        code: "SMS-Code"
+        code_help: "Der 6-stellige Code aus der SMS."
+        send: "Code senden"
+        resend: "Neuen Code senden"
+        status:
+            sent: "Code gesendet. Er läuft mit dieser Anmeldeanfrage ab."
+            cooldown: "Warte %seconds% Sekunden, bevor du einen weiteren Code anforderst."
+            throttled: "Zu viele Codes angefordert. Versuche es später erneut."
+            no_number: "Dieses Konto hat keine gültige Telefonnummer."
+            refused: "Der Code konnte nicht an diese Nummer gesendet werden."
+            unavailable: "SMS-Codes sind gerade nicht verfügbar."
+            invalid: "Falscher Code. Noch %count% Versuch(e)."
+            missing: "Fordere zuerst einen Code an (oder einen neuen)."
 register:
     title: Konto erstellen
     heading: Konto erstellen
@@ -428,3 +444,46 @@ settings:
     invitations_mail_from_help: "Eine E-Mail-Adresse oder \"Name <Adresse>\". Leer: der Standardabsender des Mailers."
     mfa_issuer: "In Authenticator-Apps angezeigter Name"
     mfa_recovery_codes_low_warning: "Warnen, wenn so viele Wiederherstellungscodes oder weniger übrig sind"
+phone_verification:
+    field:
+        code: "Bestätigungscode"
+        code_help: "Der 6-stellige Code aus der SMS."
+        password: "Aktuelles Passwort"
+    error:
+        code_format: "Gib den 6-stelligen Code ein."
+    account:
+        title: "Telefonnummer"
+        intro: "Bestätige die Telefonnummer deines Kontos mit einem per SMS gesendeten Code."
+        status: "Deine Nummer"
+        number: "Nummer: %number%"
+        verified: "Bestätigt."
+        not_verified: "Noch nicht bestätigt."
+        no_number: "Dein Konto hat keine Telefonnummer im internationalen Format (zum Beispiel +49…). Füge zuerst eine in deinem Profil hinzu."
+        sign_in_again: "Melde dich zu deiner Sicherheit erneut an (innerhalb der letzten %minutes% Minuten), um deine Nummer zu bestätigen."
+        sign_in_again_action: "Erneut anmelden"
+        confirm_identity: "Bestätige zu deiner Sicherheit, dass du es bist (Anmeldungen, die älter als %minutes% Minuten sind, müssen bestätigt werden)."
+        confirm_identity_action: "Bestätigen, dass ich es bin"
+        confirm_password: "Passwort bestätigen"
+        confirm_password_action: "Bestätigen"
+        verify: "Nummer bestätigen"
+        send_help: "Wir senden einen Code per SMS an %number%."
+        send: "Code senden"
+        resend: "Neuen Code senden"
+        code_sent: "Gib den Code ein, den wir an %number% gesendet haben."
+        confirm: "Bestätigen"
+    flash:
+        sent: "Wir haben einen Code an %number% gesendet."
+        cooldown: "Warte %seconds% Sekunden, bevor du einen weiteren Code anforderst."
+        throttled: "Zu viele Codes angefordert. Versuche es später erneut."
+        no_number: "Dein Konto hat keine gültige Telefonnummer."
+        refused: "Der Code konnte nicht an diese Nummer gesendet werden."
+        unavailable: "SMS-Codes sind gerade nicht verfügbar."
+        verified: "Deine Telefonnummer ist bestätigt."
+        invalid: "Falscher Code. Noch %count% Versuch(e)."
+        exhausted: "Zu viele falsche Codes. Fordere einen neuen Code an."
+        missing: "Der Code ist abgelaufen oder wurde ersetzt. Fordere einen neuen an."
+        number_changed: "Deine Nummer hat sich geändert. Fordere einen neuen Code an."
+        invalid_form: "Gib den 6-stelligen Code ein."
+        sign_in_again: "Bestätige zuerst, dass du es bist."
+        reauth_throttled: "Zu viele Versuche. Versuche es später erneut."
+        reauth_invalid: "Falsches Passwort."

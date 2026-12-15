@@ -42,6 +42,13 @@ class KernelUser implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private bool $newsletter = false;
 
+    /** 2.12.0: phone verification tests (qr_login.phone_field / phone_verified_field). */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $phone = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?DateTimeImmutable $phoneVerifiedAt = null;
+
     public function getEmail(): string
     {
         return $this->email;
@@ -137,6 +144,30 @@ class KernelUser implements UserInterface, PasswordAuthenticatedUserInterface
     public function setNewsletter(bool $newsletter): self
     {
         $this->newsletter = $newsletter;
+
+        return $this;
+    }
+
+    public function getPhone(): ?string
+    {
+        return $this->phone;
+    }
+
+    public function setPhone(?string $phone): self
+    {
+        $this->phone = $phone;
+
+        return $this;
+    }
+
+    public function getPhoneVerifiedAt(): ?DateTimeImmutable
+    {
+        return $this->phoneVerifiedAt;
+    }
+
+    public function setPhoneVerifiedAt(?DateTimeImmutable $phoneVerifiedAt): self
+    {
+        $this->phoneVerifiedAt = $phoneVerifiedAt;
 
         return $this;
     }

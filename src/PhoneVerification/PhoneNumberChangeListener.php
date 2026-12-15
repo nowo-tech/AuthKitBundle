@@ -16,6 +16,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
 use function array_key_exists;
+use function is_array;
 use function is_string;
 
 /**
@@ -57,14 +58,18 @@ final class PhoneNumberChangeListener implements ResetInterface
                 if (!is_string($phoneField) || !is_string($verifiedField) || !array_key_exists($phoneField, $changes) || array_key_exists($verifiedField, $changes)) {
                     continue;
                 }
-                [$old, $new] = $changes[$phoneField];
+                $change = $changes[$phoneField];
+                $old    = is_array($change) ? ($change[0] ?? null) : null;
+                $new    = is_array($change) ? ($change[1] ?? null) : null;
                 if (PhoneNumberMask::normalize(is_string($old) ? $old : null) === PhoneNumberMask::normalize(is_string($new) ? $new : null)
                     || $this->propertyAccessor->getValue($entity, $verifiedField) === null) {
                     continue;
                 }
 
-                $this->propertyAccessor->setValue($entity, $verifiedField, null);
-                $unitOfWork->recomputeSingleEntityChangeSet($manager->getClassMetadata($entity::class), $entity);
+                // The mapped field is written through the Doctrine metadata (the flushed entity, no setter needed).
+                $metadata = $manager->getClassMetadata($entity::class);
+                $metadata->setFieldValue($entity, $verifiedField, null);
+                $unitOfWork->recomputeSingleEntityChangeSet($metadata, $entity);
                 $masked = PhoneNumberMask::mask(is_string($new) ? $new : null);
                 $this->logger->info('Phone verification cleared: the number changed.', ['profile' => $profile->name, 'to' => $masked]);
                 // @igor-ignore - Per-flush buffer (see above).

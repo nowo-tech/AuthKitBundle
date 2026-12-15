@@ -4,7 +4,9 @@
   list<View\DetailItem>, UiKit detail_list partial) then the approve form fields (hidden token, CSRF, the
   SlideToConfirm control when slide_to_confirm.qr_login_approve is set); nowo_ui_auth_actions the Approve button
   (absent with the slide, which submits the form); the footer the separate Deny form (deny_form, QrLoginDenyType:
-  POST to the deny route).
+  POST to the deny route). 2.12.0, qr_login.approve_requires: sms_code: sms_step_up (null without the step-up) holds
+  send_form (the "send me a code" form, posted to this page), code_sent, status (the last send / check outcome),
+  retry_after and remaining; the code field (sms_code) is part of the approve form.
 #}
 {% extends '@NowoAuthKitBundle/security/_auth_page.html.twig' %}
 
@@ -12,6 +14,12 @@
     {{ form_errors(form) }}
     {% if approve_details|default([]) is not empty %}
         {{ include(nowo_ui_partial('detail_list', page.bundle), {items: approve_details, bundle: page.bundle}) }}
+    {% endif %}
+    {% if sms_step_up|default(null) is not null %}
+        <p class="nowo-auth-kit-qr-sms" data-testid="auth-kit-qr-sms-intro">{{ (sms_step_up.code_sent ? 'qr_login.sms.code_sent' : 'qr_login.sms.intro')|trans({'%phone%': phone_hint|default('')}, 'NowoAuthKitBundle') }}</p>
+        {% if sms_step_up.status is not null %}
+            <p role="{{ sms_step_up.status == 'sent' ? 'status' : 'alert' }}" data-testid="auth-kit-qr-sms-status" data-status="{{ sms_step_up.status }}">{{ ('qr_login.sms.status.' ~ sms_step_up.status)|trans({'%seconds%': sms_step_up.retry_after, '%count%': sms_step_up.remaining}, 'NowoAuthKitBundle') }}</p>
+        {% endif %}
     {% endif %}
     {% for child in form %}
         {% if child.vars.name != 'submit' and not child.rendered %}
@@ -27,6 +35,12 @@
 {% endblock %}
 
 {% block nowo_auth_kit_footer_before %}
+    {% if sms_step_up|default(null) is not null %}
+        {{ form_start(sms_step_up.send_form, {attr: {class: 'nowo-auth-kit-qr-sms-send', 'data-testid': 'auth-kit-qr-sms-send'}}) }}
+            {{ form_widget(sms_step_up.send_form) }}
+            <button type="submit" class="{{ nowo_ui_class('btn_secondary', page.bundle) }}">{{ (sms_step_up.code_sent ? 'qr_login.sms.resend' : 'qr_login.sms.send')|trans({}, 'NowoAuthKitBundle') }}</button>
+        {{ form_end(sms_step_up.send_form) }}
+    {% endif %}
     {{ form_start(deny_form, {action: deny_url|default(null) ?: path(deny_route, {id: challenge_id, t: approve_token}), attr: {class: 'nowo-auth-kit-qr-deny', 'data-nowo-auth-kit-region': 'deny'}}) }}
         <button type="submit" class="{{ nowo_ui_class('btn_danger', page.bundle) }}">{{ 'qr_login.approve.deny'|trans({}, 'NowoAuthKitBundle') }}</button>
     {{ form_end(deny_form) }}

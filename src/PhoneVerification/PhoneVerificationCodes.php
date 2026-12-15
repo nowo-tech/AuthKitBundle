@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\PhoneVerification;
 
 use DateInterval;
-use DateTimeImmutable;
 use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
@@ -76,7 +75,7 @@ final readonly class PhoneVerificationCodes
             $now  = $this->clock->now()->getTimestamp();
             $item = $this->cache->getItem($key);
             $live = $item->isHit() ? $item->get() : null;
-            if (is_array($live) && is_int($live['sent'] ?? null) && $live['sent'] + $cooldown > $now) {
+            if (is_array($live) && is_int($live['sent'] ?? null) && $now < $live['sent'] + $cooldown) {
                 return new PhoneVerificationIssue(null, null, $live['sent'] + $cooldown - $now);
             }
 

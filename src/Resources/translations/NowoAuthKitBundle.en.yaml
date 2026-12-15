@@ -43,6 +43,22 @@ qr_login:
         slide: Slide to approve this sign-in
         confirmed: Approved
         slide_hint: Only finish the slide if you started this sign-in on a trusted computer.
+    sms:
+        intro: "To approve, we send a code by SMS to %phone%."
+        code_sent: "Enter the code we sent by SMS to %phone%."
+        code: "SMS code"
+        code_help: "The 6-digit code from the SMS."
+        send: "Send me a code"
+        resend: "Send a new code"
+        status:
+            sent: "Code sent. It expires with this sign-in request."
+            cooldown: "Wait %seconds% seconds before asking for another code."
+            throttled: "Too many codes were requested. Try again later."
+            no_number: "This account has no valid phone number."
+            refused: "The code could not be sent to this number."
+            unavailable: "SMS codes are not available right now."
+            invalid: "Wrong code. %count% attempt(s) left."
+            missing: "Ask for a code first (or ask for a new one)."
 social:
     heading: Or continue with
     continue_with: 'Continue with %provider%'
@@ -426,3 +442,46 @@ settings:
     invitations_mail_from_help: "An e-mail address, or \"Name <address>\". Empty: the mailer default sender."
     mfa_issuer: "Name shown in authenticator apps"
     mfa_recovery_codes_low_warning: "Warn when this many recovery codes or fewer are left"
+phone_verification:
+    field:
+        code: "Verification code"
+        code_help: "The 6-digit code from the SMS."
+        password: "Current password"
+    error:
+        code_format: "Enter the 6-digit code."
+    account:
+        title: "Phone number"
+        intro: "Verify the phone number of your account with a code sent by SMS."
+        status: "Your number"
+        number: "Number: %number%"
+        verified: "Verified."
+        not_verified: "Not verified yet."
+        no_number: "Your account has no phone number in international format (for example +34…). Add one in your profile first."
+        sign_in_again: "For your security, sign in again (within the last %minutes% minutes) to verify your number."
+        sign_in_again_action: "Sign in again"
+        confirm_identity: "For your security, confirm it is you (sign-ins older than %minutes% minutes must be confirmed)."
+        confirm_identity_action: "Confirm it is you"
+        confirm_password: "Confirm your password"
+        confirm_password_action: "Confirm"
+        verify: "Verify your number"
+        send_help: "We will send a code by SMS to %number%."
+        send: "Send code"
+        resend: "Send a new code"
+        code_sent: "Enter the code we sent to %number%."
+        confirm: "Verify"
+    flash:
+        sent: "We sent a code to %number%."
+        cooldown: "Wait %seconds% seconds before asking for another code."
+        throttled: "Too many codes were requested. Try again later."
+        no_number: "Your account has no valid phone number."
+        refused: "The code could not be sent to this number."
+        unavailable: "SMS codes are not available right now."
+        verified: "Your phone number is verified."
+        invalid: "Wrong code. %count% attempt(s) left."
+        exhausted: "Too many wrong codes. Ask for a new code."
+        missing: "The code expired or was replaced. Ask for a new code."
+        number_changed: "Your number changed. Ask for a new code."
+        invalid_form: "Enter the 6-digit code."
+        sign_in_again: "Confirm it is you first."
+        reauth_throttled: "Too many attempts. Try again later."
+        reauth_invalid: "Wrong password."

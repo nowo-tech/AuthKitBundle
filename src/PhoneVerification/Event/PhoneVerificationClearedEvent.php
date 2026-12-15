@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\PhoneVerification\Event;
 
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager;
 use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationPurpose;
 use Nowo\AuthKitBundle\ValueObject\AuthUserRef;
 
 /**
- * `qr_login.phone_verified_field` was cleared (2.12.0): by {@see \Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager::clear()}
+ * `qr_login.phone_verified_field` was cleared (2.12.0): by {@see PhoneVerificationManager::clear()}
  * (an administrator, the host) or because the number changed (the new number must be verified again).
  */
 final class PhoneVerificationClearedEvent extends PhoneVerificationEvent

@@ -32,6 +32,9 @@ final class MfaLockRequiredPass implements CompilerPassInterface
             if (is_array($profile) && ($profile['webauthn']['mode'] ?? null) === 'enabled') {
                 throw new LogicException(sprintf('NowoAuthKitBundle: profiles.%s.webauthn requires symfony/lock (the "lock.factory" service, framework.lock) so WebAuthn challenges are single use and the passkey limit holds under parallel requests. Run "composer require symfony/lock" (use a shared store such as Redis or a database on several hosts), or disable passkeys.', $name));
             }
+            if (is_array($profile) && ($profile['phone_verification']['enabled'] ?? false) === true) {
+                throw new LogicException(sprintf('NowoAuthKitBundle: profiles.%s.phone_verification requires symfony/lock (the "lock.factory" service, framework.lock) so a code is checked once and its attempt limit holds under parallel requests. Run "composer require symfony/lock" (use a shared store such as Redis or a database on several hosts), or disable phone verification.', $name));
+            }
             if (is_array($profile) && ($profile['saml']['mode'] ?? null) === 'enabled') {
                 throw new LogicException(sprintf('NowoAuthKitBundle: profiles.%s.saml requires symfony/lock (the "lock.factory" service, framework.lock) so a pending SAML request is claimed once under parallel requests. Run "composer require symfony/lock" (use a shared store such as Redis or a database on several hosts), or disable SAML.', $name));
             }

@@ -123,6 +123,8 @@ final class Configuration implements ConfigurationInterface
         'mfa_account'         => '@NowoAuthKitBundle/mfa/account.html.twig',
         'mfa_account_codes'   => '@NowoAuthKitBundle/mfa/account_codes.html.twig',
         'webauthn_account'    => '@NowoAuthKitBundle/webauthn/account.html.twig',
+        // 2.12.0: the phone verification page.
+        'phone_verification_account' => '@NowoAuthKitBundle/phone_verification/account.html.twig',
     ];
 
     /**

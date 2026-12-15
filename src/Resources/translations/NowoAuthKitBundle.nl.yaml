@@ -43,6 +43,22 @@ qr_login:
         slide: Schuif om dit inloggen goed te keuren
         confirmed: Goedgekeurd
         slide_hint: Voltooi de schuif alleen als je dit inloggen op een vertrouwde computer bent gestart.
+    sms:
+        intro: "Om goed te keuren sturen we een code per sms naar %phone%."
+        code_sent: "Voer de code in die we per sms naar %phone% stuurden."
+        code: "Sms-code"
+        code_help: "De 6-cijferige code uit de sms."
+        send: "Stuur mij een code"
+        resend: "Stuur een nieuwe code"
+        status:
+            sent: "Code verstuurd. Hij verloopt samen met dit aanmeldverzoek."
+            cooldown: "Wacht %seconds% seconden voordat je een nieuwe code vraagt."
+            throttled: "Te veel codes aangevraagd. Probeer het later opnieuw."
+            no_number: "Dit account heeft geen geldig telefoonnummer."
+            refused: "De code kon niet naar dit nummer worden verstuurd."
+            unavailable: "Sms-codes zijn nu niet beschikbaar."
+            invalid: "Onjuiste code. Nog %count% poging(en)."
+            missing: "Vraag eerst een code aan (of een nieuwe)."
 register:
     title: Account aanmaken
     heading: Account aanmaken
@@ -428,3 +444,46 @@ settings:
     invitations_mail_from_help: "Een e-mailadres, of \"Naam <adres>\". Leeg: de standaardafzender van de mailer."
     mfa_issuer: "Naam in authenticator-apps"
     mfa_recovery_codes_low_warning: "Waarschuwen als er zoveel herstelcodes of minder over zijn"
+phone_verification:
+    field:
+        code: "Verificatiecode"
+        code_help: "De 6-cijferige code uit de sms."
+        password: "Huidig wachtwoord"
+    error:
+        code_format: "Voer de 6-cijferige code in."
+    account:
+        title: "Telefoonnummer"
+        intro: "Verifieer het telefoonnummer van je account met een code per sms."
+        status: "Je nummer"
+        number: "Nummer: %number%"
+        verified: "Geverifieerd."
+        not_verified: "Nog niet geverifieerd."
+        no_number: "Je account heeft geen telefoonnummer in internationaal formaat (bijvoorbeeld +31…). Voeg er eerst een toe in je profiel."
+        sign_in_again: "Meld je voor je veiligheid opnieuw aan (binnen de laatste %minutes% minuten) om je nummer te verifiëren."
+        sign_in_again_action: "Opnieuw aanmelden"
+        confirm_identity: "Bevestig voor je veiligheid dat jij het bent (aanmeldingen ouder dan %minutes% minuten moeten worden bevestigd)."
+        confirm_identity_action: "Bevestigen dat ik het ben"
+        confirm_password: "Bevestig je wachtwoord"
+        confirm_password_action: "Bevestigen"
+        verify: "Verifieer je nummer"
+        send_help: "We sturen een code per sms naar %number%."
+        send: "Code versturen"
+        resend: "Nieuwe code versturen"
+        code_sent: "Voer de code in die we naar %number% stuurden."
+        confirm: "Verifiëren"
+    flash:
+        sent: "We hebben een code naar %number% gestuurd."
+        cooldown: "Wacht %seconds% seconden voordat je een nieuwe code vraagt."
+        throttled: "Te veel codes aangevraagd. Probeer het later opnieuw."
+        no_number: "Je account heeft geen geldig telefoonnummer."
+        refused: "De code kon niet naar dit nummer worden verstuurd."
+        unavailable: "Sms-codes zijn nu niet beschikbaar."
+        verified: "Je telefoonnummer is geverifieerd."
+        invalid: "Onjuiste code. Nog %count% poging(en)."
+        exhausted: "Te veel onjuiste codes. Vraag een nieuwe code aan."
+        missing: "De code is verlopen of vervangen. Vraag een nieuwe aan."
+        number_changed: "Je nummer is gewijzigd. Vraag een nieuwe code aan."
+        invalid_form: "Voer de 6-cijferige code in."
+        sign_in_again: "Bevestig eerst dat jij het bent."
+        reauth_throttled: "Te veel pogingen. Probeer het later opnieuw."
+        reauth_invalid: "Onjuist wachtwoord."

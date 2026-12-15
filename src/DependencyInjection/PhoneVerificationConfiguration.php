@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\DependencyInjection;
 
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 
@@ -13,7 +14,7 @@ use function str_starts_with;
 
 /**
  * `profiles.<name>.phone_verification` (2.12.0): the signed-in user verifies the number read through
- * `qr_login.phone_field` with a code sent by SMS (a {@see \Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface},
+ * `qr_login.phone_field` with a code sent by SMS (a {@see PhoneVerificationNotifierInterface},
  * e.g. nowo-tech/sms-kit-bundle); success sets `qr_login.phone_verified_field`. Also the store of the QR sign-in SMS
  * step-up codes (`qr_login.approve_requires: sms_code`). Off by default: no service, route or listener.
  */

@@ -70,6 +70,8 @@ use Nowo\AuthKitBundle\PersonalData\InvitationUserKitExportProvider;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountPersonalDataEraser;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountPersonalDataExporterInterface;
 use Nowo\AuthKitBundle\PersonalData\SocialAccountUserKitExportProvider;
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationCodes;
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationThrottle;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
@@ -95,6 +97,7 @@ use Nowo\AuthKitBundle\SocialLogin\SocialLoginTestHandlerInterface;
 use Nowo\AuthKitBundle\Transaction\AuthKitTransactionRunner;
 use Nowo\AuthKitBundle\Twig\AuthKitFlashExtension;
 use Nowo\AuthKitBundle\Webauthn\Controller\WebauthnMfaController;
+use Nowo\AuthKitBundle\Webauthn\EventSubscriber\WebauthnSignedInSubscriber;
 use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataEraser;
 use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataExportProvider;
 use Nowo\AuthKitBundle\Webauthn\WebauthnErasure;
@@ -354,6 +357,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $this->registerMultiAccount($container, $profiles, $loader);
         $this->registerWebauthn($container, $profiles, $loader);
         $this->registerSaml($profiles, $loader);
+        $this->registerPhoneVerification($container, $profiles, $loader);
         $this->registerPersonalDataPorts($container, $config['personal_data']);
         $this->registerPersonalDataErasers($container, $registerMapping, $config['personal_data']['enabled'] === true);
         $container->registerForAutoconfiguration(SocialCallbackStepInterface::class)->addTag('nowo_auth_kit.social_callback_handler');
@@ -893,6 +897,11 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
                     $routes['saml.' . $routeKey] = $route;
                 }
             }
+            if (($profile['phone_verification']['enabled'] ?? false) === true) {
+                foreach ($profile['phone_verification']['routes'] as $routeKey => $route) {
+                    $routes['phone_verification.' . $routeKey] = $route;
+                }
+            }
 
             foreach ($routes as $routeKey => $route) {
                 $routeName = $route['name'];
@@ -1326,6 +1335,50 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     }
 
     /**
+     * Phone verification and the QR SMS step-up (2.12.0): with at least one `phone_verification.enabled` profile, loads
+     * `phone_verification.yaml`, points the code store at the profiles' `cache_pool` (one pool for every profile) and
+     * hands the host's named limiters (`phone_verification.limiters`) to the throttle. The recent sign-in time is
+     * recorded by {@see WebauthnSignedInSubscriber} (registered here when passkeys did not).
+     *
+     * @param array<string, array<string, mixed>> $profiles
+     */
+    private function registerPhoneVerification(ContainerBuilder $container, array $profiles, YamlFileLoader $loader): void
+    {
+        $pool     = null;
+        $limiters = [];
+        foreach ($profiles as $name => $profile) {
+            /** @var array{enabled?: bool, cache_pool?: string, limiters?: array<string, string|null>} $verification */
+            $verification = is_array($profile['phone_verification'] ?? null) ? $profile['phone_verification'] : [];
+            if (($verification['enabled'] ?? false) !== true) {
+                continue;
+            }
+            $profilePool = $verification['cache_pool'] ?? 'cache.app';
+            if ($pool !== null && $pool !== $profilePool) {
+                throw new InvalidArgumentException(sprintf('"nowo_auth_kit.profiles.%s.phone_verification.cache_pool" must be the same pool in every profile ("%s" and "%s").', $name, $pool, $profilePool));
+            }
+            $pool = $profilePool;
+            foreach ($verification['limiters'] ?? [] as $limiter) {
+                if (is_string($limiter) && $limiter !== '') {
+                    $limiters[$limiter] = new Reference('limiter.' . $limiter);
+                }
+            }
+        }
+        if ($pool === null) {
+            return;
+        }
+        $loader->load('phone_verification.yaml');
+        $container->getDefinition(PhoneVerificationCodes::class)->setArgument('$cache', new Reference($pool));
+        if ($limiters !== []) {
+            $container->getDefinition(PhoneVerificationThrottle::class)->setArgument('$limiters', ServiceLocatorTagPass::register($container, $limiters));
+        }
+        if (!$container->hasDefinition(WebauthnSignedInSubscriber::class)) {
+            $container->register(WebauthnSignedInSubscriber::class)
+                ->setAutowired(true)
+                ->addTag('kernel.event_subscriber');
+        }
+    }
+
+    /**
      * SAML 2.0 SP sign-in (2.10.0): with at least one `saml.mode: enabled` profile, loads `saml.yaml`. The library is
      * optional for the bundle and required by the feature: the build fails with the command to run without it.
      *
@@ -1449,7 +1502,8 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         foreach ($profiles as $profile) {
             $config = $profile['otp_input'] ?? [];
             if (($config['enabled'] ?? false) === true
-                && (($config['password_reset_code'] ?? true) === true || ($config['mfa_code'] ?? true) === true)) {
+                && (($config['password_reset_code'] ?? true) === true || ($config['mfa_code'] ?? true) === true
+                    || (($config['phone_verification_code'] ?? true) === true && ($profile['phone_verification']['enabled'] ?? false) === true))) {
                 return true;
             }
         }

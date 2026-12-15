@@ -15,6 +15,7 @@ use Nowo\AuthKitBundle\DependencyInjection\Compiler\LoginLinkHandlerLocatorPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\LoginThrottleRequiredPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\MfaLockRequiredPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\MultiAccountPass;
+use Nowo\AuthKitBundle\DependencyInjection\Compiler\PhoneVerificationNotifierPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\PrivateEntityManagerPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\ProgrammaticLoginAuthenticatorPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\QrCodeGeneratorPass;
@@ -38,6 +39,7 @@ class NowoAuthKitBundle extends Bundle
     {
         $container->addCompilerPass(new TwigPathsPass());
         $container->addCompilerPass(new QrCodeGeneratorPass());
+        $container->addCompilerPass(new PhoneVerificationNotifierPass());
         $container->addCompilerPass(new LoginThrottleRequiredPass());
         $container->addCompilerPass(new LoginLinkHandlerLocatorPass());
         $container->addCompilerPass(new CsrfProtectionPass());

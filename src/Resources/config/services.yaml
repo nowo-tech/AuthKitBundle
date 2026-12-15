@@ -55,9 +55,17 @@ services:
             - '../../Webauthn/'
             # 2.10.0: saml.yaml registers the SAML services only with saml.mode: enabled.
             - '../../Saml/'
+            # 2.12.0: phone_verification.yaml registers the services only with phone_verification.enabled; the notifier
+            # port defaults to NullPhoneVerificationNotifier (below, PhoneVerificationNotifierPass).
+            - '../../PhoneVerification/'
             # 1.44: registered by NowoAuthKitExtension::registerLoginTarget() from the login_target / session_expired config.
             - '../../Security/LoginTarget/'
             - '../../Security/SessionExpired/'
+
+    # 2.12.0: never available (the phone verification routes answer 404, an SMS step-up refuses the approval).
+    # PhoneVerificationNotifierPass aliases PhoneVerificationNotifierInterface to it unless the host (or
+    # nowo-tech/sms-kit-bundle) aliased the port.
+    Nowo\AuthKitBundle\PhoneVerification\NullPhoneVerificationNotifier: ~
 
     # REQ-SF-004 rule 7: the controllers carry #[Route] and must not be autoconfigured. On Symfony >= 7.3
     # autoconfiguration tags them `routing.controller`, and the host's `controllers: { resource: routing.controllers }`
