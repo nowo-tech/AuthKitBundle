@@ -17,6 +17,7 @@
 - [Login flow](#login-flow)
   - [Organization sign-in (enterprise OIDC, 2.7.0)](#organization-sign-in-enterprise-oidc-270)
   - [Organization sign-in with SAML 2.0 (2.10.0)](#organization-sign-in-with-saml-20-2100)
+  - [Phone verification and QR SMS step-up (2.12.0)](#phone-verification-and-qr-sms-step-up-2120)
   - [Two-step verification code on OTP boxes (1.51)](#two-step-verification-code-on-otp-boxes-151)
   - [Identifiers and binary collations (1.49)](#identifiers-and-binary-collations-149)
 - [Embedded login/register (dropdown)](#embedded-loginregister-dropdown)
@@ -240,6 +241,14 @@ Same host role as for OpenID Connect: pick the provider row from the e-mail doma
 `nowo_auth_kit_saml_login_start` with `provider` and `login_hint`. Give the identity provider administrator the
 metadata URL (`nowo_auth_kit_saml_metadata`); an administrator's *Test sign-in* calls `SamlTestStart::start()` and the
 checked assertion reaches the `SocialLoginTestHandlerInterface` (provider `saml:<key>`). Details: [SAML.md](SAML.md).
+
+### Phone verification and QR SMS step-up (2.12.0)
+
+Link the account page to `path('nowo_auth_kit_phone_verification')`; it sends and checks the SMS code and sets
+`qr_login.phone_verified_field`. An administrator clears a verification with
+`PhoneVerificationManager::clear($user)`. With `qr_login.approve_requires: sms_code` the QR approve page asks for a
+code sent to that number. Configuration: [CONFIGURATION.md](CONFIGURATION.md#phone-verification-phone_verification);
+flows and events: [QR-LOGIN.md](QR-LOGIN.md#phone-verification-and-sms-step-up-2120).
 
 ### Two-step verification code on OTP boxes (1.51)
 

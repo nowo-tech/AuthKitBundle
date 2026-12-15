@@ -136,6 +136,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Phone verification by SMS code** (2.12.0, `profiles.<name>.phone_verification`, off by default): the signed-in
+  user verifies the number read through `qr_login.phone_field` on `/account/phone` (send and confirm routes, POST +
+  CSRF); success sets `qr_login.phone_verified_field`, which QR sign-in requires. 6-digit codes from `random_int()`,
+  stored as HMAC-SHA256 (`hash_secret`, `%kernel.secret%` by default), TTL 600 s, 5 attempts, one live code per
+  account, bound to the session and to the exact number; resend cooldown; recent sign-in (or password confirmation,
+  or the host's `reauth_route`) required; send limits per account, per number and per IP plus optional named Symfony
+  limiters; OtpInput boxes (`otp_input.phone_verification_code`); works without JavaScript.
+- `PhoneVerification\PhoneVerificationNotifierInterface` port (nowo-tech/sms-kit-bundle ^2.1 implements it); the
+  default `NullPhoneVerificationNotifier` keeps the feature unavailable (routes answer 404).
+- **QR approve SMS step-up**: `qr_login.approve_requires: sms_code` with `sms_step_up.condition` (`always` |
+  `untrusted_device`) and `sms_step_up.max_attempts` (3): the approve page sends a code to the verified number;
+  wrong codes beyond the limit deny the challenge; the code never outlives the challenge; without a notifier the
+  approval is refused, never skipped.
+- A flush that changes the number clears `phone_verified_field` (`PhoneNumberChangeListener`);
+  `PhoneVerificationManager::clear()` for an admin *Clear verification*.
+- Events `PhoneVerificationCodeSentEvent`, `PhoneVerifiedEvent`, `PhoneVerificationFailedEvent`,
+  `PhoneVerificationClearedEvent`; masked numbers (`+34 ••• •• 12`) in every log and event payload; the code is never
+  logged.
+- Translations of the page, the flashes and the step-up in en, es, fr, de, it, pt and nl.
+
+### Changed
+
+- symfony/lock is also required by profiles with `phone_verification.enabled` (the build fails without a
+  `lock.factory`). `symfony/rate-limiter` is suggested for `phone_verification.limiters`.
+
+
 ## [2.11.0] - 2026-12-14
 
 ### Added
