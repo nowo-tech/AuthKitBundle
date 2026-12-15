@@ -195,6 +195,7 @@ final class Configuration implements ConfigurationInterface
         'multi_account',
         'webauthn',
         'saml',
+        'phone_verification',
         'routes',
         'firewall',
         'login_success_route',
@@ -555,6 +556,10 @@ final class Configuration implements ConfigurationInterface
                             ->always()
                             ->then(static fn (array $profile): array => self::resolveWebUi($profile))
                         ->end()
+                        ->validate()
+                            ->ifTrue(static fn (array $profile): bool => ($profile['qr_login']['approve_requires'] ?? null) === QrLoginApproveMode::SmsCode->value && ($profile['phone_verification']['enabled'] ?? false) !== true)
+                            ->thenInvalid('qr_login.approve_requires: sms_code needs phone_verification.enabled: true in the same profile (2.12.0).')
+                        ->end()
                         ->addDefaultsIfNotSet()
                         ->children()
                             ->scalarNode('user_class')
@@ -614,6 +619,7 @@ final class Configuration implements ConfigurationInterface
                             ->append(MultiAccountConfiguration::createNode())
                             ->append(WebauthnConfiguration::createNode())
                             ->append(SamlConfiguration::createNode())
+                            ->append(PhoneVerificationConfiguration::createNode())
                             ->append($this->createRoutesNode())
                             ->scalarNode('firewall')
                                 ->info('Symfony firewall name where form_login should point (documented for security.yaml).')
@@ -978,6 +984,10 @@ final class Configuration implements ConfigurationInterface
                 ->booleanNode('mfa_code_autosubmit')
                     ->info('1.51: submit the MFA code form once every box is filled (needs mfa_code; JavaScript only).')
                     ->defaultFalse()
+                ->end()
+                ->booleanNode('phone_verification_code')
+                    ->info('2.12.0: render the phone verification and QR SMS step-up codes with OtpType (numeric, 6 boxes). Without JavaScript the field stays a plain input.')
+                    ->defaultTrue()
                 ->end()
             ->end();
 
@@ -1497,8 +1507,23 @@ final class Configuration implements ConfigurationInterface
                 ->end()
                 ->enumNode('approve_requires')
                     ->values(array_map(static fn (QrLoginApproveMode $mode): string => $mode->value, QrLoginApproveMode::cases()))
-                    ->info('session: logged-in phone only. session_step_up: phone session + QrLoginStepUpPolicyInterface (alias it to your policy).')
+                    ->info('session: logged-in phone only. session_step_up: phone session + QrLoginStepUpPolicyInterface (alias it to your policy). sms_code (2.12.0): phone session + a code sent by SMS to the verified number (needs phone_verification.enabled; see sms_step_up).')
                     ->defaultValue(QrLoginApproveMode::Session->value)
+                ->end()
+                ->arrayNode('sms_step_up')
+                    ->info('2.12.0, approve_requires: sms_code. The approving phone asks for a code sent to its verified number; wrong codes beyond max_attempts deny the sign-in; without an available notifier the approval is refused (never skipped).')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->enumNode('condition')
+                            ->info('always: every approval. untrusted_device: only when Device Intelligence does not report the approving phone as a trusted device (no Device Intelligence = always).')
+                            ->values(['always', 'untrusted_device'])
+                            ->defaultValue('always')
+                        ->end()
+                        ->integerNode('max_attempts')
+                            ->info('Wrong codes before the code dies and the sign-in is denied.')
+                            ->defaultValue(3)->min(1)->max(5)
+                        ->end()
+                    ->end()
                 ->end()
                 ->enumNode('desktop_binding')
                     ->values(array_map(static fn (QrLoginDesktopBinding $mode): string => $mode->value, QrLoginDesktopBinding::cases()))

@@ -13,7 +13,7 @@ use function class_exists;
  * Resolves optional OtpType when nowo-tech/otp-input-bundle is installed: the password-reset code and (1.51) the
  * authenticator-app code of the MFA forms.
  *
- * @phpstan-type OtpInputConfig array{enabled: bool, password_reset_code: bool, mfa_code?: bool, mfa_code_autosubmit?: bool}
+ * @phpstan-type OtpInputConfig array{enabled: bool, password_reset_code: bool, mfa_code?: bool, mfa_code_autosubmit?: bool, phone_verification_code?: bool}
  */
 final class OtpInputTypeResolver
 {
@@ -77,6 +77,17 @@ final class OtpInputTypeResolver
     public function wantsMfaCodeAutosubmit(array $config): bool
     {
         return $this->wantsMfaCode($config) && ($config['mfa_code_autosubmit'] ?? false);
+    }
+
+    /**
+     * 2.12.0: whether the phone verification and QR SMS step-up code fields ask for OtpType
+     * (`otp_input.enabled` and `otp_input.phone_verification_code`, default true) and the package is installed.
+     *
+     * @param array<string, mixed>|null $config
+     */
+    public function wantsPhoneVerificationCode(?array $config): bool
+    {
+        return $config !== null && ($config['enabled'] ?? false) === true && ($config['phone_verification_code'] ?? true) === true && $this->isAvailable();
     }
 
     /**
