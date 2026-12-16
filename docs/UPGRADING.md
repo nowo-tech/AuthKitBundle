@@ -3,6 +3,8 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.12.0](#to-2120)
+  - [Phone verification and QR SMS step-up (optional)](#phone-verification-and-qr-sms-step-up-optional)
 - [To 2.11.0](#to-2110)
   - [Runtime settings (2.11, optional)](#runtime-settings-211-optional)
 - [To 2.10.1](#to-2101)
@@ -197,6 +199,51 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.12.0
+
+From **2.11.0**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+Nothing changes until a profile enables `phone_verification`. If you override `qr_login_approve.html.twig`, keep
+rendering every child of the approve form (the new `sms_code` field) and add the `sms_step_up` block (see the bundled
+template) before you turn on `approve_requires: sms_code`.
+
+### Phone verification and QR SMS step-up (optional)
+
+```bash
+composer require symfony/lock "nowo-tech/sms-kit-bundle:^2.1" giggsey/libphonenumber-for-php-lite
+```
+
+```yaml
+nowo_auth_kit:
+    qr_login:
+        mode: enabled
+        approve_requires: sms_code      # optional
+    phone_verification:
+        enabled: true
+nowo_sms_kit:
+    auth_kit:
+        phone_verification:
+            enabled: true
+```
+
+The user entity needs the `qr_login.phone_field` (E.164 string) and `qr_login.phone_verified_field` (nullable
+datetime) mapped fields. Link `nowo_auth_kit_phone_verification` from your account page and protect `/account/phone`
+for signed-in users. See [QR-LOGIN.md](QR-LOGIN.md#phone-verification-and-sms-step-up-2120).
+
+- **Number format.** Store canonical E.164 numbers (validate them with libphonenumber when the user saves them), or
+  let nowo-tech/sms-kit-bundle canonicalise them (`PhoneNumberCanonicalizerInterface`).
+- **Seeds and imports.** A flush that changes the number always clears the verified field, even if it also sets it:
+  set the number, flush, then set the verified field. Bulk DQL / DBAL updates of the number must clear the verified
+  field themselves (or call `PhoneVerificationManager::clear()`).
+- **Personal data (GDPR).** AuthKit adds no table or column: the number and `phone_verified_field` are your fields.
+  Include `phone_verified_field` in your personal-data export and erase it with the number. The live codes are kept
+  in the `cache_pool` as HMACs only, until the code and its resend cooldown end (minutes); limiter keys are hashed;
+  logs and events carry the masked number.
 
 ## To 2.11.0
 

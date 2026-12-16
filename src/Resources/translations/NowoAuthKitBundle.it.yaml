@@ -43,6 +43,22 @@ qr_login:
         slide: Scorri per approvare questo accesso
         confirmed: Approvato
         slide_hint: Completa lo scorrimento solo se hai avviato questo accesso su un computer attendibile.
+    sms:
+        intro: "Per approvare, inviamo un codice via SMS al %phone%."
+        code_sent: "Inserisci il codice inviato via SMS al %phone%."
+        code: "Codice SMS"
+        code_help: "Il codice di 6 cifre dell’SMS."
+        send: "Inviami un codice"
+        resend: "Invia un nuovo codice"
+        status:
+            sent: "Codice inviato. Scade con questa richiesta di accesso."
+            cooldown: "Attendi %seconds% secondi prima di chiedere un altro codice."
+            throttled: "Troppi codici richiesti. Riprova più tardi."
+            no_number: "Questo account non ha un numero di telefono valido."
+            refused: "Non è stato possibile inviare il codice a questo numero."
+            unavailable: "I codici via SMS non sono disponibili al momento."
+            invalid: "Codice errato. %count% tentativo/i rimasto/i."
+            missing: "Chiedi prima un codice (o uno nuovo)."
 register:
     title: Crea account
     heading: Crea account
@@ -428,3 +444,46 @@ settings:
     invitations_mail_from_help: "Un indirizzo e-mail, o \"Nome <indirizzo>\". Vuoto: il mittente predefinito del mailer."
     mfa_issuer: "Nome mostrato nelle app di autenticazione"
     mfa_recovery_codes_low_warning: "Avvisa quando restano questi codici di recupero o meno"
+phone_verification:
+    field:
+        code: "Codice di verifica"
+        code_help: "Il codice di 6 cifre dell’SMS."
+        password: "Password attuale"
+    error:
+        code_format: "Inserisci il codice di 6 cifre."
+    account:
+        title: "Numero di telefono"
+        intro: "Verifica il numero di telefono del tuo account con un codice inviato via SMS."
+        status: "Il tuo numero"
+        number: "Numero: %number%"
+        verified: "Verificato."
+        not_verified: "Non ancora verificato."
+        no_number: "Il tuo account non ha un numero in formato internazionale (per esempio +39…). Aggiungine uno nel tuo profilo."
+        sign_in_again: "Per sicurezza, accedi di nuovo (negli ultimi %minutes% minuti) per verificare il tuo numero."
+        sign_in_again_action: "Accedi di nuovo"
+        confirm_identity: "Per sicurezza, conferma che sei tu (gli accessi più vecchi di %minutes% minuti vanno confermati)."
+        confirm_identity_action: "Conferma che sono io"
+        confirm_password: "Conferma la password"
+        confirm_password_action: "Conferma"
+        verify: "Verifica il tuo numero"
+        send_help: "Invieremo un codice via SMS al %number%."
+        send: "Invia codice"
+        resend: "Invia un nuovo codice"
+        code_sent: "Inserisci il codice inviato al %number%."
+        confirm: "Verifica"
+    flash:
+        sent: "Abbiamo inviato un codice al %number%."
+        cooldown: "Attendi %seconds% secondi prima di chiedere un altro codice."
+        throttled: "Troppi codici richiesti. Riprova più tardi."
+        no_number: "Il tuo account non ha un numero di telefono valido."
+        refused: "Non è stato possibile inviare il codice a questo numero."
+        unavailable: "I codici via SMS non sono disponibili al momento."
+        verified: "Il tuo numero di telefono è verificato."
+        invalid: "Codice errato. %count% tentativo/i rimasto/i."
+        exhausted: "Troppi codici errati. Chiedi un nuovo codice."
+        missing: "Il codice è scaduto o è stato sostituito. Chiedine uno nuovo."
+        number_changed: "Il tuo numero è cambiato. Chiedi un nuovo codice."
+        invalid_form: "Inserisci il codice di 6 cifre."
+        sign_in_again: "Prima conferma che sei tu."
+        reauth_throttled: "Troppi tentativi. Riprova più tardi."
+        reauth_invalid: "Password errata."

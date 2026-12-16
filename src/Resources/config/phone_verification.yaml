@@ -1,0 +1,59 @@
+# Phone verification by SMS code and the QR sign-in SMS step-up (2.12.0). Loaded only when a profile sets
+# phone_verification.enabled: true (NowoAuthKitExtension::registerPhoneVerification(), which also sets the code pool
+# and the host's named limiters). The notifier port (PhoneVerificationNotifierInterface) defaults to
+# NullPhoneVerificationNotifier (PhoneVerificationNotifierPass) unless the host or nowo-tech/sms-kit-bundle aliases it.
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: false
+        public: false
+
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationCodes:
+        arguments:
+            $cache: '@cache.app'
+            $locks: '@lock.factory'
+
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationThrottle:
+        arguments:
+            $limiter: '@Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter'
+            $limiters: null
+
+    # Writes a verification with a conditional UPDATE on the number the code was sent to (audit ZKN-M-1).
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationRecorder:
+        arguments:
+            $users: '@Nowo\AuthKitBundle\Port\Internal\UserWriterInterface'
+            $doctrine: '@?doctrine'
+
+    # Public: the host's "Clear verification" action calls PhoneVerificationManager::clear().
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager:
+        public: true
+        arguments:
+            $users: '@Nowo\AuthKitBundle\Port\Internal\UserWriterInterface'
+            $recorder: '@Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationRecorder'
+            $dispatcher: '@?event_dispatcher'
+            $logger: '@?logger'
+        tags:
+            - { name: monolog.logger, channel: security }
+
+    # Clears phone_verified_field when a flush changes the number (whatever code changed it).
+    Nowo\AuthKitBundle\PhoneVerification\PhoneNumberChangeListener:
+        arguments:
+            $dispatcher: '@?event_dispatcher'
+            $logger: '@?logger'
+        tags:
+            - { name: doctrine.event_listener, event: onFlush }
+            - { name: doctrine.event_listener, event: postFlush }
+            - { name: kernel.reset, method: reset }
+
+    Nowo\AuthKitBundle\PhoneVerification\Form\PhoneVerificationCodeFormType:
+        tags: [form.type]
+
+    Nowo\AuthKitBundle\PhoneVerification\Form\PhoneVerificationPasswordFormType:
+        tags: [form.type]
+
+    Nowo\AuthKitBundle\PhoneVerification\Controller\PhoneVerificationController:
+        public: true
+        arguments:
+            $hasher: '@?security.user_password_hasher'
+            $mfa: '@?Nowo\AuthKitBundle\Mfa\MfaManager'
+        tags: [controller.service_arguments]

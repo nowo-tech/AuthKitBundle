@@ -81,11 +81,13 @@
         "nowo-tech/slide-to-confirm-bundle": "Slide-to-confirm on registration consent and QR login approve (^1.0)",
         "symfony/ux-icons": "Required for password visibility toggle icons (^2.0 || ^3.0)",
         "symfony/http-client": "Required with symfony/ux-icons to fetch toggle icons on demand",
-        "symfony/lock": "Serializes AuthKitAttemptLimiter read-modify-write so concurrent requests cannot exceed rate limits; required with MFA (^7.4 || ^8.0; use a shared store on multi-host setups)",
+        "symfony/lock": "Serializes AuthKitAttemptLimiter read-modify-write so concurrent requests cannot exceed rate limits; required with MFA, passkeys, SAML and phone verification (^7.4 || ^8.0; use a shared store on multi-host setups)",
+        "symfony/rate-limiter": "Named Symfony rate limiters consumed on every phone verification send (phone_verification.limiters; ^7.4 || ^8.0)",
         "symfony/mailer": "Sends the invitation e-mails (invitations.mode: enabled; ^7.4 || ^8.0). Without it the inviter can be shown the link once (invitations.show_link_when_undelivered)",
         "endroid/qr-code": "PNG/SVG data-URI QR codes for QR phone login (^6.0; PNG needs ext-gd)",
         "nowo-tech/user-kit-bundle": "GDPR erasure and export: registers the AuthKit personal-data erasers and export sections (^1.13)",
-        "onelogin/php-saml": "SAML 2.0 Service Provider sign-in (profiles.<name>.saml.mode: enabled; ^4.6)"
+        "onelogin/php-saml": "SAML 2.0 Service Provider sign-in (profiles.<name>.saml.mode: enabled; ^4.6)",
+        "nowo-tech/sms-kit-bundle": "Sends the phone verification and QR sign-in SMS step-up codes (profiles.<name>.phone_verification; ^2.1)"
     },
     "require-dev": {
         "endroid/qr-code": "^6.0",
@@ -110,6 +112,7 @@
         "symfony/css-selector": "^7.4 || ^8.0",
         "symfony/lock": "^7.4 || ^8.0",
         "symfony/mailer": "^7.4 || ^8.0",
+        "symfony/rate-limiter": "^7.4 || ^8.0",
         "vincentlanglet/twig-cs-fixer": "^4.0"
     },
     "autoload": {

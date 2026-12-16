@@ -11,6 +11,7 @@
 - [Two-factor authentication (MFA)](#two-factor-authentication-mfa)
 - [Passkeys (webauthn)](#passkeys-webauthn)
 - [SAML 2.0 sign-in (saml)](#saml-20-sign-in-saml)
+- [Phone verification (phone_verification)](#phone-verification-phone_verification)
 - [Several accounts at once](#several-accounts-at-once)
 - [Field configuration](#field-configuration)
   - [Login](#login)
@@ -423,6 +424,51 @@ provider row's `link_existing_account` wins); `social_login.mode` itself may sta
 `^/login/saml` and `^/saml/` with `PUBLIC_ACCESS`. Provider rows, metadata, rotation and the security checks:
 [SAML.md](SAML.md).
 
+## Phone verification (phone_verification)
+
+Opt-in per profile (2.12.0, `phone_verification.enabled: false` by default). The signed-in user verifies the number
+stored on the account (`qr_login.phone_field`, E.164) with a 6-digit code sent by SMS; success sets
+`qr_login.phone_verified_field`, which QR sign-in requires on the approving phone. Needs symfony/lock (the build fails
+without a `lock.factory`) and a notifier: alias `Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface`
+(nowo-tech/sms-kit-bundle ^2.1 ships one, `nowo_sms_kit.auth_kit.phone_verification.enabled`). With the default
+`NullPhoneVerificationNotifier` the routes answer 404 and an SMS step-up refuses the approval. Copy-paste:
+
+```yaml
+nowo_auth_kit:
+    qr_login:
+        mode: enabled
+        phone_field: phone                 # E.164 string property of the user
+        phone_verified_field: phoneVerifiedAt
+        approve_requires: sms_code         # optional: QR approvals ask for an SMS code (see below)
+        sms_step_up:
+            condition: always              # always | untrusted_device (Device Intelligence trust)
+            max_attempts: 3
+    phone_verification:
+        enabled: true
+```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `enabled` | `false` | Registers the page and routes, the code store and the number-change listener for this profile. |
+| `code_ttl` | `600` | Seconds a code is accepted (60..3600). A QR step-up code never outlives its challenge. |
+| `max_attempts` | `5` | Wrong codes accepted before the code dies (1..10). |
+| `resend_cooldown` | `60` | Seconds between two sends to the same account (0..3600). A new code replaces the live one. |
+| `recent_sign_in` | `900` | Seconds after a full sign-in (or a password confirmation on the page) during which the account may send and confirm codes; later it confirms its password first. A remember-me session signs in again, and so does an account with a second factor (MFA: TOTP or a passkey second factor), which never confirms with its password alone. |
+| `reauth_route` | `null` | Host route that re-authenticates the user (called with `_target_path` = the page) instead of the password form. Accounts without a password are sent to sign in again. |
+| `hash_secret` | `null` | HMAC key of the stored code, number and session fingerprints (`null` = `%kernel.secret%`). Rotating it voids the live codes only. |
+| `cache_pool` | `cache.app` | PSR-6 pool of the live codes, the same in every profile. Use a shared pool (never an array pool) on several hosts. |
+| `rate_limit.per_user` / `per_number` / `per_ip` | `5`/`3600`, `5`/`3600`, `20`/`3600` | Built-in send windows (`limit`, `window` seconds). Every send that passes the resend cooldown counts, refused deliveries included; a click inside the cooldown does not. `per_number` is keyed on the canonical number. `per_ip` uses `Request::getClientIp()`: keep `framework.trusted_proxies` to your own proxies, or `X-Forwarded-For` rotates it freely (the per-account and per-number windows do not depend on it). |
+| `rate_limit.reauth` | `5`/`900` | Wrong password confirmations per account. |
+| `limiters.per_user` / `per_number` / `per_ip` | `null` | Names of Symfony rate limiters (`framework.rate_limiter.<name>`, needs `symfony/rate-limiter`) also consumed on every send, keyed by account, number fingerprint and client IP. |
+| `routes.account` / `send` / `confirm` / `reauth` | `/account/phone`, `/account/phone/send`, `/account/phone/confirm`, `/account/phone/reauthenticate` | Paths and names (`nowo_auth_kit_phone_verification`, `…_send`, `…_confirm`, `…_reauth`). |
+
+The form CSRF protection is required (the container refuses to compile without it, and the page answers 403 for a
+form without it). The WebOTP line of the SMS (`@<host> #<code>`) uses the request host: set `framework.trusted_hosts`.
+
+`otp_input.phone_verification_code` (default `true`) renders the code fields as OTP boxes when `otp_input.enabled` and
+nowo-tech/otp-input-bundle are on; the page works without JavaScript. Host firewall layer: the `/account/phone` routes
+are for signed-in users. Flows, events and the QR step-up: [QR-LOGIN.md](QR-LOGIN.md#phone-verification-and-sms-step-up-2120).
+
 ## Several accounts at once
 
 Opt-in per profile (1.34, `multi_account.enabled: false` by default; requires UserKit ≥ 1.11 sessions):
@@ -607,9 +653,10 @@ The bundle is **optional**. If it is not installed, or `enabled` is false, AuthK
 | --- | --- | --- |
 | `password_reset_code` | `true` | Replaces the reset OTP `TextType` with `OtpType`. `length` comes from `password_reset.code_length`; `numeric_only` / `uppercase` follow `password_reset.code_charset` |
 | `mfa_code` | `true` | 1.51: the authenticator-app code of the MFA challenge, forced setup and account page forms uses `OtpType`: `mfa.totp.digits` numeric boxes, `autocomplete="one-time-code"`, paste fills every box. The recovery code stays a text field |
+| `phone_verification_code` | `true` | 2.12.0: the phone verification code and the QR SMS step-up code use `OtpType` (6 numeric boxes; a text input without JavaScript) |
 | `mfa_code_autosubmit` | `false` | 1.51: submits the sign-in challenge / setup form once every box is filled (JavaScript; needs `mfa_code`; never the account page forms, never while a recovery code is typed) |
 
-The widget is **UX only**. Server verification (`hash_equals`, `max_code_attempts`; for MFA the same length validation, attempt limiter, CSRF and constant-time check as the text field — the submitted value is not normalised) stays mandatory. The MFA field works without JavaScript: until `otp-input.js` has bound the boxes, a single text input is shown (and stays if the script never runs). Login, register, magic-login confirm, and QR `phone_otp` are unchanged.
+The widget is **UX only**. Server verification (`hash_equals`, `max_code_attempts`; for MFA the same length validation, attempt limiter, CSRF and constant-time check as the text field — the submitted value is not normalised) stays mandatory. The MFA field works without JavaScript: until `otp-input.js` has bound the boxes, a single text input is shown (and stays if the script never runs). Login, register and magic-login confirm are unchanged.
 
 1.52: the MFA code uses OtpInputBundle's own widget (`nowo-tech/otp-input-bundle` ^1.9): a visible text input without JavaScript, the boxes once `otp-input.js` has bound them (named by the field label). AuthKit adds the class `nowo-auth-kit-mfa-otp` on the OtpInput host element (styling hook) and no form theme of its own.
 
@@ -1164,6 +1211,20 @@ of the system itself, so they are env-only.
 | `profiles.*.qr_login.create_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
 | `profiles.*.qr_login.create_rate_window` | int | `600` | no | yes | Security control. Abuse limit. |
 | `profiles.*.qr_login.approve_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.qr_login.sms_step_up.condition` | string | `always` | no | yes | Security control. |
+| `profiles.*.qr_login.sms_step_up.max_attempts` | int | `3` | no | yes | Security control. Abuse limit. |
+| `profiles.*.phone_verification.enabled` | bool | `false` | no | yes | Wiring (compile time). Routes, services. |
+| `profiles.*.phone_verification.code_ttl` | int | `600` | no | yes | Security control. |
+| `profiles.*.phone_verification.max_attempts` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.phone_verification.resend_cooldown` | int | `60` | no | yes | Security control. Abuse limit. |
+| `profiles.*.phone_verification.recent_sign_in` | int | `900` | no | yes | Security control. |
+| `profiles.*.phone_verification.reauth_route` | string | `null` | no | yes | Wiring (compile time). |
+| `profiles.*.phone_verification.hash_secret` | string | `%kernel.secret%` | no | yes | Secret. |
+| `profiles.*.phone_verification.cache_pool` | string | `cache.app` | no | yes | Wiring (compile time). |
+| `profiles.*.phone_verification.rate_limit.*` | int | see above | no | yes | Security control. Abuse limit. |
+| `profiles.*.phone_verification.limiters.*` | string | `null` | no | yes | Wiring (compile time). |
+| `profiles.*.phone_verification.routes.*` | string | see above | no | yes | Wiring (compile time). Routes. |
+| `profiles.*.otp_input.phone_verification_code` | bool | `true` | no | yes | UX. |
 | `profiles.*.invitations.mode` | string | `disabled` | no | yes | Wiring (compile time). Entity, routes. |
 | `profiles.*.invitations.admin_routes` | bool | `true` | no | yes | Wiring (compile time). Routes. |
 | `profiles.*.invitations.ttl_choices` | list | `[1, 3, 7, 14, 30]` | no | yes | Form choices, kept with the configuration. |

@@ -1,0 +1,103 @@
+{#
+  Phone verification page (2.12.0, nowo_auth_kit_phone_verification) on the UiKit admin layout: the account's number
+  (masked), its state, then one of: sign in again (phone_sign_in_again_url: remember-me session or no password), the
+  host's re-authentication link (phone_reauth_url), the password confirmation (phone_password_form), or the send form
+  (phone_send_form) and, once a code was sent, the code form (phone_code_form). Other variables: phone_profile,
+  phone_number (masked, or null without an E.164 number), phone_verified, phone_minutes (recent sign-in window).
+  Override with web_ui.templates.phone_verification_account or the Twig path
+  @NowoAuthKitBundle/phone_verification/account.html.twig. Block nowo_auth_kit_phone_verification_before: the host's
+  account navigation. Works without JavaScript (the OTP boxes are an enhancement).
+#}
+{% extends nowo_ui_layout.admin %}
+{% set nowo_ui_bundle = 'NowoAuthKitBundle' %}
+{% set _b = 'NowoAuthKitBundle' %}
+
+{% block nowo_ui_document_title %}{{ 'phone_verification.account.title'|trans({}, _b) }}{% endblock %}
+
+{% block nowo_ui_styles -%}
+    {{- parent() -}}
+    {%- if nowo_auth_kit_otp_input_assets|default(false) %}
+{{ include('@NowoAuthKitBundle/_auth_kit_styles.html.twig') }}
+    {%- endif -%}
+{%- endblock %}
+
+{% block nowo_ui_scripts -%}
+    {{- parent() -}}
+    {%- if nowo_auth_kit_otp_input_assets|default(false) %}
+{{ include('@NowoAuthKitBundle/_otp_input_assets.html.twig') }}
+    {%- endif -%}
+{%- endblock %}
+
+{% block nowo_ui_content %}
+    <div class="nowo-auth-kit-phone-verification" data-testid="auth-kit-phone-verification">{% block nowo_auth_kit_phone_verification_before %}{% endblock %}
+
+        <h1 class="{{ nowo_ui_class('page_title', _b) }}">{{ 'phone_verification.account.title'|trans({}, _b) }}</h1>
+        <p class="{{ nowo_ui_class('page_intro', _b) }}">{{ 'phone_verification.account.intro'|trans({}, _b) }}</p>
+
+        <section class="{{ nowo_ui_class('card', _b) }}" aria-labelledby="phone-status-title">
+            <header class="{{ nowo_ui_class('card_header', _b) }}"><h2 id="phone-status-title" class="{{ nowo_ui_class('card_title', _b) }}">{{ 'phone_verification.account.status'|trans({}, _b) }}</h2></header>
+            <div class="{{ nowo_ui_class('card_body', _b) }}">
+                {% if phone_number is null %}
+                    <p role="status" data-testid="auth-kit-phone-no-number">{{ 'phone_verification.account.no_number'|trans({}, _b) }}</p>
+                {% else %}
+                    <p data-testid="auth-kit-phone-number">{{ 'phone_verification.account.number'|trans({'%number%': phone_number}, _b) }}</p>
+                    <p role="status" data-testid="auth-kit-phone-state">{{ (phone_verified ? 'phone_verification.account.verified' : 'phone_verification.account.not_verified')|trans({}, _b) }}</p>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if phone_sign_in_again_url is defined %}
+            <section class="{{ nowo_ui_class('card', _b) }}">
+                <div class="{{ nowo_ui_class('card_body', _b) }}">
+                    <p role="status" data-testid="auth-kit-phone-sign-in-again">{{ 'phone_verification.account.sign_in_again'|trans({'%minutes%': phone_minutes}, _b) }}</p>
+                    <p><a href="{{ phone_sign_in_again_url }}" data-testid="auth-kit-phone-sign-in-again-link">{{ 'phone_verification.account.sign_in_again_action'|trans({}, _b) }}</a></p>
+                </div>
+            </section>
+        {% elseif phone_reauth_url is defined %}
+            <section class="{{ nowo_ui_class('card', _b) }}">
+                <div class="{{ nowo_ui_class('card_body', _b) }}">
+                    <p role="status">{{ 'phone_verification.account.confirm_identity'|trans({'%minutes%': phone_minutes}, _b) }}</p>
+                    <p><a href="{{ phone_reauth_url }}" data-testid="auth-kit-phone-reauth-link">{{ 'phone_verification.account.confirm_identity_action'|trans({}, _b) }}</a></p>
+                </div>
+            </section>
+        {% elseif phone_password_form is defined %}
+            <section class="{{ nowo_ui_class('card', _b) }}" aria-labelledby="phone-reauth-title">
+                <header class="{{ nowo_ui_class('card_header', _b) }}"><h2 id="phone-reauth-title" class="{{ nowo_ui_class('card_title', _b) }}">{{ 'phone_verification.account.confirm_password'|trans({}, _b) }}</h2></header>
+                <div class="{{ nowo_ui_class('card_body', _b) }}">
+                    <p>{{ 'phone_verification.account.confirm_identity'|trans({'%minutes%': phone_minutes}, _b) }}</p>
+                    {{ form_start(phone_password_form, {attr: {class: nowo_ui_class('form', _b), 'data-testid': 'auth-kit-phone-reauth'}}) }}
+                        {{ form_errors(phone_password_form) }}
+                        {{ form_row(phone_password_form.password) }}
+                        {{ form_rest(phone_password_form) }}
+                        <div class="{{ nowo_ui_class('form_actions', _b) }}">
+                            <button type="submit" class="{{ nowo_ui_class('btn_primary', _b) }}">{{ 'phone_verification.account.confirm_password_action'|trans({}, _b) }}</button>
+                        </div>
+                    {{ form_end(phone_password_form) }}
+                </div>
+            </section>
+        {% elseif phone_send_form is defined %}
+            <section class="{{ nowo_ui_class('card', _b) }}" aria-labelledby="phone-verify-title">
+                <header class="{{ nowo_ui_class('card_header', _b) }}"><h2 id="phone-verify-title" class="{{ nowo_ui_class('card_title', _b) }}">{{ 'phone_verification.account.verify'|trans({}, _b) }}</h2></header>
+                <div class="{{ nowo_ui_class('card_body', _b) }}">
+                    {% if phone_code_form is defined %}
+                        <p>{{ 'phone_verification.account.code_sent'|trans({'%number%': phone_number}, _b) }}</p>
+                        {{ form_start(phone_code_form, {attr: {class: nowo_ui_class('form', _b), 'data-testid': 'auth-kit-phone-confirm'}}) }}
+                            {{ form_errors(phone_code_form) }}
+                            {{ form_row(phone_code_form.code) }}
+                            {{ form_rest(phone_code_form) }}
+                            <div class="{{ nowo_ui_class('form_actions', _b) }}">
+                                <button type="submit" class="{{ nowo_ui_class('btn_primary', _b) }}">{{ 'phone_verification.account.confirm'|trans({}, _b) }}</button>
+                            </div>
+                        {{ form_end(phone_code_form) }}
+                    {% else %}
+                        <p>{{ 'phone_verification.account.send_help'|trans({'%number%': phone_number}, _b) }}</p>
+                    {% endif %}
+                    {{ form_start(phone_send_form, {attr: {'data-testid': 'auth-kit-phone-send'}}) }}
+                        {{ form_widget(phone_send_form) }}
+                        <button type="submit" class="{{ nowo_ui_class(phone_code_form is defined ? 'btn_secondary' : 'btn_primary', _b) }}">{{ (phone_code_form is defined ? 'phone_verification.account.resend' : 'phone_verification.account.send')|trans({}, _b) }}</button>
+                    {{ form_end(phone_send_form) }}
+                </div>
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

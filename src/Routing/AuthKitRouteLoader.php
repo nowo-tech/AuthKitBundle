@@ -33,6 +33,7 @@ use Nowo\AuthKitBundle\Mfa\Controller\MfaAccountController;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaAdminController;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaChallengeController;
 use Nowo\AuthKitBundle\MultiAccount\Controller\AccountsController;
+use Nowo\AuthKitBundle\PhoneVerification\Controller\PhoneVerificationController;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\Saml\Controller\SamlLoginController;
 use Nowo\AuthKitBundle\Saml\Controller\SamlMetadataController;
@@ -215,6 +216,16 @@ final class AuthKitRouteLoader extends Loader
                     array_values($attribute->methods),
                     ['provider' => SamlLoginController::PROVIDER_REQUIREMENT],
                 ));
+            }
+        }
+
+        // Phone verification (2.12.0): opt-in, registered only with phone_verification.enabled (the controller answers 404
+        // while no notifier is available).
+        if (($profile['phone_verification']['enabled'] ?? false) === true) {
+            /** @var array<string, array{path: string, name: string}> $phoneRoutes */
+            $phoneRoutes = $profile['phone_verification']['routes'];
+            foreach (['account' => 'account', 'send' => 'send', 'confirm' => 'confirm', 'reauth' => 'reauthenticate'] as $key => $action) {
+                $this->addControllerRoute($collection, $phoneRoutes[$key], PhoneVerificationController::class, $action, $profileDefaults);
             }
         }
 

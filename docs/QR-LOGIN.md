@@ -1,6 +1,6 @@
 # QR phone login
 
-> **Status: implemented (P0 + P2 PNG)** — Config, entity, services, controllers, Twig templates, desktop cookie binding, rate limiting, and tests shipped. Default mode is `disabled` (opt-in). Optional PNG via `endroid/qr-code`. P1 (`phone_otp`) and P3 (audit table) remain unimplemented.
+> **Status: implemented (P0 + P2 PNG)** — Config, entity, services, controllers, Twig templates, desktop cookie binding, rate limiting, and tests shipped. Default mode is `disabled` (opt-in). Optional PNG via `endroid/qr-code`. P1 (`phone_otp` / `either`, SMS instead of a session) was not implemented and is superseded by `sms_code` (2.12.0: session **and** SMS code); P3 (audit table) remains unimplemented.
 >
 > Aligns with AuthKit patterns (`magic_login` / `social_login`: profile gate, Doctrine tables owned by the bundle, public routes + Twig login affordance).
 
@@ -34,6 +34,11 @@ Passwordless sign-in where the **desktop** shows a QR challenge and the **phone*
 - [Events](#events)
 - [Phased delivery](#phased-delivery)
 - [Open decisions](#open-decisions)
+- [Phone verification and SMS step-up (2.12.0)](#phone-verification-and-sms-step-up-2120)
+  - [Verifying the number](#verifying-the-number)
+  - [SMS step-up on the approve page](#sms-step-up-on-the-approve-page)
+  - [Events and logs](#events-and-logs)
+  - [Notifier port](#notifier-port)
 
 ## Goals / non-goals
 
@@ -76,7 +81,7 @@ nowo_auth_kit:
                 challenge_ttl: 90             # seconds (max recommended 180)
                 poll_interval_ms: 1500        # hint for Twig/JS
                 # How the phone proves the user (see Security)
-                approve_requires: session_step_up  # session_step_up | session | phone_otp | either
+                approve_requires: session_step_up  # session_step_up | session | sms_code (2.12.0)
                 # Desktop must present the same browser cookie + optional IP/UA match on complete
                 desktop_binding: strict       # off | soft | strict
                 rate_limit:
@@ -111,7 +116,7 @@ nowo_auth_kit:
 
 | Key | Meaning |
 |-----|---------|
-| `approve_requires` | **`session_step_up` (default recommended):** phone already logged in **and** local unlock via `QrLoginStepUpPolicyInterface` (PIN / biometrics / WebAuthn). `session` = logged-in phone only. `phone_otp` = SMS/WhatsApp OTP only (weaker vs SIM swap). `either` = session_step_up **or** phone_otp |
+| `approve_requires` | **`session_step_up` (default recommended):** phone already logged in **and** local unlock via `QrLoginStepUpPolicyInterface` (PIN / biometrics / WebAuthn). `session` = logged-in phone only. `sms_code` (2.12.0) = logged-in phone **and** a code sent by SMS to the verified number ([below](#sms-step-up-on-the-approve-page)) |
 | `desktop_binding` | `strict` (default): `complete` / `status` require desktop challenge cookie **and** matching IP+UA hashes. `soft`: cookie required; IP/UA mismatch → allow + `QrLoginBindingMismatchEvent`. `off`: cookie only |
 | `challenge_ttl` | Hard expiry for QR + approve secret (default **90s**, clamp 30–180) |
 | `rate_limit.*` | Symfony RateLimiter policies (bundle ships defaults; apps may override) |
@@ -273,8 +278,10 @@ These four controls are **product requirements**, not optional tips.
 |------|-------------|
 | `session_step_up` (**default**) | Phone has an existing AuthKit/app session **and** `QrLoginStepUpPolicyInterface::isUnlocked($request, $user)` returns true (app PIN, biometric prompt, or WebAuthn). SMS is **not** enough |
 | `session` | Logged-in phone without step-up (lower assurance demos only) |
-| `phone_otp` | SMS/WhatsApp OTP to verified phone — **explicit low-assurance**; document SIM-swap residual in SECURITY.md |
-| `either` | `session_step_up` **or** `phone_otp` |
+| `sms_code` (2.12.0) | Logged-in phone **and** a code sent by SMS to its verified number (SIM swap alone is not enough: the session is still needed) |
+
+The earlier plan of `phone_otp` / `either` (an SMS code instead of a session) was never implemented; those values are
+refused by the configuration.
 
 Bundle contract:
 
@@ -374,7 +381,7 @@ No cards-in-hero marketing; one job: approve this device.
 │  Phone:  +34 *** ** 78              │  ← masked hint after identity known
 │                                     │
 │  [ Unlock with biometrics / PIN ]   │  ← session_step_up (default)
-│  [ Enter SMS code ______ ]          │  ← only if phone_otp / either
+│  [ Enter SMS code ______ ]          │  ← only with sms_code (2.12.0)
 │                                     │
 │  [ Approve ]     [ Deny ]           │  ← optional swipe replaces Approve
 └─────────────────────────────────────┘
@@ -421,7 +428,7 @@ Apps subscribe for audit / throttle (same pattern as `MagicLoginRequestedEvent`)
 | Phase | Scope |
 |-------|--------|
 | **P0** | Config + entity (incl. desktop cookie/IP/UA hashes) + rate limiter + start/show/status/complete + approve with `session_step_up` (`QrLoginStepUpPolicyInterface`) + Twig + privacy-safe QR URL + tests |
-| **P1** | `phone_otp` / `either` + `QrLoginNotifierInterface` + Logging/Null notifiers |
+| **P1** | Not implemented (`phone_otp` / `either`); superseded by `sms_code` + `PhoneVerificationNotifierInterface` in 2.12.0 |
 | **P2** | QR PNG generator (`EndroidQrCodeGenerator` + `suggest endroid/qr-code`) — **Done** in 1.12.1; PIN step-up stub / demo polish optional |
 | **P3** | Audit table, coarse geo on approve UI, `public_code` entry without camera |
 
@@ -433,3 +440,94 @@ Apps subscribe for audit / throttle (same pattern as `MagicLoginRequestedEvent`)
 4. Multi-profile: one challenge table shared (filter by `user_class` on approve) — yes for v1.
 5. Cookie `SameSite`: `Lax` (default) vs `Strict` (breaks some mobile in-app browsers for unrelated flows; QR approve is a different device so Strict on `ak_qr_desk` is fine).
 )
+
+## Phone verification and SMS step-up (2.12.0)
+
+QR sign-in requires `qr_login.phone_verified_field` on the approving account. 2.12.0 adds the way to set it, and an
+SMS step-up for approvals.
+
+### Verifying the number
+
+With `phone_verification.enabled` ([CONFIGURATION.md](CONFIGURATION.md#phone-verification-phone_verification)) and a
+notifier, the signed-in user opens `nowo_auth_kit_phone_verification` (`/account/phone`):
+
+1. The page shows the number stored on the account, masked (`+34 ••• •• 12`). The number is never request input:
+   the user changes it in the host's profile form.
+2. *Send code* (POST, CSRF) sends a 6-digit code from `random_int()`. The pool keeps an HMAC-SHA256 of it (and of the
+   number and the session), never the code. One live code per account: a new send replaces it, after `resend_cooldown`.
+3. *Verify* (POST, CSRF) checks it in constant time: a match sets `phone_verified_field`; `max_attempts` wrong codes
+   kill it. A code works only in the session that asked for it and only for the exact number it was sent to (a number
+   changed meanwhile kills it).
+4. Sending and verifying need a sign-in within `recent_sign_in`; otherwise the page asks for the password (or links
+   to `reauth_route`). Impersonation (`switch_user`) is refused.
+
+A flush that changes `phone_field` clears `phone_verified_field` in the same UPDATE, whatever code changed it and
+whatever else the flush sets on it (a form that binds the verified field cannot carry it over to the new number). A
+seed that needs a verified number sets the number first and the verified field in a later flush. DQL / DBAL bulk
+updates and imports of the number are not seen: they call `PhoneVerificationManager::clear()` or reset the column
+themselves.
+
+A verification is written with one conditional statement on the number the code was sent to
+(`UPDATE … SET phone_verified_field = :now WHERE id = :id AND phone_field = :loaded`): a number change committed by
+another request in the meantime makes it match no row, and the page answers *number changed*. Together with the
+clearing above, a confirm racing a number change never leaves the new number verified. This needs a Doctrine ORM user
+entity with both fields mapped and a single-column id; a host user store over another persistence gets a plain save
+and must make the number change and the verification exclusive itself.
+
+Numbers are compared, limited and sent in canonical E.164 through `PhoneNumberCanonicalizerInterface`: the default
+strips whitespace only; nowo-tech/sms-kit-bundle ^2.1 (with its phone verification on) replaces it with libphonenumber,
+so trunk-prefix spellings such as `+4407911123456` count as `+447911123456`. Without SmsKit, store canonical E.164
+numbers (validate them with libphonenumber when the user saves them). `PhoneVerificationManager::clear($user, $profile)` is the admin
+*Clear verification* action. Send limits: per account, per number and per IP (built-in windows and optional named
+Symfony limiters).
+
+### SMS step-up on the approve page
+
+`qr_login.approve_requires: sms_code` (needs `phone_verification.enabled` in the same profile) makes the approve page
+ask for a code sent to the verified number:
+
+- `sms_step_up.condition: always` (default) or `untrusted_device` (only when Device Intelligence does not report the
+  phone as a trusted device; without Device Intelligence, always);
+- *Send me a code* (its own CSRF form, posted to the approve page) sends the code; it lives at most until the
+  challenge expires;
+- the code goes in the approve form; `sms_step_up.max_attempts` (default 3) wrong codes deny the sign-in (the
+  desktop sees *denied*);
+- without an available notifier the approval is refused (403), never skipped.
+
+`untrusted_device` only reduces friction: Device Intelligence trust follows the device cookie, so a stolen cookie jar
+(session and device cookie) counts as trusted and skips the code. `always` is the setting that protects against a
+stolen phone session.
+
+### Events and logs
+
+`Nowo\AuthKitBundle\PhoneVerification\Event\PhoneVerificationCodeSentEvent`, `PhoneVerifiedEvent`,
+`PhoneVerificationFailedEvent` (`reason`: `attempts_exhausted`, `number_changed`, `delivery_refused`) and
+`PhoneVerificationClearedEvent` (`reason`: `cleared`, `number_changed`) carry the profile, the account
+(`AuthUserRef`), the masked number and the purpose (`verification` or `step_up`). Logs carry the masked number only;
+the code is never logged.
+
+### Notifier port
+
+```php
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationMessage;
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface;
+
+final class MySmsNotifier implements PhoneVerificationNotifierInterface
+{
+    public function isAvailable(): bool { /* a transport is configured */ }
+
+    public function send(PhoneVerificationMessage $message): void
+    {
+        // $message->number(), $message->code(), $message->purpose, $message->expiresAt, $message->locale,
+        // $message->domain (WebOTP line "@domain #code"). Throw PhoneVerificationDeliveryException to refuse.
+    }
+}
+```
+
+```yaml
+services:
+    Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface: '@App\Sms\MySmsNotifier'
+```
+
+`PhoneVerificationMessage` keeps the code and the full number out of dumps, logs and serialization.
+

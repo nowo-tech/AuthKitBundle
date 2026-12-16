@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Nowo\AuthKitBundle\Admin\AdminUserCreator;
 use Nowo\AuthKitBundle\Command\CreateAdminCommand;
 use Nowo\AuthKitBundle\Controller\LoginController;
+use Nowo\AuthKitBundle\DependencyInjection\Configuration;
 use Nowo\AuthKitBundle\DependencyInjection\NowoAuthKitExtension;
 use Nowo\AuthKitBundle\Doctrine\IdentityCollationListener;
 use Nowo\AuthKitBundle\Doctrine\TablePrefixListener;
@@ -25,6 +26,7 @@ use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\Twig\AuthKitFlashExtension;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -254,6 +256,38 @@ final class NowoAuthKitExtensionTest extends TestCase
                     'routes'     => [
                         'login' => ['path' => '/admin/login', 'name' => 'app_login'],
                     ],
+                ],
+            ],
+        ]], $this->container);
+    }
+
+    public function testPhoneVerificationProfilesShareOneCodePool(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('phone_verification.cache_pool" must be the same pool in every profile');
+
+        // The admin profile renames every default route (only the pools may clash).
+        $defaults    = (new Processor())->processConfiguration(new Configuration(), [['profiles' => ['default' => ['user_class' => 'App\\Entity\\User']]]]);
+        $adminRoutes = [];
+        foreach ($defaults['profiles']['default']['routes'] as $key => $route) {
+            $adminRoutes[$key] = ['path' => '/admin' . $route['path'], 'name' => 'admin_' . $route['name']];
+        }
+
+        $this->extension->load([[
+            'profiles' => [
+                'default' => [
+                    'user_class'         => 'App\\Entity\\User',
+                    'phone_verification' => ['enabled' => true, 'cache_pool' => 'cache.app'],
+                ],
+                'admin' => [
+                    'user_class'         => 'App\\Entity\\Admin',
+                    'routes'             => $adminRoutes,
+                    'phone_verification' => ['enabled' => true, 'cache_pool' => 'cache.admin', 'routes' => [
+                        'account' => ['name' => 'admin_phone'],
+                        'send'    => ['name' => 'admin_phone_send'],
+                        'confirm' => ['name' => 'admin_phone_confirm'],
+                        'reauth'  => ['name' => 'admin_phone_reauth'],
+                    ]],
                 ],
             ],
         ]], $this->container);

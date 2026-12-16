@@ -22,9 +22,9 @@ final class CsrfProtectionPassTest extends TestCase
         (new CsrfProtectionPass())->process($this->container(['default' => ['qr_login' => ['mode' => 'enabled']]], csrf: false));
     }
 
-    public function testRefusesMfaAndTheAccountSwitcherWithoutCsrf(): void
+    public function testRefusesMfaTheAccountSwitcherAndPhoneVerificationWithoutCsrf(): void
     {
-        foreach (['mfa' => ['mfa' => ['enabled' => true]], 'multi_account' => ['multi_account' => ['enabled' => true]]] as $feature => $profile) {
+        foreach (['mfa' => ['mfa' => ['enabled' => true]], 'multi_account' => ['multi_account' => ['enabled' => true]], 'phone_verification' => ['phone_verification' => ['enabled' => true]]] as $feature => $profile) {
             try {
                 (new CsrfProtectionPass())->process($this->container(['default' => $profile], csrf: false));
                 self::fail($feature);

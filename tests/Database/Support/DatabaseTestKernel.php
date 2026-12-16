@@ -38,7 +38,7 @@ use const PHP_VERSION_ID;
  * PostgreSQL 16 in CI, job "Load readiness"), with public ids for the services the load tests and the concurrent
  * writers drive. Environment `*_private` turns `doctrine.private_entity_manager` on; environment `test_first` is
  * `registration_mode: first_user_only` with social sign-up (`create_user_if_missing`), for the first-account races
- * (audit QG-M1); environment `test_webauthn` turns passkeys on (`load.webauthn`, 2.5.0). {@see SlowUserPersist} makes a writer process hold its unit open.
+ * (audit QG-M1); environment `test_webauthn` turns passkeys on (`load.webauthn`, 2.5.0); environment `test_phone` turns phone verification on (2.12.0). {@see SlowUserPersist} makes a writer process hold its unit open.
  */
 final class DatabaseTestKernel extends InvitationsTestKernel
 {
@@ -105,6 +105,11 @@ final class DatabaseTestKernel extends InvitationsTestKernel
             $container->loadFromExtension('framework', ['lock' => 'flock']);
             $container->loadFromExtension('nowo_auth_kit', ['webauthn' => ['mode' => 'enabled', 'hash_secret' => 'webauthn-test-key']]);
             $container->setAlias('load.webauthn', WebauthnManager::class)->setPublic(true);
+        }
+        if ($this->environment === 'test_phone') {
+            // 2.12.0 (audit ZKN-M-1): phone verification on, for the confirm / number change races on a real server.
+            $container->loadFromExtension('framework', ['lock' => 'flock']);
+            $container->loadFromExtension('nowo_auth_kit', ['phone_verification' => ['enabled' => true, 'hash_secret' => 'phone-test-key']]);
         }
         if ($this->environment === 'test_saml') {
             // 2.10.0: SAML on with just-in-time creation, for the SAML identity locks on a real server.

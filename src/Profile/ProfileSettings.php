@@ -23,7 +23,7 @@ final readonly class ProfileSettings
      * @param array<string, mixed> $passwordStrength
      * @param array{enabled: bool, registration_consent: false|string, qr_login_approve: false|string} $slideToConfirm
      * @param array{enabled: bool, collect_on_auth_pages: bool, collect_endpoint: string, new_device_notify: bool, device_rate_limit: bool, qr_login: array{approve_require_trusted: bool}} $deviceIntelligence
-     * @param array{enabled: bool, password_reset_code: bool, mfa_code: bool, mfa_code_autosubmit: bool} $otpInput
+     * @param array{enabled: bool, password_reset_code: bool, mfa_code: bool, mfa_code_autosubmit: bool, phone_verification_code?: bool} $otpInput
      * @param list<array<string, mixed>> $registrationFields
      * @param array<string, mixed> $templates
      * @param array{button_class: string, secondary_button_class: string} $css
@@ -39,6 +39,7 @@ final readonly class ProfileSettings
      * @param array<string, mixed> $multiAccount `multi_account` node (1.34; empty = disabled)
      * @param array<string, mixed> $webauthn `webauthn` node (2.4.0; empty = disabled)
      * @param array<string, mixed> $saml `saml` node (2.10.0; empty = disabled)
+     * @param array<string, mixed> $phoneVerification `phone_verification` node (2.12.0; empty = disabled)
      */
     public function __construct(
         public string $name,
@@ -71,6 +72,7 @@ final readonly class ProfileSettings
         public array $multiAccount = [],
         public array $webauthn = [],
         public array $saml = [],
+        public array $phoneVerification = [],
     ) {
     }
 
@@ -80,6 +82,14 @@ final readonly class ProfileSettings
     public function samlEnabled(): bool
     {
         return ($this->saml['mode'] ?? 'disabled') === 'enabled';
+    }
+
+    /**
+     * Whether `phone_verification.enabled` is true (2.12.0).
+     */
+    public function phoneVerificationEnabled(): bool
+    {
+        return ($this->phoneVerification['enabled'] ?? false) === true;
     }
 
     /**
@@ -268,6 +278,7 @@ final readonly class ProfileSettings
             multiAccount: $config['multi_account'] ?? [],
             webauthn: $config['webauthn'] ?? [],
             saml: $config['saml'] ?? [],
+            phoneVerification: $config['phone_verification'] ?? [],
         );
     }
 }
