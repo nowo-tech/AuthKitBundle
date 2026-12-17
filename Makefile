@@ -3,7 +3,7 @@ COMPOSE_BIN := $(shell docker compose version >/dev/null 2>&1 && echo "docker co
 COMPOSE     := $(COMPOSE_BIN)
 SERVICE_PHP = php
 
-.PHONY: help ensure-up up down down-dev build shell install assets test test-coverage test-coverage-100 \
+.PHONY: help ensure-up up down down-dev build shell install assets test test-coverage test-coverage-100 test-with-db test-coverage-with-db \
 	check-twig-extra check-no-raw-html-form check-no-cursor-coauthor check-open-prs strip-cursor-coauthor-from-history \
 	coverage-check cs-check cs-fix rector rector-dry phpstan igor qa release-check \
 	release-check-demos composer-sync clean update validate validate-translations setup-hooks demo-smoke twig-lint test-e2e
@@ -27,6 +27,8 @@ help:
 	@echo ""
 	@echo "Tests:"
 	@echo "  test              Run PHPUnit tests"
+	@echo "  test-with-db      Run the database suites on real PostgreSQL / MySQL / MariaDB (REQ-TEST-005)"
+	@echo "  test-coverage-with-db  Same, with text coverage output"
 	@echo "  test-coverage     Run tests with code coverage (prints the PHP percentage)"
 	@echo ""
 	@echo "Quality:"
@@ -103,6 +105,16 @@ test-coverage-100: ensure-up
 	@$(COMPOSE) exec -T $(SERVICE_PHP) composer test-coverage-100
 
 coverage-check: test-coverage-100
+
+# REQ-TEST-005: the database suites (tests/Database, tests/Collation and the DB integration tests) against real
+# PostgreSQL, MySQL and MariaDB from the root compose file (profile "db"), as the CI jobs do.
+test-with-db: ensure-up
+	@$(COMPOSE) --profile db up -d --wait postgres mysql mariadb
+	@$(COMPOSE) exec -T $(SERVICE_PHP) sh .scripts/test-with-db.sh --no-coverage
+
+test-coverage-with-db: ensure-up
+	@$(COMPOSE) --profile db up -d --wait postgres mysql mariadb
+	@$(COMPOSE) exec -T $(SERVICE_PHP) sh .scripts/test-with-db.sh --coverage-text
 
 cs-check: ensure-up
 	@$(COMPOSE) exec -T $(SERVICE_PHP) composer cs-check

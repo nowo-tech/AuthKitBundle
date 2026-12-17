@@ -4,7 +4,7 @@
 **Status**: Active  
 **Package**: `nowo-tech/auth-kit-bundle` (tag **v1.30.0+**)  
 **Configuration root**: `nowo_auth_kit`  
-**Code inventory**: [`code-inventory.md`](code-inventory.md) — **463** units (392 PHP + 71 Resources), audited **2026-11-17**
+**Code inventory**: [`code-inventory.md`](code-inventory.md) — **626** units (529 PHP + 97 Resources), audited **2026-12-17**
 
 ---
 
@@ -308,6 +308,23 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-LOGINT-002**: `SessionExpiredResponder` answers background calls of an expired session (opt-in `session_expired.enabled`).
 - **FR-LOGINT-003**: `ProgrammaticLoginAuthenticator` and its compiler pass name an authenticator for `Security::login()` calls that have none (social, QR).
 
+### Runtime settings (v2.11, REQ-RUNTIME-004)
+
+- **FR-SETTINGS-001**: `AuthKitConfigProviderInterface` serves the env-style runtime settings (OAuth2/OIDC deadlines, password-reset and QR lifetimes, invitation validity/purge/sender, MFA issuer and warning) on every use; `AuthKitConfig` validates and clamps every value (rule 9), `ConfiguredAuthKitConfigProvider` reads the bundle configuration only (default, worker-safe) and `InvalidAuthKitConfigException` makes a data-deleting setting fail closed.
+- **FR-SETTINGS-002**: `AuthKitSettings::SETTINGS` declares every env-style setting (runtime or `env_only`) and matches the table in `docs/CONFIGURATION.md` in both directions.
+- **FR-SETTINGS-003**: `AuthKitSettingsSection` (the `auth_kit` Instance Settings section) and `InstanceSettingsAuthKitConfigProvider` (opt-in `runtime_settings.source: instance_settings`, empty fields fall back to the configuration).
+
+### Phone verification (v2.12.0, opt-in `profiles.<name>.phone_verification`)
+
+- **FR-PHONE-001**: `PhoneVerificationConfiguration` (`phone_verification.*`), `Resources/config/phone_verification.yaml` and `PhoneVerificationNotifierPass` (fails the build when enabled without a notifier).
+- **FR-PHONE-002**: `PhoneVerificationController`, `PhoneVerificationCodeFormType`, `PhoneVerificationPasswordFormType` and `phone_verification/account.html.twig`: send and confirm a code for the number stored on the account.
+- **FR-PHONE-003**: `PhoneNumberCanonicalizerInterface`, `E164PhoneNumberCanonicalizer` and `PhoneNumberMask`.
+- **FR-PHONE-004**: `PhoneVerificationNotifierInterface` (host port), `PhoneVerificationMessage`, `PhoneVerificationDeliveryException` and `NullPhoneVerificationNotifier`.
+- **FR-PHONE-005**: Audit events `PhoneVerificationEvent` (base), `PhoneVerificationCodeSentEvent`, `PhoneVerifiedEvent`, `PhoneVerificationFailedEvent`, `PhoneVerificationClearedEvent`; none carries a code or a number.
+- **FR-PHONE-006**: `PhoneVerificationRecorder` writes the verified flag atomically only while the number is unchanged; `PhoneNumberChangeListener` clears it on any number change.
+- **FR-PHONE-007**: `PhoneVerificationManager`, `PhoneVerificationCodes` (hashed, session- and number-bound, single use), `PhoneVerificationCheck`, `PhoneVerificationIssue`, `PhoneVerificationPurpose` and `PhoneVerificationSendOutcome`, also serving the QR SMS step-up (`qr_login.approve_requires: sms_code`).
+- **FR-PHONE-008**: `PhoneVerificationThrottle` applies the send limits (per account, number fingerprint and IP; host named limiters).
+
 ### Other extras
 
 - **FR-AVAIL-001**: `FeatureAvailability` and `FeatureAvailabilityCheckerInterface` (`availability_checker` of magic login / password reset, v1.37).
@@ -315,6 +332,7 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-QR-004**: `QrLoginStepUpPolicyInterface` (framework-free step-up before a phone approves a QR login).
 - **FR-INV-011**: Framework-free invitation SPIs (`InvitationGrantHandlerInterface`, `InvitationActionPolicyInterface`, `InvitationsAccessPolicyInterface`).
 - **FR-ORM-002**: `Resources/config/doctrine-xml*` XML mappings for hosts that map entities by XML (DDD opt-in).
+- **FR-ROUTE-010**: `Security\UnlocalizedTwinHttpUtils` decorates `security.http_utils` so a firewall path given as a route name also matches the bare unlocalized twin (`locale.in_path: both`, `locale.unlocalized: serve`).
 - **FR-UI-002**: `View\ProviderLink` / `ProviderMark` and the shipped provider marks under `Resources/public/img/social`.
 
 ---

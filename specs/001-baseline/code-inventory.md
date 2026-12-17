@@ -2,8 +2,8 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/auth-kit-bundle`  
-**Last audited**: 2026-11-28 (2.10.0, SAML 2.0 SP: 27 PHP + 10 Resources; 2.9.0: + `Doctrine/EncryptedFieldWrite.php`; 2.6.0: + 6 PHP, runtime WebAuthn relying party; 2.4.1: + `Webauthn/WebauthnErasure.php`; 2.4.0, passkeys: 23 PHP + 14 Resources)  
-**Units**: **590** (`495` PHP under `src/` + `95` Resources)
+**Last audited**: 2026-12-17 (2.12.0: + 7 Settings, 27 phone verification, `Security/UnlocalizedTwinHttpUtils.php`; 2.10.0, SAML 2.0 SP: 27 PHP + 10 Resources; 2.9.0: + `Doctrine/EncryptedFieldWrite.php`; 2.4.0, passkeys: 23 PHP + 14 Resources)
+**Units**: **626** (`529` PHP under `src/` + `97` Resources)
 
 Every production file under `src/` is listed exactly once. Status **Mapped** means a FR in `spec.md` owns it.
 
@@ -860,3 +860,54 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | Source file | Spec section | Requirement IDs | Status |
 | --- | --- | --- | --- |
 | `Doctrine/EncryptedFieldWrite.php` | production | FR-SOCIAL-001 | Mapped |
+
+## Settings
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `Settings/AuthKitConfig.php` | production | FR-SETTINGS-001 | Mapped |
+| `Settings/AuthKitConfigProviderInterface.php` | production | FR-SETTINGS-001 | Mapped |
+| `Settings/AuthKitSettings.php` | production | FR-SETTINGS-002 | Mapped |
+| `Settings/AuthKitSettingsSection.php` | production | FR-SETTINGS-003 | Mapped |
+| `Settings/ConfiguredAuthKitConfigProvider.php` | production | FR-SETTINGS-001 | Mapped |
+| `Settings/InstanceSettingsAuthKitConfigProvider.php` | production | FR-SETTINGS-003 | Mapped |
+| `Settings/InvalidAuthKitConfigException.php` | production | FR-SETTINGS-001 | Mapped |
+
+## Phone verification (2.12)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `DependencyInjection/Compiler/PhoneVerificationNotifierPass.php` | production | FR-PHONE-001 | Mapped |
+| `DependencyInjection/PhoneVerificationConfiguration.php` | production | FR-PHONE-001 | Mapped |
+| `PhoneVerification/Controller/PhoneVerificationController.php` | production | FR-PHONE-002 | Mapped |
+| `PhoneVerification/E164PhoneNumberCanonicalizer.php` | production | FR-PHONE-003 | Mapped |
+| `PhoneVerification/Event/PhoneVerificationClearedEvent.php` | production | FR-PHONE-005 | Mapped |
+| `PhoneVerification/Event/PhoneVerificationCodeSentEvent.php` | production | FR-PHONE-005 | Mapped |
+| `PhoneVerification/Event/PhoneVerificationEvent.php` | production | FR-PHONE-005 | Mapped |
+| `PhoneVerification/Event/PhoneVerificationFailedEvent.php` | production | FR-PHONE-005 | Mapped |
+| `PhoneVerification/Event/PhoneVerifiedEvent.php` | production | FR-PHONE-005 | Mapped |
+| `PhoneVerification/Form/PhoneVerificationCodeFormType.php` | production | FR-PHONE-002 | Mapped |
+| `PhoneVerification/Form/PhoneVerificationPasswordFormType.php` | production | FR-PHONE-002 | Mapped |
+| `PhoneVerification/NullPhoneVerificationNotifier.php` | production | FR-PHONE-004 | Mapped |
+| `PhoneVerification/PhoneNumberCanonicalizerInterface.php` | production | FR-PHONE-003 | Mapped |
+| `PhoneVerification/PhoneNumberChangeListener.php` | production | FR-PHONE-006 | Mapped |
+| `PhoneVerification/PhoneNumberMask.php` | production | FR-PHONE-003 | Mapped |
+| `PhoneVerification/PhoneVerificationCheck.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationCodes.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationDeliveryException.php` | production | FR-PHONE-004 | Mapped |
+| `PhoneVerification/PhoneVerificationIssue.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationManager.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationMessage.php` | production | FR-PHONE-004 | Mapped |
+| `PhoneVerification/PhoneVerificationNotifierInterface.php` | production | FR-PHONE-004 | Mapped |
+| `PhoneVerification/PhoneVerificationPurpose.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationRecorder.php` | production | FR-PHONE-006 | Mapped |
+| `PhoneVerification/PhoneVerificationSendOutcome.php` | production | FR-PHONE-007 | Mapped |
+| `PhoneVerification/PhoneVerificationThrottle.php` | production | FR-PHONE-008 | Mapped |
+| `Resources/config/phone_verification.yaml` | production | FR-PHONE-001 | Mapped |
+| `Resources/views/phone_verification/account.html.twig` | production | FR-PHONE-002 | Mapped |
+
+## Locale-twin firewall paths (2.10.1)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `Security/UnlocalizedTwinHttpUtils.php` | production | FR-ROUTE-010 | Mapped |

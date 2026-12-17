@@ -18,6 +18,50 @@ services:
     networks:
       - auth-kit-bundle-network
 
+  # Real database servers for `make test-with-db` / `make test-coverage-with-db` (REQ-TEST-005); same images as CI.
+  # Only started by those targets (profile "db"); throw-away credentials, bound to the compose network only.
+  postgres:
+    profiles: ["db"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ci-placeholder
+      POSTGRES_DB: auth_kit_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - auth-kit-bundle-network
+
+  mysql:
+    profiles: ["db"]
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ci-placeholder
+      MYSQL_DATABASE: auth_kit_test
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -pci-placeholder --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - auth-kit-bundle-network
+
+  mariadb:
+    profiles: ["db"]
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ci-placeholder
+      MARIADB_DATABASE: auth_kit_test
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - auth-kit-bundle-network
+
 volumes:
   composer-cache:
     driver: local
