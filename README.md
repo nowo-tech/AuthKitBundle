@@ -104,6 +104,7 @@ See [demo/README.md](demo/README.md) for template override paths and [docs/DEMO-
 make up
 make test
 make release-check
+make test-with-db   # database suites on real PostgreSQL / MySQL / MariaDB (REQ-TEST-005)
 ```
 
 ## Documentation
@@ -111,8 +112,6 @@ make release-check
 - [Installation](docs/INSTALLATION.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md)
-- [Concurrency (REQ-RUNTIME-003)](docs/CONCURRENCY.md)
-- [Runtime settings from .env or the database (REQ-RUNTIME-004)](docs/CONFIGURATION.md#runtime-settings-runtime_settings)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](docs/CHANGELOG.md)
@@ -122,9 +121,12 @@ make release-check
 - [Engram](docs/ENGRAM.md)
 - [Spec-driven development](docs/SPEC-DRIVEN-DEVELOPMENT.md)
 - [GitHub Spec Kit](docs/SPEC-KIT.md)
+- [Roadmap](docs/ROADMAP.md)
 
 ### Additional documentation
 
+- [Concurrency (REQ-RUNTIME-003)](docs/CONCURRENCY.md)
+- [Runtime settings from .env or the database (REQ-RUNTIME-004)](docs/CONFIGURATION.md#runtime-settings-runtime_settings)
 - [PSR evaluation (REQ-CS-007)](docs/PSR.md)
 - [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [GitHub Actions CI requirements](docs/GITHUB_CI.md)
@@ -140,7 +142,6 @@ make release-check
 - [Several accounts at once](docs/MULTI-ACCOUNT.md) — opt-in (`multi_account.enabled: false` by default; since v1.34)
 - [Post-login target guard and expired-session 401](docs/LOGIN-TARGET.md) — opt-in (`login_target.enabled` / `session_expired.enabled: false` by default; since v1.44)
 - [Standard Symfony and DDD / hexagonal hosts](docs/USAGE.md#using-it-from-a-ddd--hexagonal-application) — framework-free ports, private entity manager, XML mapping, reset table (opt-in; since v1.46)
-- [Roadmap](docs/ROADMAP.md)
 - [Demo with FrankenPHP](docs/DEMO-FRANKENPHP.md)
 - [FrankenPHP worker audit (no kernel reset)](docs/FRANKENPHP-WORKER-AUDIT.md)
 
