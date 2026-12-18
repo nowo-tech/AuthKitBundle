@@ -187,6 +187,11 @@ services:
             # 2.12.1 (AK-MS-VERIFIED): Microsoft's e-mail verification comes from its validated ID token only.
             $microsoftEmail: '@Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier'
 
+    # 2.12.1 (audit ZMV-I3): a Microsoft ID token that does not validate is logged with its reason only.
+    Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier:
+        arguments:
+            $logger: '@?logger'
+
     # 2.3.0: OpenID Connect providers (nowo_auth_kit.oidc). Every OIDC fetch goes through OidcHttpClient (SSRF guard);
     # discovery documents and key sets live in the cache pool `oidc.cache_pool` (set by the extension), never in a
     # service property (REQ-RUNTIME-002).
