@@ -95,8 +95,9 @@ final class SocialLoginStartController
             }
         }
         $codeVerifier = $this->oauth2Client->usesPkce($credential, $pkceOverrides) ? Pkce::generateVerifier() : null;
-        $state        = $this->stateStore->issue($provider, $codeVerifier);
-        $url          = $this->oauth2Client->buildAuthorizeUrl($credential, $redirectUri, $state, $codeVerifier, $authorizationParams, $loginHint);
+        $nonce        = $this->oauth2Client->nonceFor($credential);
+        $state        = $this->stateStore->issue($provider, $codeVerifier, $nonce);
+        $url          = $this->oauth2Client->buildAuthorizeUrl($credential, $redirectUri, $state, $codeVerifier, $authorizationParams, $loginHint, $nonce);
 
         return new RedirectResponse($url);
     }
