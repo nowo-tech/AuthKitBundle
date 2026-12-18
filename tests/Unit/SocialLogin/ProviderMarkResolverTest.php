@@ -10,7 +10,7 @@ use Nowo\AuthKitBundle\View\ProviderMark;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function strtolower;
+use function dirname;
 
 /**
  * 1.48: the brand mark of a provider button — the official artwork the bundle ships for a built-in provider, the
@@ -23,24 +23,57 @@ final class ProviderMarkResolverTest extends TestCase
      */
     public static function builtInProviders(): iterable
     {
-        yield 'google' => ['google', 'img/social/google.svg'];
-        yield 'github' => ['github', 'img/social/github.svg'];
-        yield 'microsoft' => ['microsoft', 'img/social/microsoft.svg'];
-        yield 'provider key is case-insensitive' => ['Google', 'img/social/google.svg'];
+        // provider, light file, dark file, on_white, on_white auto
+        yield 'google' => ['google', 'img/social/google.svg', null, true, true];
+        yield 'github' => ['github', 'img/social/github.svg', 'img/social/github-white.svg', false, false];
+        yield 'microsoft' => ['microsoft', 'img/social/microsoft.svg', null, true, true];
+        yield 'gitlab (2.13.0)' => ['gitlab', 'img/social/gitlab.svg', null, false, false];
+        yield 'linkedin (2.13.0)' => ['linkedin', 'img/social/linkedin.png', 'img/social/linkedin-white.png', false, false];
+        yield 'slack (2.13.0)' => ['slack', 'img/social/slack.png', null, false, false];
+        yield 'provider key is case-insensitive' => ['Google', 'img/social/google.svg', null, true, true];
     }
 
+    /**
+     * Google's "G" sits on white in the light theme (on_white: auto, 2.4.0); Microsoft too since 2.13.0. GitHub and
+     * LinkedIn ship their white mark for the dark theme, GitLab and Slack one mark for both: no backdrop (2.13.0).
+     */
     #[DataProvider('builtInProviders')]
-    public function testBuiltInProvidersDefaultToTheShippedMark(string $provider, string $path): void
+    public function testBuiltInProvidersDefaultToTheShippedMark(string $provider, string $path, ?string $dark, bool $onWhite, bool $auto): void
     {
         $mark = (new ProviderMarkResolver())->resolve($provider);
 
         self::assertInstanceOf(ProviderMark::class, $mark);
         self::assertSame($path, $mark->path);
+        self::assertSame($dark, $mark->darkPath);
         self::assertSame(ProviderMarkResolver::ASSET_PACKAGE, $mark->package);
-        // Google's "G" must appear on a white background whatever colour the host gives the button.
-        self::assertTrue($mark->onWhite);
-        // 2.4.0: Google's backdrop is light-theme only (on_white: auto); the others keep it in both themes.
-        self::assertSame(strtolower($provider) === 'google', $mark->onWhiteAuto);
+        self::assertSame($onWhite, $mark->onWhite);
+        self::assertSame($auto, $mark->onWhiteAuto);
+        self::assertFileExists(dirname(__DIR__, 3) . '/src/Resources/public/' . $path);
+        if ($dark !== null) {
+            self::assertFileExists(dirname(__DIR__, 3) . '/src/Resources/public/' . $dark);
+        }
+    }
+
+    /**
+     * 2.13.0 `path_dark`: the host's own dark variant (same package); a replaced built-in file never inherits the
+     * built-in dark file; an empty one is ignored.
+     */
+    public function testPathDark(): void
+    {
+        $resolver = new ProviderMarkResolver();
+        $mark     = $resolver->resolve('my_idp', ['my_idp' => ['path' => 'images/idp.svg', 'path_dark' => 'images/idp-white.svg', 'package' => 'brand']]);
+        self::assertInstanceOf(ProviderMark::class, $mark);
+        self::assertSame('images/idp-white.svg', $mark->darkPath);
+        self::assertSame('brand', $mark->package);
+
+        $replaced = $resolver->resolve('github', ['github' => ['path' => 'images/gh.svg']]);
+        self::assertInstanceOf(ProviderMark::class, $replaced);
+        self::assertNull($replaced->darkPath);
+        self::assertFalse($replaced->onWhite, 'A replaced built-in mark keeps the provider default on_white.');
+
+        $blank = $resolver->resolve('github', ['github' => ['path' => 'images/gh.svg', 'path_dark' => ' ']]);
+        self::assertInstanceOf(ProviderMark::class, $blank);
+        self::assertNull($blank->darkPath);
     }
 
     /**
@@ -142,6 +175,14 @@ final class ProviderMarkResolverTest extends TestCase
         $this->expectExceptionMessage('cannot be empty');
 
         new ProviderMark('img/social/google.svg', ' ');
+    }
+
+    public function testAMarkDarkPathCannotBeEmpty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('dark variant');
+
+        new ProviderMark('img/social/github.svg', null, false, false, ' ');
     }
 
     /**

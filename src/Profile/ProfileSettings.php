@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Profile;
 
 use Nowo\AuthKitBundle\DependencyInjection\Configuration;
+use Nowo\AuthKitBundle\DependencyInjection\LoginConfiguration;
 
 use function array_filter;
 use function array_key_exists;
@@ -40,6 +41,7 @@ final readonly class ProfileSettings
      * @param array<string, mixed> $webauthn `webauthn` node (2.4.0; empty = disabled)
      * @param array<string, mixed> $saml `saml` node (2.10.0; empty = disabled)
      * @param array<string, mixed> $phoneVerification `phone_verification` node (2.12.0; empty = disabled)
+     * @param array<string, mixed> $login `login` node (2.13.0; empty = alternatives inline, no last-method hint)
      */
     public function __construct(
         public string $name,
@@ -73,7 +75,24 @@ final readonly class ProfileSettings
         public array $webauthn = [],
         public array $saml = [],
         public array $phoneVerification = [],
+        public array $login = [],
     ) {
+    }
+
+    /**
+     * Whether `login.alternatives` is `collapsed` (2.13.0): the other sign-in methods go inside one disclosure.
+     */
+    public function loginAlternativesCollapsed(): bool
+    {
+        return ($this->login['alternatives'] ?? LoginConfiguration::ALTERNATIVES_INLINE) === LoginConfiguration::ALTERNATIVES_COLLAPSED;
+    }
+
+    /**
+     * Whether `login.last_method.enabled` is true (2.13.0).
+     */
+    public function lastLoginMethodEnabled(): bool
+    {
+        return ($this->login['last_method']['enabled'] ?? false) === true;
     }
 
     /**
@@ -279,6 +298,7 @@ final readonly class ProfileSettings
             webauthn: $config['webauthn'] ?? [],
             saml: $config['saml'] ?? [],
             phoneVerification: $config['phone_verification'] ?? [],
+            login: $config['login'] ?? [],
         );
     }
 }

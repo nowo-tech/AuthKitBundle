@@ -109,6 +109,140 @@
   }
 }
 
+/*
+ * 2.13.0: a mark with a dark-theme variant (provider_marks.*.path_dark, e.g. the white GitHub mark) renders both images;
+ * the one of the active theme shows. Dark = data-theme="dark", or the OS preference without an explicit light choice.
+ */
+.nowo-auth-kit-providers__mark--dark {
+  display: none;
+}
+
+:root[data-theme='dark'] .nowo-auth-kit-providers__mark--light {
+  display: none;
+}
+
+:root[data-theme='dark'] .nowo-auth-kit-providers__mark--dark {
+  display: inline-block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .nowo-auth-kit-providers__mark--light {
+    display: none;
+  }
+
+  :root:not([data-theme='light']) .nowo-auth-kit-providers__mark--dark {
+    display: inline-block;
+  }
+}
+
+/* 2.13.0: the method of this browser's last sign-in, first after the form (login.last_method). */
+.nowo-auth-kit-last-method {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.nowo-auth-kit-last-method__hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.nowo-auth-kit-last-method__button,
+.nowo-auth-kit-last-method .nowo-auth-kit-webauthn__button {
+  width: 100%;
+}
+
+.nowo-auth-kit-last-method__forget {
+  margin: 0;
+  text-align: center;
+}
+
+/*
+ * 2.13.0 (login.alternatives: collapsed): "More ways to sign in", a native <details>. Keyboard and screen readers get the
+ * browser's own disclosure button; the marker sits right before the label and turns when open. The slide is a
+ * progressive enhancement (::details-content + interpolate-size) and only runs without a reduced-motion preference.
+ */
+.nowo-auth-kit-alternatives {
+  margin: 1rem 0 0;
+  border-top: var(--nowo-ui-border-width, 1px) solid var(--nowo-ui-border, #e2e8f0);
+  padding-top: 0.75rem;
+}
+
+.nowo-auth-kit-alternatives__summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5ch;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--nowo-ui-radius, 0.5rem);
+  color: var(--nowo-ui-link, inherit);
+  cursor: pointer;
+  list-style: none;
+}
+
+.nowo-auth-kit-alternatives__summary::-webkit-details-marker {
+  display: none;
+}
+
+.nowo-auth-kit-alternatives__summary::before {
+  content: '';
+  flex-shrink: 0;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  rotate: -45deg;
+}
+
+.nowo-auth-kit-alternatives__summary:dir(rtl)::before {
+  rotate: 135deg;
+}
+
+.nowo-auth-kit-alternatives[open] > .nowo-auth-kit-alternatives__summary::before {
+  rotate: 45deg;
+}
+
+.nowo-auth-kit-alternatives__summary:focus-visible {
+  outline: 2px solid var(--nowo-ui-focus, var(--nowo-ui-primary, #2563eb));
+  outline-offset: 2px;
+}
+
+.nowo-auth-kit-alternatives__body {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.nowo-auth-kit-alternatives__body .nowo-auth-kit-providers {
+  margin: 0;
+}
+
+.nowo-auth-kit-alternatives__links {
+  margin: 0;
+  padding-left: 0;
+}
+
+.nowo-auth-kit-alternatives::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.nowo-auth-kit-alternatives:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nowo-auth-kit-alternatives__summary::before {
+    transition: rotate 0.2s;
+  }
+
+  .nowo-auth-kit-alternatives::details-content {
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s ease-in-out allow-discrete;
+  }
+}
+
 /* QR challenge (desktop) */
 .nowo-auth-kit-qr {
   display: grid;

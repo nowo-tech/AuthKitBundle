@@ -9,6 +9,11 @@ login:
     forgot_password_link: Forgot your password?
     magic_login_link: Sign in with email link
     qr_login_link: Sign in with phone (QR)
+    alternatives:
+        summary: "More ways to sign in"
+    last_method:
+        hint: "Last used"
+        forget: "Use another method"
     field:
         identifier: Email or username
         password: Password

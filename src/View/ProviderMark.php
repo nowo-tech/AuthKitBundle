@@ -31,15 +31,22 @@ final readonly class ProviderMark
      *                          choice) the full-colour mark sits directly on the button (CSS only, never recoloured).
      *                          Goes with `$onWhite: true` (the resolver sets both), so a template that only
      *                          knows `onWhite` keeps the backdrop
+     * @param string|null $darkPath 2.13.0 (`path_dark`): asset path (same package) of the variant drawn for the dark
+     *                              theme, e.g. the white GitHub mark; the template renders both images and CSS shows
+     *                              the one of the active theme. null: `$path` in both themes
      */
     public function __construct(
         public string $path,
         public ?string $package = null,
         public bool $onWhite = false,
         public bool $onWhiteAuto = false,
+        public ?string $darkPath = null,
     ) {
         if (trim($path) === '') {
             throw new InvalidArgumentException('A ProviderMark needs a non-empty asset path.');
+        }
+        if ($darkPath !== null && trim($darkPath) === '') {
+            throw new InvalidArgumentException(sprintf('The dark variant of the "%s" provider mark cannot be empty; use null for none.', $path));
         }
         if ($package !== null && trim($package) === '') {
             throw new InvalidArgumentException(sprintf('The asset package of the "%s" provider mark cannot be empty; use null for the default package.', $path));

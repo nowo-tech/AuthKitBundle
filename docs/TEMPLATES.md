@@ -85,7 +85,11 @@ Every page receives:
 | `auth_kit_page` | the page key (`login`, `register`, …) |
 | 1.x variables | `layout_template` (the override; without it, the name of the 1.x bridge `@NowoAuthKitBundle/layout.html.twig`, removed in 2.0, so a 1.x page that extends it fails at render), `login_form` / `registration_form` / `reset_*_form` / `magic_login_*_form` / `approve_form`, routes (`login_route`, `register_route`, …), flags (`registration_allowed`, `password_reset_enabled`, …) — kept for host templates written against 1.x |
 
-Login also gets `social_links` / `sso_links` (`list<View\ProviderLink>`, 1.48: `provider`, `label`, `href`, `mark`), QR show `status_url`, `complete_url`, `start_url`,
+Login also gets `social_links` / `sso_links` (`list<View\ProviderLink>`, 1.48: `provider`, `label`, `href`, `mark`;
+`mark` is a `View\ProviderMark` with `path`, `package`, `onWhite`, `onWhiteAuto` and, 2.13.0, `darkPath`, rendered by
+`security/_provider_mark.html.twig`), 2.13.0 `login_alternatives` (`inline` | `collapsed`), `alternative_links`
+(`list<View\Link>`, the magic link / QR links when collapsed, else empty: they stay in `page.links`),
+`alternatives_open` (bool) and `last_method` (null or `{key, kind, link, forget_form}`), QR show `status_url`, `complete_url`, `start_url`,
 `expires_at`, `expires_in`, `poll_interval_ms`, `public_code`, `qr_data_uri`, `qr_payload`,
 `qr_stimulus_controller`, QR approve `approve_details` (`list<View\DetailItem>`), `deny_url`.
 
@@ -97,6 +101,9 @@ Blocks of `_auth_page.html.twig` (besides the UiKit data blocks):
 | `nowo_auth_kit_footer_before` | footer, before `page.links` | empty (login: providers; QR approve: Deny form) |
 | `auth_footer_extra` | footer, after `page.links` | empty (1.x block, kept) |
 | `nowo_auth_kit_providers` | login footer | social + SSO provider buttons (`btn_secondary` slot) |
+| `nowo_auth_kit_last_method` (2.13.0) | login, after the form (`nowo_ui_auth_after_form`) | the remembered method (`last_method`: `key`, `kind`, `link`, `forget_form`) as a `btn_primary` button with the *Last used* hint (`aria-describedby`), and the *Use another method* POST form (`btn_link`); empty when `last_method` is null |
+| `nowo_auth_kit_alternatives` (2.13.0) | login, after the form, with `login_alternatives` = `collapsed` | one `<details class="nowo-auth-kit-alternatives">` (`open` when `alternatives_open`): passkey, `nowo_auth_kit_providers`, `alternative_links` (magic link, QR) |
+| `nowo_auth_kit_webauthn_login` (2.4.0) | login, after the form (inline) or inside the disclosure (collapsed) | the passkey ceremony button |
 | `nowo_auth_kit_provider_link` (1.48) | inside `nowo_auth_kit_providers`, once per provider | one provider button: the brand mark (`<img>`, decorative) and the label. `_link` (`View\ProviderLink`: `provider`, `label`, `href`, `mark`) is in scope, so a host decorates a single provider without copying the providers loop; `{{ parent() }}` keeps the compliant default markup |
 
 1.x blocks that no longer exist on the default pages: `auth_panel_heading` (use `page.title` or override the UiKit
@@ -203,3 +210,7 @@ there yourself.
 
 - (none) — `Tests\Integration\Contract\PageContractTest` runs with an empty `allowedClasses()` for the `none`,
   `bootstrap5` and `tailwind` frameworks.
+- Translation probe (2.13.0 fixtures): `ignoredMissingTranslations()` skips `NowoAuthKitBundle:webauthn.login.state.*`.
+  Those keys are the passkey button's status messages, written into `data-*` attributes of the ceremony for the
+  script; they are translated (every locale has them), but the contract's raw-key probe also matches the key prefix it
+  builds from them, so the passkey fixtures of the login page need the exclusion. No other key is ignored.

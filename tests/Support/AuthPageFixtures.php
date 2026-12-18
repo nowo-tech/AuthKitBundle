@@ -43,6 +43,7 @@ use Nowo\UiKitBundle\View\DetailItem;
 use Nowo\UiKitBundle\View\Label;
 use Nowo\UiKitBundle\View\Link;
 use Nowo\UiKitBundle\View\Pagination;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Csrf\CsrfExtension;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\FormError;
@@ -56,7 +57,10 @@ use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Validator\Validation;
 
+use function array_values;
 use function count;
+use function explode;
+use function str_contains;
 use function strlen;
 
 /**
@@ -102,6 +106,66 @@ final class AuthPageFixtures
             ] : [],
             'sso_login_enabled' => $withProviders,
             'sso_links'         => $withProviders ? [new ProviderLink('okta', new Label('sso.continue_with', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => 'Okta']), '/connect/okta')] : [],
+        ]);
+    }
+
+    /**
+     * 2.13.0: the sign-in page with `login.alternatives: collapsed` (or inline), a passkey, social / SSO providers
+     * (google, github, gitlab, linkedin, slack, microsoft, one custom, one SSO), and optionally the last sign-in method
+     * (`social:github`, `passkey`, `magic_link`, `sso:okta`) and an error of one of the alternatives (disclosure open).
+     *
+     * @return array<string, mixed>
+     */
+    public static function loginMethods(string $alternatives = 'collapsed', ?string $lastMethod = null, bool $open = false): array
+    {
+        $overrides = ['remember_me' => ['enabled' => true], 'login_fields' => FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email'), 'login' => ['alternatives' => $alternatives, 'last_method' => ['enabled' => true]]];
+        $profile   = self::profile($overrides);
+        $factory   = self::formFactory($overrides);
+        $form      = $factory->create(LoginFormType::class, null, ['action' => '/login', 'profile' => 'default']);
+        $pages     = new AuthPageFactory();
+        $view      = $form->createView();
+        $marks     = new ProviderMarkResolver();
+        $provider  = static fn (string $key, string $label, string $group = 'social'): ProviderLink => new ProviderLink($key, new Label($group . '.continue_with', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => $label]), '/login/social/' . $key, $marks->resolve($key));
+        $social    = [];
+        foreach (['google' => 'Google', 'github' => 'GitHub', 'gitlab' => 'GitLab', 'linkedin' => 'LinkedIn', 'slack' => 'Slack', 'microsoft' => 'Microsoft', 'my_idp' => 'My IdP'] as $key => $label) {
+            $social[$key] = $provider($key, $label);
+        }
+        $sso   = ['okta' => $provider('okta', 'Okta', 'sso')];
+        $magic = $pages->link('login.magic_login_link', '/magic-login');
+        $qr    = $pages->link('login.qr_login_link', '/login/qr/start');
+        $last  = null;
+        if ($lastMethod !== null) {
+            [$kind, $name] = str_contains($lastMethod, ':') ? explode(':', $lastMethod, 2) : [$lastMethod, null];
+            $link          = match ($kind) {
+                'social'     => $social[(string) $name],
+                'sso'        => $sso[(string) $name],
+                'magic_link' => $magic,
+                default      => null,
+            };
+            unset($social[(string) $name], $sso[(string) $name]);
+            $forget = (new CsrfOnlyFormFactory(self::invitationFormFactory()))->createNamed('/login/last-method/forget', 'nowo_auth_kit_last_method_forget.default');
+            $last   = ['key' => $lastMethod, 'kind' => $kind, 'link' => $link, 'forget_form' => $forget->createView()];
+        }
+        $alternativeLinks = $lastMethod === 'magic_link' ? [$qr] : [$magic, $qr];
+        $footer           = [$pages->link('login.forgot_password_link', '/reset-password'), $pages->link('login.register_link', '/register')];
+        $collapsed        = $alternatives === 'collapsed';
+        $page             = $pages->create('login', $profile, $view, $collapsed ? $footer : [...$alternativeLinks, ...$footer]);
+
+        return ['form_themes' => self::FORM_THEMES] + $pages->context('login', $page, $profile, [
+            'login_form'                    => $view,
+            'error'                         => null,
+            'registration_allowed'          => true,
+            'social_links'                  => array_values($social),
+            'sso_links'                     => array_values($sso),
+            'login_alternatives'            => $alternatives,
+            'alternative_links'             => $collapsed ? $alternativeLinks : [],
+            'alternatives_open'             => $open,
+            'last_method'                   => $last,
+            'nowo_auth_kit_webauthn_assets' => true,
+            'webauthn_login'                => [
+                'form'        => $factory->createNamed('webauthn_login', FormType::class, null, ['action' => '/login/passkey', 'csrf_token_id' => 'nowo_auth_kit_webauthn_login.default'])->createView(),
+                'options_url' => '/login/passkey/options',
+            ],
         ]);
     }
 

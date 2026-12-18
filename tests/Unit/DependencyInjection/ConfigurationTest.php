@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
 
+use function array_slice;
 use function sprintf;
 
 final class ConfigurationTest extends TestCase
@@ -466,10 +467,69 @@ final class ConfigurationTest extends TestCase
             ]],
         ]]);
         self::assertSame([
-            'github' => ['path' => null, 'package' => null, 'on_white' => null],
-            'my-idp' => ['path' => 'images/idp.svg', 'package' => null, 'on_white' => null],
-            'google' => ['path' => 'images/g.svg', 'package' => 'app', 'on_white' => true],
+            'github' => ['path' => null, 'path_dark' => null, 'package' => null, 'on_white' => null],
+            'my-idp' => ['path' => 'images/idp.svg', 'path_dark' => null, 'package' => null, 'on_white' => null],
+            'google' => ['path' => 'images/g.svg', 'package' => 'app', 'on_white' => true, 'path_dark' => null],
         ], $config['profiles']['default']['social_login']['provider_marks']);
+    }
+
+    public function testLoginDefaultsChangeNothing(): void
+    {
+        $config = (new Processor())->processConfiguration(new Configuration(), [[
+            'profiles' => ['default' => ['user_class' => TestUser::class]],
+        ]]);
+
+        self::assertSame([
+            'alternatives' => 'inline',
+            'last_method'  => [
+                'enabled'     => false,
+                'cookie_name' => 'nowo_auth_kit_last_method',
+                'ttl'         => 15_552_000,
+                'consent'     => null,
+                'routes'      => ['forget' => ['path' => '/login/last-method/forget', 'name' => 'nowo_auth_kit_last_method_forget']],
+            ],
+        ], $config['profiles']['default']['login']);
+    }
+
+    public function testLoginOptions(): void
+    {
+        $config = (new Processor())->processConfiguration(new Configuration(), [[
+            'profiles' => ['default' => ['user_class' => TestUser::class, 'login' => [
+                'alternatives' => 'collapsed',
+                'last_method'  => ['enabled' => true, 'cookie_name' => 'app.last-way_1', 'ttl' => 3600, 'consent' => 'app.consent'],
+            ]]],
+        ]]);
+
+        self::assertSame('collapsed', $config['profiles']['default']['login']['alternatives']);
+        self::assertSame(['enabled' => true, 'cookie_name' => 'app.last-way_1', 'ttl' => 3600, 'consent' => 'app.consent'], array_slice($config['profiles']['default']['login']['last_method'], 0, 4));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function invalidLogin(): iterable
+    {
+        yield 'unknown layout' => [['alternatives' => 'hidden']];
+        yield 'cookie name with a space' => [['last_method' => ['cookie_name' => 'last method']]];
+        yield 'cookie name with a newline' => [['last_method' => ['cookie_name' => "last\n"]]];
+        yield 'empty cookie name' => [['last_method' => ['cookie_name' => '']]];
+        yield 'ttl under an hour' => [['last_method' => ['ttl' => 60]]];
+        yield 'ttl over two years' => [['last_method' => ['ttl' => 63_072_001]]];
+        yield 'blank consent id' => [['last_method' => ['consent' => '  ']]];
+        yield 'consent not a string' => [['last_method' => ['consent' => ['x']]]];
+    }
+
+    /**
+     * @param array<string, mixed> $login
+     */
+    #[DataProvider('invalidLogin')]
+    public function testInvalidLoginOptions(array $login): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        (new Processor())->processConfiguration(new Configuration(), [[
+            'profiles' => ['default' => ['user_class' => TestUser::class, 'login' => $login]],
+        ]]);
     }
 
     public function testSocialLoginProviderMarkOnWhiteAcceptsAuto(): void

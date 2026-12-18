@@ -86,6 +86,19 @@ nowo_auth_kit:
         password_reset_code: true
         mfa_code: true
         mfa_code_autosubmit: false
+    # 2.13.0: the sign-in page keeps the form and "Forgot password?" in view and puts passkey, social, magic link and QR
+    # inside one "More ways to sign in" disclosure; the method of the last sign-in (a cookie with the method key only,
+    # written with the consent of App\Security\DemoLastMethodConsent) is offered first.
+    login:
+        alternatives: collapsed
+        last_method:
+            enabled: true
+            consent: App\Security\DemoLastMethodConsent
+    # Social / organization sign-in buttons with the official brand marks (2.13.0 adds GitLab, LinkedIn, Slack). The
+    # demo seeds placeholder credentials (POST /_demo/seed-providers): the buttons render, a real sign-in needs real
+    # client ids.
+    social_login:
+        mode: enabled
     # Legacy-host opt-ins (1.30+), all off by default:
     # locale: { unlocalized_route_suffix: .default }      # bare twins named <route>.default
     # routes: { logout: { methods: [POST] } }              # with security.yaml logout.enable_csrf: true

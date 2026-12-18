@@ -14,6 +14,8 @@ use Twig\Environment;
 use Twig\TwigFunction;
 
 use function dirname;
+use function strtolower;
+use function trim;
 
 /**
  * REQ-UI-003 page contract: every auth page extends the UiKit auth scaffold (guest layout), fills the canonical
@@ -30,6 +32,11 @@ final class PageContractTest extends PageContractTestCase
     {
         yield 'login' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::login());
         yield 'login (bad credentials, providers)' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::login(true, true));
+        // 2.13.0: login.alternatives and login.last_method.
+        yield 'login (alternatives collapsed)' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods());
+        yield 'login (alternatives collapsed, open, last social)' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'social:github', true));
+        yield 'login (alternatives inline, last passkey)' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline', 'passkey'));
+        yield 'login (alternatives collapsed, last magic link)' => new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'magic_link'));
         yield 'register' => new PageFixture(self::VIEWS . 'register.html.twig', AuthPageFixtures::register());
         yield 'register (slide gate)' => new PageFixture(self::VIEWS . 'register.html.twig', AuthPageFixtures::register('gate'));
         yield 'reset request' => new PageFixture(self::VIEWS . 'reset_request.html.twig', AuthPageFixtures::resetRequest());
@@ -138,6 +145,135 @@ final class PageContractTest extends PageContractTestCase
         $sso = $crawler->filter('[data-nowo-auth-kit-region="sso"] [data-nowo-auth-kit-provider="okta"]');
         self::assertCount(1, $sso);
         self::assertCount(0, $sso->filter('img'));
+    }
+
+    /**
+     * 2.13.0: every built-in mark (gitlab, linkedin, slack added); GitHub and LinkedIn ship a dark-theme variant, so
+     * both images render and CSS shows one; none of the built-in marks carries a backdrop in the dark theme.
+     */
+    public function testBuiltInMarksRenderInBothThemes(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+
+        foreach (['google' => 'google.svg', 'microsoft' => 'microsoft.svg', 'gitlab' => 'gitlab.svg', 'slack' => 'slack.png'] as $provider => $file) {
+            $marks = $crawler->filter('[data-nowo-auth-kit-provider="' . $provider . '"] img');
+            self::assertCount(1, $marks, $provider);
+            self::assertSame('/assets/img/social/' . $file, $marks->attr('src'));
+            self::assertStringNotContainsString('--light', (string) $marks->attr('class'));
+        }
+        foreach (['github' => ['github.svg', 'github-white.svg'], 'linkedin' => ['linkedin.png', 'linkedin-white.png']] as $provider => [$light, $dark]) {
+            $marks = $crawler->filter('[data-nowo-auth-kit-provider="' . $provider . '"] img');
+            self::assertCount(2, $marks, $provider);
+            self::assertSame('/assets/img/social/' . $light, $marks->eq(0)->attr('src'));
+            self::assertStringContainsString('nowo-auth-kit-providers__mark--light', (string) $marks->eq(0)->attr('class'));
+            self::assertSame('/assets/img/social/' . $dark, $marks->eq(1)->attr('src'));
+            self::assertStringContainsString('nowo-auth-kit-providers__mark--dark', (string) $marks->eq(1)->attr('class'));
+            self::assertStringNotContainsString('--on-white', (string) $marks->eq(0)->attr('class'), 'GitHub / LinkedIn: no tile in either theme.');
+            foreach ([0, 1] as $i) {
+                self::assertSame('', $marks->eq($i)->attr('alt'));
+                self::assertSame('true', $marks->eq($i)->attr('aria-hidden'));
+            }
+        }
+        // Google and Microsoft keep the backdrop only in the light theme (on_white: auto).
+        foreach (['google', 'microsoft'] as $provider) {
+            self::assertStringContainsString('--on-white-auto', (string) $crawler->filter('[data-nowo-auth-kit-provider="' . $provider . '"] img')->attr('class'));
+        }
+    }
+
+    /**
+     * 2.13.0 (login.alternatives: inline, the default): every method on the page as before, no disclosure.
+     */
+    public function testInlineAlternativesRenderAsBefore(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+
+        self::assertCount(0, $crawler->filter('details'));
+        self::assertCount(1, $crawler->filter('[data-testid="auth-kit-webauthn-login"]'));
+        self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
+        self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="sso"]'));
+        self::assertSame(['/magic-login', '/login/qr/start', '/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
+    }
+
+    /**
+     * 2.13.0 (login.alternatives: collapsed): the form and "Forgot password" stay visible; passkey, social / SSO
+     * buttons, magic link and QR go inside one native <details>, closed unless an alternative just failed.
+     */
+    public function testCollapsedAlternativesGoInsideOneDisclosure(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods()))->html);
+
+        $details = $crawler->filter('details[data-testid="auth-kit-login-alternatives"]');
+        self::assertCount(1, $details);
+        self::assertNull($details->attr('open'));
+        self::assertSame('More ways to sign in', trim($details->filter('summary')->text()));
+        self::assertCount(1, $details->filter('[data-testid="auth-kit-webauthn-login"]'));
+        self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="social"]'));
+        self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="sso"]'));
+        self::assertSame(['/magic-login', '/login/qr/start'], $details->filter('.nowo-auth-kit-alternatives__links a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        // Outside the disclosure: the form fields and submit, forgot password and register.
+        self::assertCount(0, $details->filter('input[name$="[_password]"], input[name="_password"]'));
+        self::assertCount(1, $crawler->filter('[data-nowo-ui-region="form"] button[type="submit"]'));
+        self::assertSame(['/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        self::assertCount(0, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
+
+        $open = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', null, true)))->html);
+        self::assertNotNull($open->filter('details[data-testid="auth-kit-login-alternatives"]')->attr('open'), 'An error of one of the alternatives opens the disclosure.');
+    }
+
+    /**
+     * 2.13.0 (login.last_method): the method of the last sign-in is a primary button above the disclosure, with the
+     * "Last used" hint and "Use another method" (POST form with its CSRF token); it leaves its group.
+     */
+    public function testLastMethodIsOfferedFirst(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'social:github')))->html);
+
+        $last = $crawler->filter('[data-testid="auth-kit-last-method"]');
+        self::assertCount(1, $last);
+        self::assertSame('social:github', $last->attr('data-nowo-auth-kit-last-method'));
+        self::assertSame('Last used', trim($last->filter('#nowo-auth-kit-last-method-hint')->text()));
+        $button = $last->filter('a[data-nowo-auth-kit-provider="github"]');
+        self::assertSame('/login/social/github', $button->attr('href'));
+        self::assertSame('nowo-auth-kit-last-method-hint', $button->attr('aria-describedby'));
+        self::assertStringContainsString('nowo-auth-kit-last-method__button', (string) $button->attr('class'));
+        self::assertSame('Continue with GitHub', trim($button->text()));
+        // On the primary button the mark sits on its white backdrop, one image, in both themes.
+        self::assertCount(1, $button->filter('img'));
+        self::assertStringContainsString('nowo-auth-kit-providers__mark--on-white', (string) $button->filter('img')->attr('class'));
+        $forget = $last->filter('form');
+        self::assertSame('post', strtolower((string) $forget->attr('method')));
+        self::assertSame('/login/last-method/forget', $forget->attr('action'));
+        self::assertCount(1, $forget->filter('input[type="hidden"][name$="[_token]"]'));
+        self::assertSame('Use another method', trim($forget->filter('button[type="submit"]')->text()));
+        // The last method left its group, and comes before the disclosure.
+        self::assertCount(0, $crawler->filter('details [data-nowo-auth-kit-provider="github"]'));
+        self::assertCount(1, $crawler->filter('[data-testid="auth-kit-last-method"] ~ details'));
+
+        $passkey = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'passkey')))->html);
+        self::assertCount(1, $passkey->filter('[data-testid="auth-kit-webauthn-login"]'), 'The passkey ceremony renders once, in the last method block.');
+        self::assertCount(1, $passkey->filter('[data-testid="auth-kit-last-method"] [data-testid="auth-kit-webauthn-login"]'));
+        self::assertSame('nowo-auth-kit-last-method-hint', $passkey->filter('[data-nowo-auth-kit-webauthn-start]')->attr('aria-describedby'));
+
+        $inline = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline', 'passkey')))->html);
+        self::assertCount(1, $inline->filter('[data-testid="auth-kit-webauthn-login"]'));
+
+        $magic = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'magic_link')))->html);
+        self::assertSame('/magic-login', $magic->filter('[data-testid="auth-kit-last-method"] a')->attr('href'));
+        self::assertCount(0, $magic->filter('details a[href="/magic-login"]'));
+
+        $sso = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'sso:okta')))->html);
+        self::assertSame('/login/social/okta', $sso->filter('[data-testid="auth-kit-last-method"] a')->attr('href'));
+        self::assertCount(0, $sso->filter('[data-nowo-auth-kit-region="sso"]'));
+    }
+
+    /**
+     * The passkey ceremony looks up `webauthn.<mode>.state.<state>` first (2.8.0: a host may override one mode) and
+     * falls back to `webauthn.state.<state>`; the bundle ships only the fallbacks (docs/TEMPLATES.md).
+     */
+    protected static function ignoredMissingTranslations(): array
+    {
+        return ['/^NowoAuthKitBundle:webauthn\.login\.state\./'];
     }
 
     protected static function templatePaths(): array

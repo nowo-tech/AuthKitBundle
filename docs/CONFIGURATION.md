@@ -25,6 +25,8 @@
 - [Magic login (passwordless)](#magic-login-passwordless)
 - [Social login (OAuth)](#social-login-oauth)
   - [HTTP timeouts (social login)](#http-timeouts-social-login)
+- [Sign-in page layout (login, 2.13.0)](#sign-in-page-layout-login-2130)
+  - [Last sign-in method cookie](#last-sign-in-method-cookie)
 - [OpenID Connect providers (oidc)](#openid-connect-providers-oidc)
 - [Doctrine table prefix](#doctrine-table-prefix)
 - [Doctrine mapping of the bundle entities](#doctrine-mapping-of-the-bundle-entities)
@@ -238,7 +240,7 @@ nowo_auth_kit:
         require_verified_email: true
         link_existing_account: reset_password  # 1.31+: reset_password | deny | keep
         pkce: {}                    # provider → bool; unset = on for google/github/microsoft, off for custom IdPs
-        provider_marks: {}          # 1.48: provider → false | 'asset/path.svg' | {path, package, on_white: true|false|auto}
+        provider_marks: {}          # 1.48: provider → false | 'asset/path.svg' | {path, path_dark, package, on_white: true|false|auto}
         authorization_params: {}    # 1.48: provider → map of extra authorize-request params (null removes one)
                                     #       google/microsoft send prompt=select_account unless you set prompt: ~
         rp_logout:                  # 2.8.0: OIDC RP-initiated logout (opt-in per credential: rp_initiated_logout)
@@ -246,6 +248,18 @@ nowo_auth_kit:
 
     registration_rate_limit: 5      # 0 = disabled
     registration_rate_window: 900
+
+    login:                          # 2.13.0: sign-in page layout (defaults change nothing)
+        alternatives: inline        # inline | collapsed (passkey, social / SSO, magic link, QR in one <details>)
+        last_method:
+            enabled: false          # remember the method of the last sign-in in a preference cookie
+            cookie_name: nowo_auth_kit_last_method
+            ttl: 15552000           # seconds (180 days), 3600..63072000
+            consent: ~              # service id of a LastLoginMethodConsentInterface; ~ = never written
+            routes:
+                forget:
+                    path: /login/last-method/forget
+                    name: nowo_auth_kit_last_method_forget
 
     routes:
         login:
@@ -682,7 +696,7 @@ When `social_login.mode` is `enabled` **and** at least one enabled `SocialLoginC
 
 `social_login.pkce` toggles PKCE (RFC 7636, `S256` only) per provider key. Built-in `google`, `github` and `microsoft` default to enabled (verifier stored in the session with the OAuth `state`, `code_challenge` on the authorize redirect, `code_verifier` on the token exchange); custom providers default to disabled. Example: `pkce: { github: false, my_idp: true }`.
 
-`social_login.provider_marks` (1.48) sets the brand mark of each provider button. Unset, the built-in `google`, `github` and `microsoft` buttons carry the official mark the bundle ships (Google's guidelines require its "G" on the button) and every other provider carries none. Per provider: `false` removes the mark, a string is an asset path, or a map `{path, package, on_white}`. `on_white` is `true` (white backdrop), `false` (none) or, since 2.4.0, `auto`: the backdrop in the light theme only, the full-colour mark directly on the button in the dark theme (`data-theme="dark"` or `prefers-color-scheme: dark`, CSS only, never recoloured). Built-in defaults: `google` `auto` (2.4.0; was `true`), `github` and `microsoft` `true`. Keys are case-insensitive. Provenance and the trademark position of each shipped mark: [BRAND-MARKS.md](BRAND-MARKS.md).
+`social_login.provider_marks` (1.48) sets the brand mark of each provider button. Unset, the built-in `google`, `github`, `microsoft` and (2.13.0) `gitlab`, `linkedin` and `slack` buttons carry the official mark the bundle ships (Google's guidelines require its "G" on the button) and every other provider carries none. Per provider: `false` removes the mark, a string is an asset path, or a map `{path, path_dark, package, on_white}`. `path_dark` (2.13.0, default `~`) is a second asset shown in the dark theme instead of `path` (`github` and `linkedin` ship one); a replaced built-in mark does not keep the built-in dark file. `on_white` is `true` (white backdrop in both themes, light file only), `false` (none) or, since 2.4.0, `auto`: the backdrop in the light theme only, the full-colour mark directly on the button in the dark theme (`data-theme="dark"` or `prefers-color-scheme: dark`, CSS only, never recoloured). Built-in defaults: `google` and (2.13.0, was `true`) `microsoft` `auto`; `github` (2.13.0, was `true`), `gitlab`, `linkedin`, `slack` `false`. Keys are case-insensitive. Provenance and the trademark position of each shipped mark: [BRAND-MARKS.md](BRAND-MARKS.md).
 
 `social_login.require_verified_email` (default `true`) links or creates a local account only when the provider asserts the address. For the built-in `microsoft` provider (2.12.1) that assertion comes from the validated ID token only: `xms_edov: true` (an optional ID token claim to add in the Entra application registration, with the `openid` and `email` scopes) or the consumer tenant of personal accounts. Work and school accounts without `xms_edov` are refused, because their `email` is an administrator-editable attribute. See [SOCIAL-LOGIN.md](SOCIAL-LOGIN.md#microsoft-verified-e-mail-through-the-id-token).
 
@@ -725,6 +739,87 @@ Root-level keys (shared by every profile). On expiry Symfony HttpClient throws a
 | FrankenPHP `max_wait_time` | 30 s | Caps the wait for a free PHP thread (504 instead of an endless queue) |
 
 When you raise `max_duration`, raise the PHP and HTTP write deadlines in the same change (see [DEMO-FRANKENPHP.md](DEMO-FRANKENPHP.md#timeouts)).
+
+## Sign-in page layout (login, 2.13.0)
+
+Per profile, every key optional; the defaults render the sign-in page exactly as 2.12.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `login.alternatives` | `inline` | `inline`: passkey, social / SSO buttons and the magic link / QR links on the page, as before. `collapsed`: the identifier, password, remember me and submit stay visible, and so does *Forgot password?* (and *Register*); the passkey button, the social and SSO buttons and the magic link / QR links go inside one native `<details>` (*More ways to sign in*, translated in every bundle locale). It opens on its own when the page shows an error of one of those methods (a refused social / SSO / SAML / passkey sign-in, a social start that failed or was rate-limited), once. No script: keyboard (Tab to the summary, Enter / Space toggles), visible focus ring, and the height animation only for `prefers-reduced-motion: no-preference`. |
+| `login.last_method.enabled` | `false` | Remember the method of the last successful sign-in (see below) and offer it first. Also registers the *Use another method* route. Requires `framework.csrf_protection`. |
+| `login.last_method.cookie_name` | `nowo_auth_kit_last_method` | Cookie name: 1-64 of `A-Z a-z 0-9 _ . -`. |
+| `login.last_method.ttl` | `15552000` (180 days) | Cookie lifetime in seconds, 3600..63072000; renewed by each sign-in. |
+| `login.last_method.consent` | `~` | Service id of a `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface`. `~`: the cookie is **never** written (fail closed), whatever `enabled` says. |
+| `login.last_method.routes.forget` | `{path: /login/last-method/forget, name: nowo_auth_kit_last_method_forget}` | The POST route of *Use another method*. |
+
+```yaml
+nowo_auth_kit:
+    profiles:
+        default:
+            login:
+                alternatives: collapsed
+                last_method:
+                    enabled: true
+                    consent: App\Security\PreferencesCookieConsent
+```
+
+### Last sign-in method cookie
+
+After a successful sign-in the bundle may set **one preference cookie** that holds **only the key of the method**, never
+the e-mail, the user id or anything else about the account:
+
+| Value | Sign-in |
+| --- | --- |
+| `password` | form login (identifier + password) |
+| `passkey` | passkey (webauthn) |
+| `magic_link` | magic link (login link) |
+| `social:<provider>` | social OAuth2 / OpenID Connect provider, e.g. `social:github` |
+| `sso:<key>` | organization sign-in: enterprise OIDC credential or SAML provider, e.g. `sso:acme` |
+
+- Attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, `Secure` when the request is HTTPS
+  (`Request::isSecure()`, so behind a proxy configure `framework.trusted_proxies` / `trusted_headers`), `Expires` = now +
+  `ttl`.
+- Written on the response of the sign-in, only after the sign-in really stands (the signed-in identifier is checked at
+  response time, so a sign-in a later step undid writes nothing). With two-step verification it is written when the
+  second step completes, not before. QR approvals, registration, invitations and remember-me sessions write nothing.
+- Written only when the consent hook answers `true` for that request (below). No hook: never.
+- Sign-out keeps it (it is a preference of the browser, like a remembered language). *Use another method* removes it.
+- On the sign-in page it is read server-side and **validated**: the exact key shape, then against what this page of
+  this profile offers right now (an enabled, listed provider of that kind; passkey sign-in on; magic link on). Anything
+  else is ignored. A valid method is shown as the primary button after the form, with a *Last used* hint, and leaves
+  its group; the rest stays where `alternatives` puts it. `password` adds nothing (the form is already first). Nothing
+  ever redirects on its own, and the page never says whether an account exists. A page that shows a last method is sent
+  `Cache-Control: private, no-store`.
+- *Use another method* is a POST form with its own CSRF token (`nowo_auth_kit_last_method_forget.<profile>`), answered
+  with a 303 to the sign-in page. A POST rather than a GET link, so no prefetch, crawler or cross-site image can change
+  the browser's preference; a forged token only redirects.
+
+Consent hook:
+
+```php
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface;
+use Nowo\AuthKitBundle\ValueObject\AuthRequestContext;
+
+final class PreferencesCookieConsent implements LastLoginMethodConsentInterface
+{
+    public function maySet(AuthRequestContext $context): bool
+    {
+        // e.g. the "preferences" category of the host's own consent cookie
+        return $context->cookie('app_consent') === 'preferences';
+    }
+}
+```
+
+`AuthRequestContext` (REQ-ARCH-001: no HttpFoundation type in the port) carries the profile, the firewall, the path,
+headers, the session reader and, since 2.13.0, `cookie(string $name): ?string`. The service is looked up lazily per
+profile; it must keep no per-request state (FrankenPHP worker mode).
+
+For the privacy / cookie policy:
+
+| Name | Purpose | Value | Lifetime | Type |
+| --- | --- | --- | --- | --- |
+| `nowo_auth_kit_last_method` (or `login.last_method.cookie_name`) | Remembers which sign-in method this browser used last, to offer it first on the sign-in page | One of `password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<organization>`; no personal identifier | 180 days (`login.last_method.ttl`), renewed at each sign-in; removed by *Use another method* | First-party, HttpOnly, preference (set only with the visitor's consent, through the host's hook) |
 
 ## OpenID Connect providers (oidc)
 

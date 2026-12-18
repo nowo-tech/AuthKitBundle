@@ -15,6 +15,7 @@
 - [Registration flow](#registration-flow)
 - [Invitation flow](#invitation-flow)
 - [Login flow](#login-flow)
+  - [Sign-in methods on the login page (2.13.0)](#sign-in-methods-on-the-login-page-2130)
   - [Organization sign-in (enterprise OIDC, 2.7.0)](#organization-sign-in-enterprise-oidc-270)
   - [Organization sign-in with SAML 2.0 (2.10.0)](#organization-sign-in-with-saml-20-2100)
   - [Phone verification and QR SMS step-up (2.12.0)](#phone-verification-and-qr-sms-step-up-2120)
@@ -227,6 +228,45 @@ Full example: [INVITATIONS.md — Host with its own invitation UI](INVITATIONS.m
 2. Controller renders the form; POST is handled by Symfony `form_login` on the firewall.
 3. CSRF token id: `authenticate` (Symfony default).
 4. Optional device intelligence: layout `collect()` does not change the login form. After `LoginSuccess`, `new_device_notify` may set session `nowo_auth_kit.new_device` and call `NewDeviceLoginNotifierInterface`. Device ID is not a credential.
+
+### Sign-in methods on the login page (2.13.0)
+
+Two options, both per profile and both off by default, shape the login page without a template override
+([CONFIGURATION.md](CONFIGURATION.md#sign-in-page-layout-login-2130)):
+
+- `login.alternatives: collapsed` keeps the form (identifier, password, remember me, submit) and *Forgot password?* in
+  view and moves the other ways to sign in (passkey, organization / SSO, social providers, magic link, QR) into one
+  native disclosure, *More ways to sign in*. It works without JavaScript, by keyboard (the summary is focusable, Enter
+  or Space opens it), shows the theme focus ring, and animates its height only for visitors who did not ask for reduced
+  motion. When the page shows an error of one of those methods it renders open.
+- `login.last_method` remembers, in a preference cookie that holds only the method key (`password`, `passkey`,
+  `magic_link`, `social:<provider>`, `sso:<organization>`), how this browser signed in last, and shows that method as
+  the primary button after the form with a *Last used* hint. *Use another method* forgets it. The cookie is written only
+  when the host's consent hook (`LastLoginMethodConsentInterface`) allows it; without a hook it is never written. The
+  privacy-policy entry and the full cookie specification are in
+  [CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie).
+
+Layout of the collapsed page:
+
+```
+[ identifier            ]
+[ password              ]
+[x] Remember me
+[        Sign in        ]
+  Last used                         <- only with a remembered method
+[ (mark) Continue with GitLab ]     <- primary button
+  Use another method
+> More ways to sign in              <- <details>, closed unless one of its methods failed
+    Sign in with a passkey / Organization buttons / Social buttons / Magic link / QR
+Forgot password? · Register
+```
+
+Screenshots (demo, `docs/images/login-methods/`): inline [light](images/login-methods/login-inline-light.png) /
+[dark](images/login-methods/login-inline-dark.png); collapsed [light](images/login-methods/login-collapsed-light.png) /
+[dark](images/login-methods/login-collapsed-dark.png), open [light](images/login-methods/login-collapsed-open-light.png) /
+[dark](images/login-methods/login-collapsed-open-dark.png), with the last method
+[light](images/login-methods/login-collapsed-last-used-light.png) /
+[dark](images/login-methods/login-collapsed-last-used-dark.png).
 
 ### Organization sign-in (enterprise OIDC, 2.7.0)
 

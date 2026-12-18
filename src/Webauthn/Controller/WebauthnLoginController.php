@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Webauthn\Controller;
 
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
+use Nowo\AuthKitBundle\LoginMethod\LoginMethodKey;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaChallengeController;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
@@ -75,12 +77,14 @@ final class WebauthnLoginController
         $form->handleRequest($request);
         if (!$form->isSubmitted() || !$form->isValid() || WebauthnCredentialFormType::credential($form) === '') {
             $this->flash->flash($request, 'error', 'webauthn.flash.failed');
+            LastLoginMethod::flagAlternativeError($request);
 
             return new RedirectResponse($login, Response::HTTP_SEE_OTHER);
         }
         // Asked before the challenge is consumed: a sign-in that cannot happen is a host misconfiguration.
         if (!$this->loginAuthenticator->canSignIn($profile->firewall)) {
             $this->flash->flash($request, 'error', 'webauthn.flash.failed');
+            LastLoginMethod::flagAlternativeError($request);
 
             return new RedirectResponse($login, Response::HTTP_SEE_OTHER);
         }
@@ -88,10 +92,12 @@ final class WebauthnLoginController
             $user = $this->passkeys->login($profile, $request, WebauthnCredentialFormType::credential($form));
         } catch (WebauthnFailure $failure) {
             $this->flash->flash($request, 'error', self::flashFor($failure));
+            LastLoginMethod::flagAlternativeError($request);
 
             return new RedirectResponse($login, Response::HTTP_SEE_OTHER);
         }
         MfaFirstFactor::mark($request, MfaFirstFactor::WEBAUTHN);
+        LastLoginMethod::mark($request, LoginMethodKey::PASSKEY);
         $response = $this->security->login($user, $this->loginAuthenticator->nameFor($profile->firewall), $profile->firewall);
 
         return $response ?? new RedirectResponse($profile->loginSuccessRoute !== null ? $this->urls->generate($profile->loginSuccessRoute) : '/', Response::HTTP_SEE_OTHER);

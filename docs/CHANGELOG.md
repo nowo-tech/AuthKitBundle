@@ -138,6 +138,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Brand marks for GitLab, LinkedIn and Slack, and dark-theme marks** (AK-LOGIN-METHODS). The OpenID Connect presets
+  `gitlab`, `linkedin` and `slack` now carry their official mark, unmodified from the owners' own sources
+  ([BRAND-MARKS.md](BRAND-MARKS.md)); Apple stays host-supplied. `social_login.provider_marks.<provider>.path_dark`
+  gives a mark a second file for the dark theme; GitHub (white Invertocat) and LinkedIn (reversed bug) ship one, so every
+  built-in mark renders without a white tile in both themes. `on_white` keeps working.
+- **Collapsible sign-in alternatives** (`login.alternatives: inline | collapsed`, default `inline`). `collapsed` keeps
+  the identifier, password, remember me, submit and *Forgot password?* in view and puts passkey, organization / SSO,
+  social, magic link and QR into one native `<details>` (*More ways to sign in*, all locales), without JavaScript,
+  keyboard-operable, open when one of those methods just failed; its height animation honours reduced motion.
+- **Last sign-in method** (`login.last_method`, off by default): a preference cookie holding only the method key
+  (`password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<key>`), `HttpOnly`, `SameSite=Lax`, `Secure` on
+  HTTPS, 180 days by default, written after form login, passkey, magic link, social and SSO (OIDC and SAML) sign-ins,
+  and with two-step verification only once it completes. Written only when the host's
+  `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface` (`login.last_method.consent`) allows it; without
+  one, never. The sign-in page validates it against the methods it offers and shows that method first with a *Last
+  used* hint; *Use another method* (CSRF POST) removes it; sign-out keeps it.
+- `AuthRequestContext::cookie()`.
+
+### Changed
+
+- Dark theme: the built-in GitHub mark is the white Invertocat directly on the button (no white tile), and the
+  Microsoft symbol drops its tile in the dark theme (`on_white: auto`). The light theme is unchanged. To keep the
+  previous tile, see [UPGRADING.md](UPGRADING.md#to-2130).
+
 ## [2.12.1] - 2026-12-18
 
 ### Fixed

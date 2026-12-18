@@ -9,6 +9,8 @@ use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Enum\SocialCallbackFailure;
 use Nowo\AuthKitBundle\Enum\SocialLoginMode;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
+use Nowo\AuthKitBundle\LoginMethod\LoginMethodKey;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Port\Internal\SocialCallbackHandlerInterface;
 use Nowo\AuthKitBundle\Port\SocialCallbackStepGate;
@@ -125,6 +127,8 @@ final class SocialLoginCheckController
         if ($posted && !$this->usesFormPost($credential)) {
             return new RedirectResponse($loginUrl);
         }
+        // 2.13.0: the method of this sign-in, for the "last sign-in method" cookie (login.last_method).
+        LastLoginMethod::mark($request, $credential->isEnterpriseSso() ? LoginMethodKey::sso($provider) : LoginMethodKey::social($provider));
 
         // A denied/failed authorization comes back with `error` and no `code` (RFC 6749 §4.1.2.1):
         // handle it before the code/state check so users see the provider_denied message.
@@ -377,6 +381,8 @@ final class SocialLoginCheckController
     private function refused(Request $request, string $loginUrl, string $flash): RedirectResponse
     {
         $this->flashMessenger->flash($request, 'error', $flash);
+        // 2.13.0: the sign-in page opens "More ways to sign in" (login.alternatives: collapsed) on this error.
+        LastLoginMethod::flagAlternativeError($request);
 
         return new RedirectResponse($loginUrl);
     }

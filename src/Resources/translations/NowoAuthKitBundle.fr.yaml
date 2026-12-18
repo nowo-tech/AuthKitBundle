@@ -9,6 +9,11 @@ login:
     forgot_password_link: Mot de passe oublié ?
     magic_login_link: Se connecter avec un lien e-mail
     qr_login_link: Se connecter avec le téléphone (QR)
+    alternatives:
+        summary: "Autres façons de se connecter"
+    last_method:
+        hint: "Utilisé la dernière fois"
+        forget: "Utiliser une autre méthode"
     field:
         identifier: E-mail ou nom d'utilisateur
         password: Mot de passe

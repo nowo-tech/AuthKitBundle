@@ -26,6 +26,10 @@ services:
             - '../../ValueObject/'
             # 2.11 (REQ-RUNTIME-004): the settings port and its providers are registered by NowoAuthKitExtension.
             - '../../Settings/'
+            # 2.13.0: static helpers of the last sign-in method (never services); its controller is registered below.
+            - '../../LoginMethod/LastLoginMethod.php'
+            - '../../LoginMethod/LoginMethodKey.php'
+            - '../../LoginMethod/Controller/'
             # 1.48.0: presentation VOs of the provider buttons (built per render, never services).
             - '../../View/ProviderLink.php'
             - '../../View/ProviderMark.php'
@@ -355,6 +359,12 @@ services:
     Nowo\AuthKitBundle\SocialLogin\SocialLoginTestStart:
         arguments:
             $testHandlers: !tagged_iterator nowo_auth_kit.social_test_handler
+
+    # 2.13.0: "Use another method" of the last sign-in method (route from the nowo_auth_kit loader only).
+    Nowo\AuthKitBundle\LoginMethod\Controller\LastLoginMethodForgetController:
+        autoconfigure: false
+        public: true
+        tags: [controller.service_arguments]
 
     Nowo\AuthKitBundle\Controller\SocialLoginStartController:
         autoconfigure: false

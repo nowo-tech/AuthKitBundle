@@ -57,6 +57,7 @@ final readonly class AuthRequestContext
      * @param array<string, mixed> $query
      * @param array<string, mixed> $post
      * @param array<string, mixed> $session
+     * @param array<string, string> $cookies 2.13.0: request cookies by name
      */
     public static function fromValues(
         string $method,
@@ -71,20 +72,22 @@ final readonly class AuthRequestContext
         array $query = [],
         array $post = [],
         array $session = [],
+        array $cookies = [],
     ): self {
         $lower = [];
         foreach ($headers as $name => $value) {
             $lower[strtolower($name)] = $value;
         }
 
-        $reader = new class($lower, $query, $post, $session) {
+        $reader = new class($lower, $query, $post, $session, $cookies) {
             /**
              * @param array<string, string> $headers
              * @param array<string, mixed> $query
              * @param array<string, mixed> $post
              * @param array<string, mixed> $session
+             * @param array<string, string> $cookies
              */
-            public function __construct(private readonly array $headers, private readonly array $query, private readonly array $post, private array $session)
+            public function __construct(private readonly array $headers, private readonly array $query, private readonly array $post, private array $session, private readonly array $cookies)
             {
             }
 
@@ -94,6 +97,7 @@ final readonly class AuthRequestContext
                     'header' => $this->headers[strtolower($name)] ?? null,
                     'query'  => $this->query[$name] ?? null,
                     'post'   => $this->post[$name] ?? null,
+                    'cookie' => $this->cookies[$name] ?? null,
                     default  => $this->session[$name] ?? null,
                 };
             }
@@ -123,7 +127,7 @@ final readonly class AuthRequestContext
     /**
      * Attaches the hidden readers (used by the bundle's request adapter).
      *
-     * @param Closure(string, string): mixed $read bag ('header', 'query', 'post', 'session') and name => value
+     * @param Closure(string, string): mixed $read bag ('header', 'query', 'post', 'cookie', 'session') and name => value
      * @param Closure(string): bool $has whether the session has the attribute
      * @param Closure(string): mixed $remove removes a session attribute and returns its value
      *
@@ -146,6 +150,12 @@ final readonly class AuthRequestContext
     public function query(string $name): ?string
     {
         return $this->scalar($this->read('query', $name));
+    }
+
+    /** A request cookie (2.13.0), or null when absent; e.g. a host consent hook reading its own consent cookie. */
+    public function cookie(string $name): ?string
+    {
+        return $this->scalar($this->read('cookie', $name));
     }
 
     /** A submitted form field, or null when absent or not a scalar. */
