@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
 use JsonException;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 use function count;
 use function explode;
+use function in_array;
 use function is_array;
 use function is_string;
 use function json_decode;
@@ -28,9 +30,11 @@ use const JSON_THROW_ON_ERROR;
  * of Microsoft's JWKS, `iss` equal to the issuer of the token's own `tid`, `aud` the client id, `exp` / `iat` / `nbf`,
  * and the nonce sent with the authorization request). The address is verified only when the validated token
  *
+ * - comes from the consumer tenant {@see self::CONSUMER_TENANT} (personal accounts, whose address was verified by
+ *   Microsoft; that tenant has no guests), or
  * - carries `xms_edov: true` (a JSON boolean; "email domain owner verified", an optional claim of the application
- *   registration), or
- * - comes from the consumer tenant {@see self::CONSUMER_TENANT} (personal accounts, whose address Microsoft owns).
+ *   registration) and is not a guest's (audit ZMV-L2): no `acct` 1, and no `idp` other than `iss`. The resource tenant
+ *   administrator can edit a guest's address, and Microsoft does not say whether `xms_edov` follows that edit.
  *
  * Anything else (no ID token, no nonce stored with the state, a token that does not validate, no `email` claim) leaves
  * the verification unknown, and a validated token without either signal makes it false. The address is always the
@@ -50,8 +54,13 @@ final class MicrosoftEmailVerifier
     /** The v2.0 issuer of one tenant; the multi-tenant discovery document publishes it with a `{tenantid}` placeholder. */
     public const ISSUER_FORMAT = 'https://login.microsoftonline.com/%s/v2.0';
 
+    /**
+     * @param LoggerInterface|null $logger 2.12.1 (audit ZMV-I3): a token that does not validate is logged with its
+     *                                     reason only, never the token or its claims
+     */
     public function __construct(
         private readonly IdTokenValidator $validator,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -83,12 +92,15 @@ final class MicrosoftEmailVerifier
                 $clientId,
                 $nonce,
             );
-        } catch (OidcException) {
+        } catch (OidcException $exception) {
+            $this->logger?->warning('AuthKit could not validate the Microsoft ID token ({reason}); the e-mail stays unverified.', ['reason' => $exception->reason]);
+
             return null;
         }
         // `$tenant` is the signed `tid`: the validator required `iss` to be this tenant's issuer, over the same payload.
-        // The OpenID Connect userinfo names the token's `sub`; a directory profile names the object id (`oid`).
-        $subject = $this->first($userinfo, ['sub', 'id', 'oid']);
+        // The OpenID Connect userinfo names the token's `sub`; a directory profile names the object id (`oid`). Looked up
+        // in the order OAuth2Client reads the profile id (audit ZMV-I5), so the subject checked is the one linked.
+        $subject = $this->first($userinfo, ['id', 'sub', 'oid']);
         if ($subject === null || ($subject !== ($claims['sub'] ?? null) && $subject !== ($claims['oid'] ?? null))) {
             throw new RuntimeException('The Microsoft ID token subject is not the userinfo subject.');
         }
@@ -104,10 +116,28 @@ final class MicrosoftEmailVerifier
             throw new RuntimeException('The Microsoft ID token e-mail is not the address of the userinfo profile.');
         }
 
-        // Only a JSON boolean: a string or a number is not the claim Microsoft documents, so it proves nothing.
-        $verified = ($claims['xms_edov'] ?? null) === true || $tenant === self::CONSUMER_TENANT;
+        // `xms_edov`: only a JSON boolean (a string or a number is not the claim Microsoft documents, so it proves
+        // nothing), and never for a guest.
+        $verified = $tenant === self::CONSUMER_TENANT
+            || (($claims['xms_edov'] ?? null) === true && !$this->isGuest($claims));
 
         return ['email' => $tokenEmail, 'verified' => $verified];
+    }
+
+    /**
+     * A B2B guest of the token's tenant: the optional `acct` claim is 1, or `idp` (the home identity provider, emitted
+     * when it differs from the issuer) names another provider than `iss`.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function isGuest(array $claims): bool
+    {
+        if (in_array($claims['acct'] ?? null, [1, '1'], true)) {
+            return true;
+        }
+        $idp = $claims['idp'] ?? null;
+
+        return $idp !== null && $idp !== ($claims['iss'] ?? null);
     }
 
     /**

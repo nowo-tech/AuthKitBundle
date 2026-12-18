@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.12.2] - 2026-12-18](#2122---2026-12-18)
 - [[2.12.1] - 2026-12-18](#2121---2026-12-18)
 - [[2.12.0] - 2026-12-16](#2120---2026-12-16)
 - [[2.11.0] - 2026-12-14](#2110---2026-12-14)
@@ -163,6 +164,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dark theme: the built-in GitHub mark is the white Invertocat directly on the button (no white tile), and the
   Microsoft symbol drops its tile in the dark theme (`on_white: auto`). The light theme is unchanged. To keep the
   previous tile, see [UPGRADING.md](UPGRADING.md#to-2130).
+## [2.12.2] - 2026-12-18
+
+### Fixed
+
+- **ID token signing keys are bound to their own issuer** (audit ZMV-L1). A JWK that names an `issuer` now verifies
+  only tokens of that issuer (a `{tenantid}` placeholder is replaced by the token's `tid`), so the consumer-only keys
+  of Microsoft's multi-tenant key set never sign a work account's token. Keys without `issuer` (Google and most
+  providers) are unchanged.
+- **Microsoft B2B guests are never verified by `xms_edov`** (audit ZMV-L2). A guest token (optional claim `acct` 1, or
+  an `idp` other than `iss`) leaves the address not verified, so a guest cannot link an existing account by e-mail:
+  the resource tenant's administrator can edit a guest's address. Guests only appear with a tenant-specific authorize
+  URL; the default `common` endpoints are unaffected. The consumer tenant has no guests and is decided by `tid` alone.
+- A Microsoft ID token that does not validate is now logged as a warning with its reason only (never the token or its
+  claims); the address stays unverified as before. The userinfo subject is looked up in the same order as the profile
+  id (`id`, `sub`, `oid`).
+
+### Documentation
+
+- Microsoft sign-in: `xms_edov` proves the tenant verified the address's domain, so that tenant can link any local
+  `*@domain` account (`link_existing_account: deny` prevents it); adding `xms_edov` through the application manifest
+  (`optionalClaims.idToken: [{"name": "xms_edov"}]`) or Microsoft Graph; personal-account addresses are "verified by
+  Microsoft".
 
 ## [2.12.1] - 2026-12-18
 
