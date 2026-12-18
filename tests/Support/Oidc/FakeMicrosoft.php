@@ -28,6 +28,9 @@ final class FakeMicrosoft
     /** @var list<string> */
     public array $requests = [];
 
+    /** @var array<string, mixed> merged into the signing key's JWK (e.g. its own `issuer`) */
+    public array $jwk = [];
+
     public function __construct(public int $now)
     {
     }
@@ -42,7 +45,7 @@ final class FakeMicrosoft
             return new MockResponse('{}', ['http_code' => 404]);
         }
 
-        return new MockResponse(json_encode(['keys' => [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'])]], JSON_THROW_ON_ERROR));
+        return new MockResponse(json_encode(['keys' => [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'] + $this->jwk)]], JSON_THROW_ON_ERROR));
     }
 
     /**

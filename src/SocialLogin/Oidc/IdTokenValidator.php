@@ -9,6 +9,7 @@ use OpenSSLAsymmetricKey;
 use Psr\Clock\ClockInterface;
 
 use function array_is_list;
+use function array_key_exists;
 use function count;
 use function explode;
 use function hash_equals;
@@ -20,6 +21,8 @@ use function is_string;
 use function json_decode;
 use function openssl_verify;
 use function sprintf;
+use function str_contains;
+use function str_replace;
 use function strlen;
 use function strtoupper;
 use function substr;
@@ -35,6 +38,9 @@ use const OPENSSL_ALGO_SHA512;
  * - JWS compact form only; `alg` on the `oidc.allowed_algorithms` allow-list (RS*, ES*; never `none` nor HS*), no
  *   `crit` header, and the key always comes from the issuer's JWKS (a `jwk` / `jku` / `x5u` header is never used);
  * - the key must fit the algorithm (`kty`, curve, `use: sig` when set, `alg` when set, RSA >= 2048 bits);
+ * - 2.12.1 (audit ZMV-L1): a key that names its own `issuer` signs only for that issuer, with a `{tenantid}` placeholder
+ *   replaced by the token's signed `tid` (a multi-tenant key set mixes keys of several issuers); a key without one is
+ *   unrestricted, as before;
  * - `iss` is the discovered issuer exactly; `aud` holds the client id; with several audiences `azp` is required, and
  *   whenever `azp` is present it is the client id;
  * - `exp` in the future, `iat` not in the future and not older than `oidc.max_id_token_age`, `nbf` reached, each with
@@ -95,13 +101,17 @@ final class IdTokenValidator
             throw new OidcException(OidcException::REASON_ID_TOKEN, 'the ID token key id is not a string.');
         }
 
-        $this->verifySignature($encodedHeader . '.' . $encodedPayload, $signature, $algorithm, $metadata->jwksUri, $kid);
+        $this->verifySignature($encodedHeader . '.' . $encodedPayload, $signature, $algorithm, $metadata, $kid, $claims);
         $this->verifyClaims($claims, $metadata->issuer, $clientId, $expectedNonce);
 
         return $claims;
     }
 
-    private function verifySignature(string $input, string $signature, string $algorithm, string $jwksUri, ?string $kid): void
+    /**
+     * @param array<string, mixed> $claims the (not yet verified) payload: only its `tid` is read, to resolve a key's
+     *                                     `{tenantid}` issuer; `iss` is then checked against the provider's issuer
+     */
+    private function verifySignature(string $input, string $signature, string $algorithm, OidcProviderMetadata $metadata, ?string $kid, array $claims): void
     {
         $family = substr($algorithm, 0, 2);
         $digest = match (substr($algorithm, 2)) {
@@ -117,8 +127,8 @@ final class IdTokenValidator
             $signature = $der;
         }
 
-        foreach ($this->jwks->keys($jwksUri, $kid) as $jwk) {
-            if (!$this->fits($jwk, $algorithm)) {
+        foreach ($this->jwks->keys($metadata->jwksUri, $kid) as $jwk) {
+            if (!$this->fits($jwk, $algorithm) || !$this->signsFor($jwk, $metadata->issuer, $claims['tid'] ?? null)) {
                 continue;
             }
             $key = $this->converter->toPublicKey($jwk);
@@ -128,6 +138,32 @@ final class IdTokenValidator
         }
 
         throw new OidcException(OidcException::REASON_SIGNATURE, 'no key of the issuer verifies the ID token signature.');
+    }
+
+    /**
+     * Whether a key may sign for the provider's issuer: always when it names no `issuer`; else only when its issuer,
+     * with `{tenantid}` replaced by the token's `tid`, is that issuer exactly. The `tid` is the signed one whenever the
+     * signature verifies, and `iss` must still equal the provider's issuer.
+     *
+     * @param array<string, mixed> $jwk
+     */
+    private function signsFor(array $jwk, string $issuer, mixed $tenant): bool
+    {
+        if (!array_key_exists('issuer', $jwk)) {
+            return true;
+        }
+        $keyIssuer = $jwk['issuer'];
+        if (!is_string($keyIssuer)) {
+            return false;
+        }
+        if (str_contains($keyIssuer, '{tenantid}')) {
+            if (!is_string($tenant) || $tenant === '') {
+                return false;
+            }
+            $keyIssuer = str_replace('{tenantid}', $tenant, $keyIssuer);
+        }
+
+        return $keyIssuer === $issuer;
     }
 
     /**

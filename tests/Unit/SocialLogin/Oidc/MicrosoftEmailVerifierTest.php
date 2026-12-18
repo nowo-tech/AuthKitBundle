@@ -6,12 +6,15 @@ namespace Nowo\AuthKitBundle\Tests\Unit\SocialLogin\Oidc;
 
 use Nowo\AuthKitBundle\SocialLogin\Oidc\Base64Url;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier;
+use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcException;
 use Nowo\AuthKitBundle\Tests\Support\Oidc\FakeMicrosoft;
 use Nowo\AuthKitBundle\Tests\Support\Oidc\OidcStack;
 use Nowo\AuthKitBundle\Tests\Support\Oidc\TestKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use RuntimeException;
+use Stringable;
 
 use function json_encode;
 
@@ -23,6 +26,8 @@ use const JSON_THROW_ON_ERROR;
 final class MicrosoftEmailVerifierTest extends TestCase
 {
     private const NOW = 1795600800; // OidcStack's clock
+
+    private const WORK_ISSUER = 'https://login.microsoftonline.com/' . FakeMicrosoft::WORK_TENANT . '/v2.0';
 
     private FakeMicrosoft $microsoft;
 
@@ -66,6 +71,95 @@ final class MicrosoftEmailVerifierTest extends TestCase
     public function testEdovOtherThanTheBooleanTrueIsNotVerified(mixed $edov): void
     {
         self::assertSame(['email' => 'ada@example.com', 'verified' => false], $this->verify($this->microsoft->idToken(claims: ['xms_edov' => $edov])));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function guests(): iterable
+    {
+        yield 'acct 1' => [['acct' => 1]];
+        yield 'acct "1"' => [['acct' => '1']];
+        yield 'idp of another provider' => [['idp' => 'https://sts.windows.net/' . MicrosoftEmailVerifier::CONSUMER_TENANT . '/']];
+        yield 'idp of a social provider' => [['idp' => 'google.com']];
+    }
+
+    /**
+     * ZMV-L2: a B2B guest's `xms_edov` is never trusted (the resource tenant can edit a guest's address).
+     *
+     * @param array<string, mixed> $claims
+     */
+    #[DataProvider('guests')]
+    public function testAGuestIsNotVerifiedEvenWithEdov(array $claims): void
+    {
+        self::assertSame(['email' => 'ada@example.com', 'verified' => false], $this->verify($this->microsoft->idToken(claims: ['xms_edov' => true] + $claims)));
+    }
+
+    /** The consumer tenant has no guests: its tokens are decided by `tid`, whatever `idp` they carry. */
+    public function testTheConsumerTenantIsDecidedByItsTenantAlone(): void
+    {
+        $token = $this->microsoft->idToken(MicrosoftEmailVerifier::CONSUMER_TENANT, ['idp' => 'live.com']);
+
+        self::assertSame(['email' => 'ada@example.com', 'verified' => true], $this->verify($token));
+    }
+
+    /** ZMV-L1: a key without its own `issuer` keeps working (the default key of {@see FakeMicrosoft} has none). */
+    public function testAKeyWithoutIssuerStillSigns(): void
+    {
+        self::assertSame([], $this->microsoft->jwk);
+        self::assertSame(['email' => 'ada@example.com', 'verified' => true], $this->verify($this->microsoft->idToken(claims: ['xms_edov' => true])));
+    }
+
+    public function testAMemberWithEdovIsVerified(): void
+    {
+        $token = $this->microsoft->idToken(claims: ['xms_edov' => true, 'acct' => 0, 'idp' => self::WORK_ISSUER]);
+
+        self::assertSame(['email' => 'ada@example.com', 'verified' => true], $this->verify($token));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function keyIssuers(): iterable
+    {
+        // ZMV-L1: the multi-tenant key set mixes Entra keys and consumer-only keys.
+        yield 'consumer-only key, work token' => ['https://login.microsoftonline.com/' . MicrosoftEmailVerifier::CONSUMER_TENANT . '/v2.0', FakeMicrosoft::WORK_TENANT, false];
+        yield 'Entra key, work token' => ['https://login.microsoftonline.com/{tenantid}/v2.0', FakeMicrosoft::WORK_TENANT, true];
+        yield 'Entra key, consumer token' => ['https://login.microsoftonline.com/{tenantid}/v2.0', MicrosoftEmailVerifier::CONSUMER_TENANT, true];
+        yield 'consumer-only key, consumer token' => ['https://login.microsoftonline.com/' . MicrosoftEmailVerifier::CONSUMER_TENANT . '/v2.0', MicrosoftEmailVerifier::CONSUMER_TENANT, true];
+        yield 'key of another tenant' => ['https://login.microsoftonline.com/99999999-2222-4333-8444-555555555555/v2.0', FakeMicrosoft::WORK_TENANT, false];
+    }
+
+    #[DataProvider('keyIssuers')]
+    public function testASigningKeyOnlySignsForItsOwnIssuer(string $keyIssuer, string $tenant, bool $accepted): void
+    {
+        $this->microsoft->jwk = ['issuer' => $keyIssuer];
+        $decision             = $this->verify($this->microsoft->idToken($tenant, ['xms_edov' => true]));
+
+        if ($accepted) {
+            self::assertSame(['email' => 'ada@example.com', 'verified' => true], $decision);
+        } else {
+            self::assertNull($decision);
+        }
+    }
+
+    public function testAValidationFailureIsLoggedWithItsReasonOnly(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<array{string, array<string, mixed>}> */
+            public array $records = [];
+
+            public function log(mixed $level, string|Stringable $message, array $context = []): void
+            {
+                $this->records[] = [(string) $message, $context];
+            }
+        };
+        $verifier = new MicrosoftEmailVerifier((new OidcStack($this->microsoft))->validator, $logger);
+
+        self::assertNull($verifier->verify(FakeMicrosoft::CLIENT_ID, $this->microsoft->idToken(claims: ['aud' => 'other']), 'nonce-1', ['sub' => 'pairwise-sub']));
+        self::assertCount(1, $logger->records);
+        self::assertSame(['reason' => OidcException::REASON_CLAIMS], $logger->records[0][1]);
+        self::assertStringNotContainsString('eyJ', $logger->records[0][0]);
     }
 
     public function testADirectoryProfileNamesTheObjectId(): void

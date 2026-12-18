@@ -247,6 +247,39 @@ final class IdTokenValidatorTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{mixed, array<string, mixed>, bool}>
+     */
+    public static function keyIssuers(): iterable
+    {
+        yield 'the provider issuer' => ['https://idp.example.com', [], true];
+        yield 'another issuer' => ['https://other.example.com', [], false];
+        yield 'not a string' => [['https://idp.example.com'], [], false];
+        yield 'placeholder resolved by tid' => ['https://idp.example.com{tenantid}', ['tid' => ''], false];
+        yield 'placeholder without tid' => ['https://{tenantid}.example.com', [], false];
+        yield 'placeholder with tid' => ['https://{tenantid}.example.com', ['iss' => 'https://idp.example.com', 'tid' => 'idp'], true];
+        yield 'placeholder with another tid' => ['https://{tenantid}.example.com', ['tid' => 'other'], false];
+    }
+
+    /**
+     * 2.12.1 (audit ZMV-L1): a key that names its own issuer signs only for it; a key without one is unrestricted.
+     *
+     * @param array<string, mixed> $claims
+     */
+    #[DataProvider('keyIssuers')]
+    public function testAKeyWithItsOwnIssuerSignsOnlyForIt(mixed $keyIssuer, array $claims, bool $accepted): void
+    {
+        [$stack, $idp] = $this->stack();
+        $idp->jwks     = ['keys' => [TestKeys::jwk(TestKeys::rsa(), 'key-1', ['issuer' => $keyIssuer])]];
+        $token         = TestKeys::sign(['alg' => 'RS256', 'kid' => 'key-1'], $claims + $this->claims(), TestKeys::rsa());
+
+        if ($accepted) {
+            self::assertSame('subject-1', $stack->validator->validate($token, $this->metadata(), 'client-placeholder', null)['sub']);
+        } else {
+            $this->assertRefused(fn () => $stack->validator->validate($token, $this->metadata(), 'client-placeholder', null), OidcException::REASON_SIGNATURE);
+        }
+    }
+
+    /**
      * @return array{0: OidcStack, 1: FakeIdp}
      */
     private function stack(OidcOptions $options = new OidcOptions()): array

@@ -51,7 +51,7 @@ nowo_auth_kit:
 
 - **`mode: enabled`** alone is not enough: the login UI only shows buttons when at least one **enabled** row exists in `auth_kit_social_credential` (start/check handlers redirect to login otherwise).
 - **`create_user_if_missing`** (default `false` since 1.31): create a local user from the social email when no account matches, only while `registration_mode` allows registration; otherwise require a pre-existing user (matched by `user_identifier_field`, exact stored value).
-- **`link_existing_account`** (1.31): first social sign-in whose verified e-mail matches an existing local account. `reset_password` (default) links it and replaces the local password with a random one (a password set by whoever registered the address, and its sessions, stop working); `deny` refuses (sign in locally); `keep` links and keeps the password (pre-1.31; only when the application verifies e-mail ownership at registration).
+- **`link_existing_account`** (1.31): first social sign-in whose verified e-mail matches an existing local account. A provider that verifies a domain rather than a mailbox (Microsoft's `xms_edov`, 2.12.1) lets that domain's owner link any local `*@domain` account: keep `deny` if that is not acceptable ([details](#microsoft-verified-e-mail-through-the-id-token)). `reset_password` (default) links it and replaces the local password with a random one (a password set by whoever registered the address, and its sessions, stop working); `deny` refuses (sign in locally); `keep` links and keeps the password (pre-1.31; only when the application verifies e-mail ownership at registration).
 - **Profiles:** a link belongs to the user class of the profile that made it (unique `provider + provider_user_id + user_class`); see UPGRADING for the 1.31 index change.
 - **`require_verified_email`**: when true (default), linking or creating a local user requires the IdP to assert a verified email (`email_verified` / GitHub `verified`; for the built-in `microsoft` provider since 2.12.1, the validated ID token: see [Microsoft: verified e-mail through the ID token](#microsoft-verified-e-mail-through-the-id-token)). Prevents account takeover via unverified provider emails.
 - **`pkce`**: map of provider → bool for [PKCE](https://datatracker.ietf.org/doc/html/rfc7636) (`S256`). When enabled, the start handler generates a `code_verifier`, keeps it in the session next to the OAuth `state`, sends `code_challenge` + `code_challenge_method=S256` to the authorize endpoint, and sends `code_verifier` in the token exchange (the client secret is still sent). Providers without an entry default to **enabled** for the built-in `google`, `github` and `microsoft` (all accept PKCE for confidential web clients) and **disabled** for custom providers, so an IdP that rejects unknown parameters keeps working until you opt in with `pkce: { my_idp: true }`. Keys are matched case-insensitively.
@@ -177,24 +177,36 @@ How it works:
 - the authorization request carries a `nonce`, kept server-side with the `state`;
 - the callback takes the `id_token` of the **token response** (never one from the browser) and validates it like an
   OpenID Connect ID token: signature with a key of Microsoft's key set
-  (`https://login.microsoftonline.com/common/discovery/v2.0/keys`), `alg` on `oidc.allowed_algorithms`, `iss` exactly
+  (`https://login.microsoftonline.com/common/discovery/v2.0/keys`; a key that names its own `issuer` signs only for that
+  issuer, `{tenantid}` being the token's `tid`, so a consumer-only key never signs a work account's token), `alg` on
+  `oidc.allowed_algorithms`, `iss` exactly
   `https://login.microsoftonline.com/{tid}/v2.0` for the token's own `tid`, `aud` the client id, `exp` / `iat` / `nbf`
   (with `oidc.clock_skew` and `oidc.max_id_token_age`), and the `nonce`;
 - the address used is the token's **`email` claim**, never a user principal name. It is verified only when the
   validated token
-  - carries **`xms_edov: true`** (a JSON boolean; "email domain owner verified"; the strings `"true"` / `"1"` do not
-    count), or
   - comes from the **consumer tenant** `9188040d-6c67-4c5b-b112-36a304b66dad` (personal Microsoft accounts, whose
-    address Microsoft owns);
+    address was verified by Microsoft; that tenant has no guests), or
+  - carries **`xms_edov: true`** (a JSON boolean; "email domain owner verified"; the strings `"true"` / `"1"` do not
+    count) and is **not a guest's** token: a B2B guest (optional claim `acct` 1, or an `idp` claim other than `iss`)
+    is never verified, because the resource tenant's administrator can edit a guest's address. **Guests cannot link
+    by e-mail**; they only reach a guest token with a tenant-specific authorize URL, never with the default
+    `common` endpoints;
 - a validated token without either signal makes the address **not verified**; no ID token, no stored nonce (a sign-in
   started before the upgrade), a token that does not validate, or no `email` claim leave it **unknown**. In both cases
-  `require_verified_email` refuses to link or create an account, as before;
+  `require_verified_email` refuses to link or create an account, as before. A token that does not validate is logged
+  as a warning with its reason only (`signature`, `claims`, `nonce`, …), never the token or its claims;
 - a validated token about another subject than userinfo, or whose `email` differs from the userinfo `email` / `mail`
   (or, with neither, the `userPrincipalName`), fails the sign-in.
 
 An account already linked to a Microsoft identity keeps signing in with that link (only a validated token that
 contradicts userinfo, as above, fails it); the verification only matters for linking or creating an account. `create_user_if_missing` is unchanged: with `false` (the
 default) a verified Microsoft identity without a local account is refused and nothing is written.
+
+**What `xms_edov` proves.** It proves that the user's tenant verified the **domain** of the address, not that this
+person reads that mailbox. So the tenant that verified `example.com` can give any of its accounts any `*@example.com`
+address and link it to the local account of that address (with `link_existing_account: reset_password`, the default,
+the local password is then replaced). That is the trust a host already gives the domain's mail server. To keep
+Microsoft from ever linking an existing account, set `link_existing_account: deny`: users then sign in locally first.
 
 ### Entra setup
 
@@ -203,13 +215,23 @@ In the application registration of the Microsoft Entra admin center:
 1. **API permissions**: the delegated Microsoft Graph permissions `openid`, `email` and `profile` (the bundle's default
    scopes `openid email profile`; a credential with its own scopes must keep `openid` and `email`, otherwise no ID token
    or no `email` claim comes back and the address stays unverified).
-2. **Token configuration → Add optional claim → ID → `xms_edov`**. Without it, work and school accounts are never
-   verified and cannot be linked to an existing account by e-mail (personal accounts are). Entra sets it to
+2. **Token configuration → Add optional claim → ID → `xms_edov`**. If the portal no longer lists it, add it to the
+   application manifest instead:
+
+   ```json
+   "optionalClaims": { "idToken": [{ "name": "xms_edov" }] }
+   ```
+
+   or set the same `optionalClaims` on the application through Microsoft Graph (`PATCH /applications/{id}`). Without it,
+   work and school accounts are never verified and cannot be linked to an existing account by e-mail (personal
+   accounts are). Entra sets it to
    `true` only when the domain of the address is verified by the tenant that owns the user, which is the case where
    the tenant is entitled to that address.
 3. Keep the default `login.microsoftonline.com` endpoints (`common`, `organizations` or a tenant id in a custom
-   authorize / token URL all work). The ID token is checked against the global cloud's key set and issuer, so a
-   national cloud endpoint gives no verified address.
+   authorize / token URL all work; with a tenant id, that tenant's guests are never verified). The ID token is checked
+   against the global cloud's key set and issuer, so a national cloud endpoint gives no verified address. A
+   claims-mapping policy or a custom signing key on the application signs with application-specific keys, which are
+   not in that key set: the address then stays unverified.
 
 ## Seed credentials (example)
 
