@@ -336,8 +336,9 @@ final class InvitationAcceptController implements SocialCallbackHandlerInterface
             }
         } else {
             $codeVerifier = $this->oauth2Client->usesPkce($credential, $pkceOverrides) ? Pkce::generateVerifier() : null;
-            $state        = $this->stateStore->issue($provider, $codeVerifier);
-            $location     = $this->oauth2Client->buildAuthorizeUrl($credential, $redirectUri, $state, $codeVerifier, $authorizationParams);
+            $nonce        = $this->oauth2Client->nonceFor($credential);
+            $state        = $this->stateStore->issue($provider, $codeVerifier, $nonce);
+            $location     = $this->oauth2Client->buildAuthorizeUrl($credential, $redirectUri, $state, $codeVerifier, $authorizationParams, null, $nonce);
         }
         $session->set(self::SOCIAL_SESSION_KEY, [
             'profile'  => $profile->name,

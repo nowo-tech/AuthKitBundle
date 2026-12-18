@@ -137,6 +137,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Microsoft sign-in can link an existing account again, safely** (AK-MS-VERIFIED). Microsoft's userinfo never sends
+  `email_verified`, so with `require_verified_email: true` (the default) every Microsoft sign-in was refused when it had
+  to link an existing account by e-mail. The built-in `microsoft` provider now sends a `nonce` and validates the ID token
+  of the token response (signature with Microsoft's key set, `iss` of the token's own `tid`, `aud`, `exp` / `iat`,
+  nonce); the address is the token's `email` claim and is verified only with `xms_edov: true` (JSON boolean) or from
+  the consumer tenant `9188040d-6c67-4c5b-b112-36a304b66dad`. Work and school accounts without `xms_edov` stay
+  refused (their `email` is administrator-editable); userinfo's `email_verified` and a user principal name are never
+  trusted; a token about another subject, or with another address than userinfo, fails the sign-in; no ID token or one
+  that does not validate leaves the address unverified. Existing links and `create_user_if_missing` are unchanged. Add
+  the `xms_edov` optional ID token claim in the Entra application registration to link work accounts: see
+  [SOCIAL-LOGIN.md](SOCIAL-LOGIN.md#microsoft-verified-e-mail-through-the-id-token).
+
 ## [2.12.0] - 2026-12-16
 
 ### Added

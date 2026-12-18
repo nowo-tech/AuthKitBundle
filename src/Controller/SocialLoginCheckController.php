@@ -165,7 +165,10 @@ final class SocialLoginCheckController
                 [$tokens, $social] = $this->oidcClient->authenticate($credential, $code, $redirectUri, $pending['code_verifier'], $pending['nonce'], is_string($appleUser) ? $appleUser : null);
             } else {
                 $tokens = $this->oauth2Client->exchangeCode($credential, $code, $redirectUri, $pending['code_verifier']);
-                $social = $this->oauth2Client->fetchUserProfile($credential, $tokens['access_token']);
+                // 2.12.1: the ID token (when the provider sends one) and the stored nonce decide Microsoft's
+                // e-mail verification; the profile is still the userinfo one.
+                $idToken = $tokens['raw']['id_token'] ?? null;
+                $social  = $this->oauth2Client->fetchUserProfile($credential, $tokens['access_token'], is_string($idToken) ? $idToken : null, $pending['nonce']);
             }
             if (!$handler instanceof SocialCallbackHandlerInterface) {
                 MfaFirstFactor::mark($request, 'social');

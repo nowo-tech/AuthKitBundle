@@ -7,6 +7,8 @@ namespace Nowo\AuthKitBundle\SocialLogin;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Settings\AuthKitConfig;
 use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
+use Nowo\AuthKitBundle\SocialLogin\Oidc\Base64Url;
+use Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier;
 use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -19,6 +21,7 @@ use function is_array;
 use function is_bool;
 use function is_scalar;
 use function is_string;
+use function random_bytes;
 use function strpos;
 use function strstr;
 use function strtolower;
@@ -73,6 +76,9 @@ final class OAuth2Client
      * @param float $maxDuration total time limit in seconds for token/userinfo calls
      * @param AuthKitConfigProviderInterface|null $settings 2.11: when set, the deadlines are asked on every call
      *                                                      (REQ-RUNTIME-004); the two floats above are then unused
+     * @param MicrosoftEmailVerifier|null $microsoftEmail 2.12.1: decides the e-mail verification of the built-in
+     *                                                    `microsoft` provider from its ID token; without it that
+     *                                                    verification stays unknown
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
@@ -80,7 +86,22 @@ final class OAuth2Client
         private readonly float $timeout = self::DEFAULT_TIMEOUT,
         private readonly float $maxDuration = self::DEFAULT_MAX_DURATION,
         private readonly ?AuthKitConfigProviderInterface $settings = null,
+        private readonly ?MicrosoftEmailVerifier $microsoftEmail = null,
     ) {
+    }
+
+    /**
+     * 2.12.1: a fresh nonce for the authorization request of a provider whose ID token the bundle checks on this OAuth2
+     * path (the built-in `microsoft` one), to keep with the state; null for every other provider.
+     */
+    public function nonceFor(SocialLoginCredential $credential): ?string
+    {
+        return $this->isMicrosoft($credential) ? Base64Url::encode(random_bytes(32)) : null;
+    }
+
+    private function isMicrosoft(SocialLoginCredential $credential): bool
+    {
+        return strtolower(trim($credential->getProvider())) === 'microsoft';
     }
 
     /**
@@ -170,8 +191,9 @@ final class OAuth2Client
      * @param array<string, mixed> $authorizationParams `social_login.authorization_params` of the profile; the
      *                                                  credential's own map always wins over it
      * @param string|null $loginHint 2.7.0: a validated e-mail address sent as `login_hint` ({@see LoginHint})
+     * @param string|null $nonce 2.12.1: the nonce of {@see self::nonceFor()}, sent as `nonce`
      */
-    public function buildAuthorizeUrl(SocialLoginCredential $credential, string $redirectUri, string $state, ?string $codeVerifier = null, array $authorizationParams = [], ?string $loginHint = null): string
+    public function buildAuthorizeUrl(SocialLoginCredential $credential, string $redirectUri, string $state, ?string $codeVerifier = null, array $authorizationParams = [], ?string $loginHint = null, ?string $nonce = null): string
     {
         $resolved = $this->endpoints->resolve($credential);
         // The bundle's own protocol parameters are written last, so nothing a host configures can replace them.
@@ -185,6 +207,9 @@ final class OAuth2Client
         if ($codeVerifier !== null && $codeVerifier !== '') {
             $params['code_challenge']        = Pkce::challenge($codeVerifier);
             $params['code_challenge_method'] = Pkce::METHOD;
+        }
+        if ($nonce !== null && $nonce !== '') {
+            $params['nonce'] = $nonce;
         }
         // http_build_query percent-encodes every name and value (REQ: the host never assembles the query itself).
         $query = http_build_query($params);
@@ -274,7 +299,14 @@ final class OAuth2Client
         ];
     }
 
-    public function fetchUserProfile(SocialLoginCredential $credential, string $accessToken): SocialUserProfile
+    /**
+     * The built-in `microsoft` provider never takes `email_verified` from userinfo: its verification comes from the
+     * validated ID token only ({@see MicrosoftEmailVerifier}), and stays unknown without one (2.12.1).
+     *
+     * @param string|null $idToken 2.12.1: the `id_token` of the token response
+     * @param string|null $nonce 2.12.1: the nonce stored with the state of this authorization
+     */
+    public function fetchUserProfile(SocialLoginCredential $credential, string $accessToken, ?string $idToken = null, ?string $nonce = null): SocialUserProfile
     {
         $resolved  = $this->endpoints->resolve($credential);
         $deadlines = $this->deadlines();
@@ -298,6 +330,11 @@ final class OAuth2Client
         $email         = $this->firstString($data, ['email', 'mail']);
         if ($email === null && isset($data['emails']) && is_array($data['emails'])) {
             [$email, $emailVerified] = $this->extractGithubPrimaryEmail(array_values($data['emails']));
+        }
+        if ($this->isMicrosoft($credential)) {
+            $decision      = $this->microsoftEmail?->verify($credential->getClientId(), $idToken, $nonce, $data);
+            $email         = $decision['email'] ?? $email;
+            $emailVerified = $decision['verified'] ?? null;
         }
 
         $name = $this->firstString($data, ['name', 'displayName', 'login']);

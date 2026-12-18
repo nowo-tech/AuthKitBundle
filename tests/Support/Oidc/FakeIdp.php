@@ -77,6 +77,10 @@ final class FakeIdp
         if (str_ends_with($path, '/.well-known/openid-configuration')) {
             return $this->json($this->discoveryDocument(), $this->discoveryStatus);
         }
+        // 2.12.1: Microsoft's multi-tenant key set ({@see FakeMicrosoft} signs with it).
+        if (str_ends_with($path, '/discovery/v2.0/keys')) {
+            return $this->json(['keys' => [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'])]], $this->jwksStatus);
+        }
         if (str_ends_with($path, '/jwks')) {
             return $this->json($this->jwks ?? ['keys' => [TestKeys::jwk(TestKeys::rsa(), $this->kid, ['use' => 'sig', 'alg' => 'RS256'])]], $this->jwksStatus);
         }
