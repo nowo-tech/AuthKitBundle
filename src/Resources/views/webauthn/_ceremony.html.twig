@@ -7,7 +7,8 @@
   webauthn.<mode>.state.<state> when that key exists, else webauthn.state.<state>); the script sets
   data-nowo-auth-kit-webauthn-state and dispatches a bubbling `nowo-auth-kit:webauthn-state`
   event ({detail: {mode, state}}). Variables: ceremony ({form, options_url}), mode, button (translation key),
-  conditional (bool), fields (bool: render the label field of a registration).
+  conditional (bool), fields (bool: render the label field of a registration), described_by (2.13.0: id of a hint
+  the button is described by).
 #}
 {% set _b = 'NowoAuthKitBundle' %}
 <div class="nowo-auth-kit-webauthn" data-nowo-auth-kit-webauthn="{{ mode }}" data-options-url="{{ ceremony.options_url }}"
@@ -22,7 +23,7 @@
     {{ form_start(ceremony.form, {attr: {class: 'nowo-auth-kit-webauthn__form'}}) }}
         {% if fields|default(false) and ceremony.form.label is defined %}{{ form_row(ceremony.form.label) }}{% endif %}
         {{ form_widget(ceremony.form) }}
-        <button type="{{ mode == 'register' ? 'submit' : 'button' }}" class="{{ nowo_ui_class(mode == 'register' ? 'btn_primary' : 'btn_secondary', _b) }} nowo-auth-kit-webauthn__button" data-nowo-auth-kit-webauthn-start>{{ button|trans({}, _b) }}</button>
+        <button type="{{ mode == 'register' ? 'submit' : 'button' }}" class="{{ nowo_ui_class(mode == 'register' ? 'btn_primary' : 'btn_secondary', _b) }} nowo-auth-kit-webauthn__button"{% if described_by|default(null) %} aria-describedby="{{ described_by }}"{% endif %} data-nowo-auth-kit-webauthn-start>{{ button|trans({}, _b) }}</button>
     {{ form_end(ceremony.form) }}
     <p class="nowo-auth-kit-webauthn__status {{ nowo_ui_class('muted', _b) }}" role="status" aria-live="polite" data-nowo-auth-kit-webauthn-status></p>
     <noscript><p class="{{ nowo_ui_class('muted', _b) }}">{{ 'webauthn.state.no_script'|trans({}, _b) }}</p></noscript>

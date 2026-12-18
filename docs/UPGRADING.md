@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.13.0](#to-2130)
 - [To 2.12.2](#to-2122)
 - [To 2.12.1](#to-2121)
 - [To 2.12.0](#to-2120)
@@ -201,6 +202,55 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.13.0
+
+From **2.12.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+php bin/console assets:install   # Flex runs it on composer install: new mark files
+```
+
+No schema change. New keys, all optional; the defaults keep the sign-in page as it was:
+
+| Key | Default |
+| --- | --- |
+| `profiles.<name>.login.alternatives` | `inline` |
+| `profiles.<name>.login.last_method.enabled` | `false` |
+| `profiles.<name>.login.last_method.cookie_name` | `nowo_auth_kit_last_method` |
+| `profiles.<name>.login.last_method.host_prefix` | `true` (`__Host-<cookie_name>` on HTTPS) |
+| `profiles.<name>.login.last_method.ttl` | `15552000` (180 days) |
+| `profiles.<name>.login.last_method.consent` | `~` (cookie never written) |
+| `profiles.<name>.login.last_method.routes.forget` | `/login/last-method/forget`, `nowo_auth_kit_last_method_forget` |
+| `profiles.<name>.social_login.provider_marks.<provider>.path_dark` | `~` |
+
+What a host sees without touching its config:
+
+- `gitlab`, `linkedin` and `slack` buttons now carry their official mark. Remove one with
+  `provider_marks.<provider>: false`.
+- In the **dark theme** the GitHub button shows the white Invertocat with no white tile, and the Microsoft symbol sits
+  directly on the button. The light theme is unchanged. For the 2.12 tile in both themes:
+
+  ```yaml
+  social_login:
+      provider_marks:
+          github: { path: 'img/social/github.svg', package: nowo_auth_kit, on_white: true }
+          microsoft: { path: 'img/social/microsoft.svg', package: nowo_auth_kit, on_white: true }
+  ```
+
+A host template that overrides `security/login.html.twig` keeps working (`social_login_providers`,
+`sso_login_providers`, `social_links`, `sso_links` and `page.links` are unchanged with `alternatives: inline`). To use
+the new options from an override, see the new blocks in [TEMPLATES.md](TEMPLATES.md#context-and-data-blocks).
+`login.last_method.enabled: true` needs `framework.csrf_protection` (the container refuses to compile otherwise) and a
+consent hook to write anything; add the cookie to the privacy policy
+([CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie)). On HTTPS the cookie is named
+`__Host-nowo_auth_kit_last_method` (`__Host-<cookie_name>`), on plain HTTP `nowo_auth_kit_last_method`: list the
+name your site uses. Behind a TLS-terminating proxy set `framework.trusted_proxies` / `trusted_headers`, or the
+request is seen as plain HTTP. When a visitor withdraws the consent through the host's own banner or preferences
+page, the host deletes the cookie in that response under both names
+([CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie)); the bundle also expires it on the next sign-in page
+or sign-in.
 
 ## To 2.12.2
 

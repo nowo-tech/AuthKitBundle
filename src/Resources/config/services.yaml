@@ -26,6 +26,10 @@ services:
             - '../../ValueObject/'
             # 2.11 (REQ-RUNTIME-004): the settings port and its providers are registered by NowoAuthKitExtension.
             - '../../Settings/'
+            # 2.13.0: static helpers of the last sign-in method (never services); its controller is registered below.
+            - '../../LoginMethod/LastLoginMethod.php'
+            - '../../LoginMethod/LoginMethodKey.php'
+            - '../../LoginMethod/Controller/'
             # 1.48.0: presentation VOs of the provider buttons (built per render, never services).
             - '../../View/ProviderLink.php'
             - '../../View/ProviderMark.php'
@@ -187,7 +191,7 @@ services:
             # 2.12.1 (AK-MS-VERIFIED): Microsoft's e-mail verification comes from its validated ID token only.
             $microsoftEmail: '@Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier'
 
-    # 2.12.1 (audit ZMV-I3): a Microsoft ID token that does not validate is logged with its reason only.
+    # 2.12.2 (audit ZMV-I3): a Microsoft ID token that does not validate is logged with its reason only.
     Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier:
         arguments:
             $logger: '@?logger'
@@ -360,6 +364,12 @@ services:
     Nowo\AuthKitBundle\SocialLogin\SocialLoginTestStart:
         arguments:
             $testHandlers: !tagged_iterator nowo_auth_kit.social_test_handler
+
+    # 2.13.0: "Use another method" of the last sign-in method (route from the nowo_auth_kit loader only).
+    Nowo\AuthKitBundle\LoginMethod\Controller\LastLoginMethodForgetController:
+        autoconfigure: false
+        public: true
+        tags: [controller.service_arguments]
 
     Nowo\AuthKitBundle\Controller\SocialLoginStartController:
         autoconfigure: false

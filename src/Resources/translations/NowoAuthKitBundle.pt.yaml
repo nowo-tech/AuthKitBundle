@@ -9,6 +9,11 @@ login:
     forgot_password_link: Esqueceu a palavra-passe?
     magic_login_link: Entrar com link de e-mail
     qr_login_link: Entrar com o telefone (QR)
+    alternatives:
+        summary: "Mais formas de iniciar sessão"
+    last_method:
+        hint: "Usado da última vez"
+        forget: "Usar outro método"
     field:
         identifier: E-mail ou nome de utilizador
         password: Palavra-passe

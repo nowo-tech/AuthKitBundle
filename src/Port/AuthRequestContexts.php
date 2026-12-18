@@ -36,6 +36,7 @@ final class AuthRequestContexts
                 'header' => $request->headers->get($name),
                 'query'  => $request->query->all()[$name] ?? null,
                 'post'   => $request->request->all()[$name] ?? null,
+                'cookie' => $request->cookies->all()[$name] ?? null,
                 default  => $request->hasSession() ? $request->getSession()->get($name) : null,
             },
             static fn (string $name): bool => $request->hasSession() && $request->getSession()->has($name),

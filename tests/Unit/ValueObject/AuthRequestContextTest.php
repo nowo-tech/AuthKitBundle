@@ -35,6 +35,14 @@ final class AuthRequestContextTest extends TestCase
         self::assertNull($context->sessionRemove('k'));
     }
 
+    public function testFromValuesReadsCookies(): void
+    {
+        $context = AuthRequestContext::fromValues('GET', '/login', cookies: ['consent' => 'preferences']);
+
+        self::assertSame('preferences', $context->cookie('consent'));
+        self::assertNull($context->cookie('missing'));
+    }
+
     public function testFromValuesReadsTheArrays(): void
     {
         $context = AuthRequestContext::fromValues(
@@ -96,13 +104,15 @@ final class AuthRequestContextTest extends TestCase
 
     public function testDumpsCloneAndUnserializedCopyNeverShowTheValues(): void
     {
-        $context = AuthRequestContext::fromValues('GET', '/', headers: ['Cookie' => 'SESSID=COOKIE-SECRET'], post: ['_csrf_token' => 'CSRF-SECRET'], session: ['k' => 'SESSION-SECRET']);
+        $context = AuthRequestContext::fromValues('GET', '/', headers: ['Cookie' => 'SESSID=COOKIE-SECRET'], post: ['_csrf_token' => 'CSRF-SECRET'], session: ['k' => 'SESSION-SECRET'], cookies: ['SESSID' => 'JAR-SECRET']);
 
         foreach ([var_export($context, true), print_r($context, true), (string) json_encode($context), serialize($context), print_r((array) $context, true)] as $dump) {
             self::assertStringNotContainsString('COOKIE-SECRET', $dump);
             self::assertStringNotContainsString('CSRF-SECRET', $dump);
             self::assertStringNotContainsString('SESSION-SECRET', $dump);
+            self::assertStringNotContainsString('JAR-SECRET', $dump);
         }
+        self::assertNull((clone $context)->cookie('SESSID'));
 
         self::assertNull((clone $context)->header('Cookie'));
         $copy = unserialize(serialize($context));

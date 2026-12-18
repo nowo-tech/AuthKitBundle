@@ -139,6 +139,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Brand marks for GitLab, LinkedIn and Slack, and dark-theme marks** (AK-LOGIN-METHODS). The OpenID Connect presets
+  `gitlab`, `linkedin` and `slack` now carry their official mark, unmodified from the owners' own sources
+  ([BRAND-MARKS.md](BRAND-MARKS.md)); Apple stays host-supplied. `social_login.provider_marks.<provider>.path_dark`
+  gives a mark a second file for the dark theme; GitHub (white Invertocat) and LinkedIn (reversed bug) ship one, so every
+  built-in mark renders without a white tile in both themes. `on_white` keeps working.
+- **Collapsible sign-in alternatives** (`login.alternatives: inline | collapsed`, default `inline`). `collapsed` keeps
+  the identifier, password, remember me, submit and *Forgot password?* in view and puts passkey, organization / SSO,
+  social, magic link and QR into one native `<details>` (*More ways to sign in*, all locales), without JavaScript,
+  keyboard-operable, open when one of those methods just failed; its height animation honours reduced motion.
+- **Last sign-in method** (`login.last_method`, off by default): a preference cookie holding only the method key
+  (`password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<key>`), `HttpOnly`, `SameSite=Lax`, `Secure` on
+  HTTPS, 180 days by default, written after form login, passkey, magic link, social and enterprise OIDC sign-ins, and
+  with two-step verification only once it completes (an abandoned second step keeps nothing). SAML sign-ins and
+  invitations, also those accepted with a social provider, write nothing (audit ZMW-I1, I3). On HTTPS it is named
+  `__Host-nowo_auth_kit_last_method` and only that name is trusted, so a sibling sub-domain cannot plant it
+  (`login.last_method.host_prefix`, default on; audit ZMW-L1). Written and read only while the host's
+  `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface` (`login.last_method.consent`) allows it; without
+  one, never; when it says no, the sign-in page and the sign-in response expire it (audit ZMW-L2). The sign-in page
+  validates it against the methods it offers and shows that method after the form as a secondary button with a *Last
+  used* hint, never above the submit (audit ZMW-I4); *Use another method* (CSRF POST) removes it; sign-out keeps it.
+- `AuthRequestContext::cookie()`.
+
+### Changed
+
+- Dark theme: the built-in GitHub mark is the white Invertocat directly on the button (no white tile), and the
+  Microsoft symbol drops its tile in the dark theme (`on_white: auto`). The light theme is unchanged. To keep the
+  previous tile, see [UPGRADING.md](UPGRADING.md#to-2130).
+- Microsoft: a consumer-tenant (`9188040d-6c67-4c5b-b112-36a304b66dad`) ID token is verified only with a key whose
+  `issuer` is `https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0` written out (audit ZMV-v,
+  I1). A work key's `{tenantid}` issuer, which the consumer `tid` would fill in, and a key without `issuer` no longer
+  sign one; the address then stays unverified. `IdTokenValidator::validate()` takes an optional `$requiredKeyIssuer`.
+- Clarified from 2.12.2 (audit ZMV-v, I3): the JWK `issuer` scoping applies to every OpenID Connect provider, not only
+  Microsoft, so a provider whose keys name an `issuer` that is not byte-identical to its discovered issuer (another
+  host spelling, a trailing slash) now fails the sign-in with `signature`.
+
 ## [2.12.2] - 2026-12-18
 
 ### Fixed

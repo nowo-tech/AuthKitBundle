@@ -41,6 +41,7 @@ use Nowo\AuthKitBundle\Invitation\Security\InvitationActionPolicyInterface;
 use Nowo\AuthKitBundle\Invitation\Security\InvitationsAccessGuard;
 use Nowo\AuthKitBundle\Invitation\Security\RoleInvitationsAccessChecker;
 use Nowo\AuthKitBundle\Locale\RecipientLocaleResolverInterface;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodCookie;
 use Nowo\AuthKitBundle\MagicLogin\AdminMagicLinkIssuer;
 use Nowo\AuthKitBundle\Mailer\AlwaysOutboundMailReadyChecker;
 use Nowo\AuthKitBundle\Mailer\OutboundMailReadyCheckerInterface;
@@ -352,6 +353,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $this->registerPasswordResetStorage($container, $profiles);
         $this->registerLoginTarget($container, $config, $profiles);
         $this->registerAvailabilityCheckers($container, $profiles);
+        $this->registerLastLoginMethodConsents($container, $profiles);
         $this->registerInvitations($container, $profiles);
         $this->registerMfa($container, $profiles, $loader, is_array($bundles) ? $bundles : null);
         $this->registerMultiAccount($container, $profiles, $loader);
@@ -644,6 +646,26 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     }
 
     /**
+     * Per-profile consent hooks of the last sign-in method cookie (2.13.0, `login.last_method.consent`): a locator keyed
+     * by profile name. A profile without a hook never gets the cookie (fail closed).
+     *
+     * @param array<string, array<string, mixed>> $profiles
+     */
+    private function registerLastLoginMethodConsents(ContainerBuilder $container, array $profiles): void
+    {
+        $consents = [];
+        foreach ($profiles as $name => $profile) {
+            $settings = is_array($profile['login']['last_method'] ?? null) ? $profile['login']['last_method'] : [];
+            $id       = $settings['consent'] ?? null;
+            if (($settings['enabled'] ?? false) === true && is_string($id)) {
+                $consents[$name] = new Reference($id);
+            }
+        }
+        // Always a locator (empty without hooks): the cookie service asks it on write and on the sign-in page.
+        $container->getDefinition(LastLoginMethodCookie::class)->setArgument('$consents', ServiceLocatorTagPass::register($container, $consents));
+    }
+
+    /**
      * Per-profile availability checkers (1.37): a locator keyed `<feature>.<profile>`, none when nothing is configured.
      *
      * @param array<string, array<string, mixed>> $profiles
@@ -900,6 +922,11 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
             if (($profile['phone_verification']['enabled'] ?? false) === true) {
                 foreach ($profile['phone_verification']['routes'] as $routeKey => $route) {
                     $routes['phone_verification.' . $routeKey] = $route;
+                }
+            }
+            if (($profile['login']['last_method']['enabled'] ?? false) === true) {
+                foreach ($profile['login']['last_method']['routes'] as $routeKey => $route) {
+                    $routes['login.last_method.' . $routeKey] = $route;
                 }
             }
 

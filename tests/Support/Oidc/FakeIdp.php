@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Support\Oidc;
 
+use Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -11,6 +12,7 @@ use function array_merge;
 use function json_encode;
 use function parse_url;
 use function rtrim;
+use function sprintf;
 use function str_ends_with;
 use function time;
 
@@ -79,7 +81,11 @@ final class FakeIdp
         }
         // 2.12.1: Microsoft's multi-tenant key set ({@see FakeMicrosoft} signs with it).
         if (str_ends_with($path, '/discovery/v2.0/keys')) {
-            return $this->json(['keys' => [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'])]], $this->jwksStatus);
+            // 2.13.0: plus the consumer key, which names the consumer issuer (FakeMicrosoft::CONSUMER_KID).
+            return $this->json(['keys' => [
+                TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig']),
+                TestKeys::jwk(TestKeys::rsa(), FakeMicrosoft::CONSUMER_KID, ['use' => 'sig', 'issuer' => sprintf(MicrosoftEmailVerifier::ISSUER_FORMAT, MicrosoftEmailVerifier::CONSUMER_TENANT)]),
+            ]], $this->jwksStatus);
         }
         if (str_ends_with($path, '/jwks')) {
             return $this->json($this->jwks ?? ['keys' => [TestKeys::jwk(TestKeys::rsa(), $this->kid, ['use' => 'sig', 'alg' => 'RS256'])]], $this->jwksStatus);

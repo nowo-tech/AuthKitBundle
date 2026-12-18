@@ -29,6 +29,7 @@ use Nowo\AuthKitBundle\DependencyInjection\InvitationsConfiguration;
 use Nowo\AuthKitBundle\Enum\LocaleInPathMode;
 use Nowo\AuthKitBundle\Enum\PasswordResetDeliveryMode;
 use Nowo\AuthKitBundle\Enum\UnlocalizedLocaleMode;
+use Nowo\AuthKitBundle\LoginMethod\Controller\LastLoginMethodForgetController;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaAccountController;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaAdminController;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaChallengeController;
@@ -181,6 +182,11 @@ final class AuthKitRouteLoader extends Loader
             $this->addControllerRoute($collection, $accountRoutes['switch'], AccountsController::class, 'switch', $profileDefaults);
             $this->addControllerRoute($collection, $accountRoutes['sign_out'], AccountsController::class, 'signOut', $profileDefaults);
             $this->addControllerRoute($collection, $accountRoutes['sign_out_all'], AccountsController::class, 'signOutAll', $profileDefaults);
+        }
+
+        // 2.13.0: "Use another method" (POST, CSRF form) only with login.last_method.enabled.
+        if (($profile['login']['last_method']['enabled'] ?? false) === true) {
+            $this->addControllerRoute($collection, $profile['login']['last_method']['routes']['forget'], LastLoginMethodForgetController::class, 'forget', $profileDefaults);
         }
 
         // Passkeys (2.4.0): opt-in, registered only with webauthn.mode: enabled; the sign-in routes with passwordless,

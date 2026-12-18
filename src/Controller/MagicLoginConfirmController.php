@@ -8,6 +8,8 @@ use Nowo\AuthKitBundle\Availability\FeatureAvailability;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
 use Nowo\AuthKitBundle\Form\FormCsrf;
 use Nowo\AuthKitBundle\Form\MagicLoginConfirmType;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
+use Nowo\AuthKitBundle\LoginMethod\LoginMethodKey;
 use Nowo\AuthKitBundle\MagicLogin\MagicLoginGate;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
@@ -141,6 +143,7 @@ final class MagicLoginConfirmController
         }
 
         MfaFirstFactor::mark($request, 'login_link');
+        LastLoginMethod::mark($request, LoginMethodKey::MAGIC_LINK);
         $signIn   = fn (): ?Response => $this->security->login($user, 'login_link', $profile->firewall);
         $response = $this->signInRollback instanceof SocialHandlerSignInRollback ? $this->signInRollback->guard($request, $signIn) : $signIn();
         if ($response instanceof Response) {

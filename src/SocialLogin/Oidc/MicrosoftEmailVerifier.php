@@ -55,7 +55,7 @@ final class MicrosoftEmailVerifier
     public const ISSUER_FORMAT = 'https://login.microsoftonline.com/%s/v2.0';
 
     /**
-     * @param LoggerInterface|null $logger 2.12.1 (audit ZMV-I3): a token that does not validate is logged with its
+     * @param LoggerInterface|null $logger 2.12.2 (audit ZMV-I3): a token that does not validate is logged with its
      *                                     reason only, never the token or its claims
      */
     public function __construct(
@@ -91,6 +91,9 @@ final class MicrosoftEmailVerifier
                 new OidcProviderMetadata(sprintf(self::ISSUER_FORMAT, $tenant), '', '', self::JWKS_URI, null),
                 $clientId,
                 $nonce,
+                // 2.13.0 (audit ZMV-v, I1): a consumer token is signed by a consumer key only (its issuer written out),
+                // never by a work key whose `{tenantid}` issuer the consumer `tid` would fill in.
+                $tenant === self::CONSUMER_TENANT ? sprintf(self::ISSUER_FORMAT, self::CONSUMER_TENANT) : null,
             );
         } catch (OidcException $exception) {
             $this->logger?->warning('AuthKit could not validate the Microsoft ID token ({reason}); the e-mail stays unverified.', ['reason' => $exception->reason]);

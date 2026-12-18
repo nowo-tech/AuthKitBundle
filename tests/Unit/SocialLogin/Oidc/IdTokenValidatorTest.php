@@ -261,7 +261,7 @@ final class IdTokenValidatorTest extends TestCase
     }
 
     /**
-     * 2.12.1 (audit ZMV-L1): a key that names its own issuer signs only for it; a key without one is unrestricted.
+     * 2.12.2 (audit ZMV-L1): a key that names its own issuer signs only for it; a key without one is unrestricted.
      *
      * @param array<string, mixed> $claims
      */
@@ -276,6 +276,37 @@ final class IdTokenValidatorTest extends TestCase
             self::assertSame('subject-1', $stack->validator->validate($token, $this->metadata(), 'client-placeholder', null)['sub']);
         } else {
             $this->assertRefused(fn () => $stack->validator->validate($token, $this->metadata(), 'client-placeholder', null), OidcException::REASON_SIGNATURE);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, mixed>, 1: bool}>
+     */
+    public static function requiredKeyIssuers(): iterable
+    {
+        yield 'the literal issuer' => [['issuer' => 'https://idp.example.com'], true];
+        yield 'a placeholder that would resolve to it' => [['issuer' => 'https://{tenantid}.example.com'], false];
+        yield 'no issuer' => [[], false];
+        yield 'another issuer' => [['issuer' => 'https://other.example.com'], false];
+    }
+
+    /**
+     * 2.13.0 (audit ZMV-v, I1): with a required key issuer only a key naming exactly that issuer signs.
+     *
+     * @param array<string, mixed> $jwk
+     */
+    #[DataProvider('requiredKeyIssuers')]
+    public function testARequiredKeyIssuerIsMatchedLiterally(array $jwk, bool $accepted): void
+    {
+        [$stack, $idp] = $this->stack();
+        $idp->jwks     = ['keys' => [TestKeys::jwk(TestKeys::rsa(), 'key-1', $jwk)]];
+        $token         = TestKeys::sign(['alg' => 'RS256', 'kid' => 'key-1'], ['tid' => 'idp'] + $this->claims(), TestKeys::rsa());
+        $validate      = fn (): array => $stack->validator->validate($token, $this->metadata(), 'client-placeholder', null, 'https://idp.example.com');
+
+        if ($accepted) {
+            self::assertSame('subject-1', $validate()['sub']);
+        } else {
+            $this->assertRefused($validate, OidcException::REASON_SIGNATURE);
         }
     }
 

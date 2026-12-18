@@ -16,7 +16,8 @@ use function sprintf;
  *
  * QR login approval (a signed-in phone approves a desktop challenge), the magic-login confirm interstitial and the
  * invitations (administration actions, acceptance; 1.32) MFA (challenge, enrolment, step-up, admin reset; 1.34), the account switcher (1.34)
- * and the phone verification page (send, confirm, password confirmation; 2.12.0)
+ * and the phone verification page (send, confirm, password confirmation; 2.12.0) and "Use another method" of the
+ * last sign-in method (2.13.0)
  * are protected by the Symfony form CSRF extension. A host that disables `framework.form.csrf_protection` (or has no CSRF
  * token manager) would silently turn those checks off, letting a third-party page approve an attacker's QR challenge
  * with the victim's session; the container refuses to compile instead.
@@ -66,6 +67,11 @@ final class CsrfProtectionPass implements CompilerPassInterface
             }
             if (($profile['phone_verification']['enabled'] ?? false) === true) {
                 $feature = sprintf('profiles.%s.phone_verification', $name);
+
+                break;
+            }
+            if (($profile['login']['last_method']['enabled'] ?? false) === true) {
+                $feature = sprintf('profiles.%s.login.last_method', $name);
 
                 break;
             }

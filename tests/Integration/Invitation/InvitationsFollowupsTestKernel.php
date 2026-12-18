@@ -7,6 +7,7 @@ namespace Nowo\AuthKitBundle\Tests\Integration\Invitation;
 use Nowo\AuthKitBundle\Port\Internal\UserLookupInterface;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\HostResolverInterface;
 use Nowo\AuthKitBundle\Tests\Integration\HostExtensions\SocialProviderResponses;
+use Nowo\AuthKitBundle\Tests\Integration\LoginMethod\PreferencesCookieConsent;
 use Nowo\AuthKitBundle\Tests\Support\Oidc\FakeResolver;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -48,14 +49,17 @@ final class InvitationsFollowupsTestKernel extends InvitationsHostApiTestKernel
             'doctrine'     => ['require_enterprise_secret_encryption' => false],
             'oidc'         => ['cache_pool' => 'test.oidc_cache'],
             'social_login' => ['mode' => 'enabled'],
-            'web_ui'       => ['templates' => ['invitation_accept' => '@InvitationFollowups/invitation_accept.html.twig']],
-            'invitations'  => [
+            // 2.13.0 (audit ZMW-I3): an accepted invitation records no last sign-in method.
+            'login'       => ['last_method' => ['enabled' => true, 'consent' => PreferencesCookieConsent::class]],
+            'web_ui'      => ['templates' => ['invitation_accept' => '@InvitationFollowups/invitation_accept.html.twig']],
+            'invitations' => [
                 'invite_rate_limit' => 10,
                 'accept_rate_limit' => 20,
                 'batch'             => ['max_size' => 3, 'rate_limit' => 1],
                 'social'            => ['accept_page' => true, 'keep_pending_on_mismatch' => true, 'name_field' => 'nickname'],
             ],
         ]);
+        $container->register(PreferencesCookieConsent::class);
         $container->register(SocialProviderResponses::class)->setPublic(true);
         // 2.3.0: OIDC host names resolve through the fake resolver (no DNS in the tests).
         $container->register(FakeResolver::class)->setPublic(true);

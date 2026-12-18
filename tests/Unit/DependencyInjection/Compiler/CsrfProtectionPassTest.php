@@ -24,7 +24,7 @@ final class CsrfProtectionPassTest extends TestCase
 
     public function testRefusesMfaTheAccountSwitcherAndPhoneVerificationWithoutCsrf(): void
     {
-        foreach (['mfa' => ['mfa' => ['enabled' => true]], 'multi_account' => ['multi_account' => ['enabled' => true]], 'phone_verification' => ['phone_verification' => ['enabled' => true]]] as $feature => $profile) {
+        foreach (['mfa' => ['mfa' => ['enabled' => true]], 'multi_account' => ['multi_account' => ['enabled' => true]], 'phone_verification' => ['phone_verification' => ['enabled' => true]], 'login.last_method' => ['login' => ['last_method' => ['enabled' => true]]]] as $feature => $profile) {
             try {
                 (new CsrfProtectionPass())->process($this->container(['default' => $profile], csrf: false));
                 self::fail($feature);

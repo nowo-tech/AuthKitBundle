@@ -1,0 +1,16 @@
+{#
+  Brand mark of a provider button (1.48; 2.13.0 shared by the login and invitation pages). Variables: mark
+  (View\ProviderMark), on_white (bool, optional: force the white backdrop, e.g. on a primary-coloured button).
+  Decorative: alt="" and aria-hidden, the accessible name stays the button text. The mark is an image, so host CSS
+  cannot recolour it, and `object-fit: contain` in a square box keeps its aspect ratio (brand guidelines).
+  2.13.0: with mark.darkPath both variants are rendered and CSS shows the one of the active theme (data-theme, or
+  prefers-color-scheme without an explicit light choice).
+#}
+{%- set _backdrop = on_white|default(false) or mark.onWhite -%}
+{%- set _class = 'nowo-auth-kit-providers__mark' ~ (_backdrop ? ' nowo-auth-kit-providers__mark--on-white' : '') ~ (not on_white|default(false) and mark.onWhiteAuto|default(false) ? ' nowo-auth-kit-providers__mark--on-white-auto' : '') -%}
+{%- if mark.darkPath|default(null) and not on_white|default(false) -%}
+    <img class="{{ _class }} nowo-auth-kit-providers__mark--light" src="{{ asset(mark.path, mark.package) }}" width="18" height="18" alt="" aria-hidden="true">
+    <img class="{{ _class }} nowo-auth-kit-providers__mark--dark" src="{{ asset(mark.darkPath, mark.package) }}" width="18" height="18" alt="" aria-hidden="true">
+{%- else -%}
+    <img class="{{ _class }}" src="{{ asset(mark.path, mark.package) }}" width="18" height="18" alt="" aria-hidden="true">
+{%- endif -%}

@@ -8,6 +8,7 @@ use LogicException;
 use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Enum\SocialCallbackFailure;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Port\Internal\SocialCallbackHandlerInterface;
 use Nowo\AuthKitBundle\Port\SocialCallbackStepGate;
@@ -188,7 +189,10 @@ final class SamlLoginController
             return $this->rejected($request, $profile, $provider, $handler, $failure, $loginUrl);
         }
 
-        $rule        = SamlProviderPolicy::mfaRule($row, $assertion->authnContextClassRefs);
+        $rule = SamlProviderPolicy::mfaRule($row, $assertion->authnContextClassRefs);
+        // 2.13.0 (audit ZMW-I1): SAML providers are never buttons of the sign-in page, so a SAML sign-in records no
+        // last method (login.last_method): the page could not offer it back.
+        LastLoginMethod::mark($request, null);
         $tokenBefore = $this->security->getToken();
         if ($handler instanceof SocialCallbackHandlerInterface) {
             $response = $this->handled($request, $handler, new SocialCallbackContext($profile, $account, $social, self::NO_TOKENS), $loginUrl, $rule);
@@ -349,6 +353,8 @@ final class SamlLoginController
     private function refused(Request $request, string $loginUrl, string $flash): RedirectResponse
     {
         $this->flashMessenger->flash($request, 'error', $flash);
+        // 2.13.0: the sign-in page opens "More ways to sign in" (login.alternatives: collapsed) on this error.
+        LastLoginMethod::flagAlternativeError($request);
 
         return new RedirectResponse($loginUrl);
     }

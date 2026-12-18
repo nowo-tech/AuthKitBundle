@@ -198,6 +198,7 @@ final class Configuration implements ConfigurationInterface
         'webauthn',
         'saml',
         'phone_verification',
+        'login',
         'routes',
         'firewall',
         'login_success_route',
@@ -622,6 +623,7 @@ final class Configuration implements ConfigurationInterface
                             ->append(WebauthnConfiguration::createNode())
                             ->append(SamlConfiguration::createNode())
                             ->append(PhoneVerificationConfiguration::createNode())
+                            ->append(LoginConfiguration::createNode())
                             ->append($this->createRoutesNode())
                             ->scalarNode('firewall')
                                 ->info('Symfony firewall name where form_login should point (documented for security.yaml).')
@@ -1439,7 +1441,7 @@ final class Configuration implements ConfigurationInterface
                     ->end()
                 ->end()
                 ->arrayNode('provider_marks')
-                    ->info('Per-provider brand mark of the login button, keyed by provider. Not listed: the mark the bundle ships for google / github / microsoft, none for any other provider. `false` (or an empty path) removes the mark; a string is the asset path of the host\'s own mark.')
+                    ->info('Per-provider brand mark of the login button, keyed by provider. Not listed: the mark the bundle ships for google / github / microsoft / gitlab / linkedin / slack (2.13.0), none for any other provider. `false` (or an empty path) removes the mark; a string is the asset path of the host\'s own mark.')
                     ->useAttributeAsKey('provider')
                     ->normalizeKeys(false)
                     ->arrayPrototype()
@@ -1453,7 +1455,7 @@ final class Configuration implements ConfigurationInterface
                                     return ['path' => $mark];
                                 }
                                 if (!is_array($mark)) {
-                                    throw new InvalidArgumentException('A "nowo_auth_kit.*.social_login.provider_marks" entry is false (no mark), an asset path, or a map with "path", "package" and "on_white".');
+                                    throw new InvalidArgumentException('A "nowo_auth_kit.*.social_login.provider_marks" entry is false (no mark), an asset path, or a map with "path", "path_dark", "package" and "on_white".');
                                 }
 
                                 return $mark;
@@ -1464,12 +1466,16 @@ final class Configuration implements ConfigurationInterface
                                 ->info('Asset path of the mark (e.g. "images/my-idp.svg"). null: no mark for this provider, which also removes a built-in one.')
                                 ->defaultNull()
                             ->end()
+                            ->scalarNode('path_dark')
+                                ->info('2.13.0: asset path (same package) of the variant shown in the dark theme (data-theme="dark", or prefers-color-scheme: dark without an explicit light choice), e.g. a white mark. null: "path" in both themes. A replaced built-in mark never inherits the built-in dark file.')
+                                ->defaultNull()
+                            ->end()
                             ->scalarNode('package')
                                 ->info('Asset package holding the mark. null: the host\'s default package.')
                                 ->defaultNull()
                             ->end()
                             ->scalarNode('on_white')
-                                ->info('true: the mark on a white backdrop with clear space; false: none; "auto" (2.4.0): the backdrop in the light theme only, the full-colour mark directly on the button in the dark theme (CSS, data-theme / prefers-color-scheme). Not set: as the bundle ships it for a built-in provider (google "auto", github / microsoft true), off for any other.')
+                                ->info('true: the mark on a white backdrop with clear space; false: none; "auto" (2.4.0): the backdrop in the light theme only, the full-colour mark directly on the button in the dark theme (CSS, data-theme / prefers-color-scheme). Not set: as the bundle ships it for a built-in provider (google / microsoft "auto"; github / gitlab / linkedin / slack false, 2.13.0), off for any other.')
                                 ->defaultNull()
                                 ->validate()
                                     ->ifTrue(static fn (mixed $value): bool => !is_bool($value) && $value !== ProviderMarkResolver::ON_WHITE_AUTO)

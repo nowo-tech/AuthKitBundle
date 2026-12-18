@@ -14,7 +14,11 @@ Register the first user on `/en/register` or via the **Account** dropdown on `/e
 
 ## Use cases (no real mailer)
 
-Password reset and magic login are **enabled**. Locale mode is **`both` + `redirect`**: canonical `/{locale}/…` and bare URLs (e.g. `/login`) that redirect to the default/current locale.
+Password reset and magic login are **enabled**. The sign-in page (AuthKit 2.13.0) collapses the other methods (passkey, social / organization buttons, magic link,
+QR) into one *More ways to sign in* disclosure and offers the last method first (`login.last_method`, consent hook
+`App\Security\DemoLastMethodConsent`, which reads a stand-in `demo_consent=preferences` cookie). `POST
+/_demo/seed-providers` adds placeholder social credentials so every built-in brand mark shows; their client ids are not
+real. Locale mode is **`both` + `redirect`**: canonical `/{locale}/…` and bare URLs (e.g. `/login`) that redirect to the default/current locale.
 
 Notifiers only log and store the last payload in the session **demo inbox**.
 

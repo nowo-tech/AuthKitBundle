@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Controller;
 
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\Repository\SocialLoginCredentialRepository;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
@@ -61,6 +62,7 @@ final class SocialLoginStartController
             $this->intSetting($profile->socialLogin['start_rate_window'] ?? null, 60),
         )) {
             $this->flashMessenger->flash($request, 'error', 'social.error.rate_limited');
+            LastLoginMethod::flagAlternativeError($request);
 
             return new RedirectResponse($this->urlGenerator->generate($profile->routes['login']['name']));
         }
@@ -90,6 +92,7 @@ final class SocialLoginStartController
                 // Logged by class and reason only: the message never carries a secret, but the reason is enough.
                 $this->logger?->warning('AuthKit social sign-in could not start for provider {provider} ({reason}).', ['provider' => $provider, 'reason' => $exception->reason, 'exception' => $exception::class]);
                 $this->flashMessenger->flash($request, 'error', 'social.error.failed');
+                LastLoginMethod::flagAlternativeError($request);
 
                 return new RedirectResponse($this->urlGenerator->generate($profile->routes['login']['name']));
             }
