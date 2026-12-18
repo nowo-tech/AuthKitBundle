@@ -5,17 +5,13 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\LoginMethod\EventSubscriber;
 
 use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
-use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface;
 use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodCookie;
 use Nowo\AuthKitBundle\LoginMethod\LoginMethodKey;
 use Nowo\AuthKitBundle\Mfa\Event\MfaLoginCompletedEvent;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Mfa\Security\MfaPendingToken;
-use Nowo\AuthKitBundle\Port\AuthRequestContexts;
-use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\ValueObject\AuthRequestContext;
-use Psr\Container\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -40,7 +36,7 @@ use function is_string;
  * - `MfaLoginCompletedEvent`: the second step completed, the kept method is queued;
  * - `kernel.response` (main request): the queued cookie is written when the profile enables it, the same identifier is
  *   still signed in (a sign-in undone before the response writes nothing) and the profile's consent hook allows it.
- *   No hook: never written (fail closed).
+ *   No hook: never written (fail closed); a hook that says no expires a cookie of an earlier consent (audit ZMW-L2).
  *
  * Lives in AuthKit's own namespace, not in a public port (REQ-ARCH-001 rule 3: the host hook sees only
  * {@see AuthRequestContext}). No state of its own: the method travels on the request
@@ -51,13 +47,9 @@ final readonly class LastLoginMethodSubscriber implements EventSubscriberInterfa
     /** The first factors of AuthKit's programmatic sign-ins that are not a sign-in method of the page. */
     private const AUTHENTICATOR_FACTORS = ['form_login', 'login_link'];
 
-    /**
-     * @param ContainerInterface|null $consents profile name => {@see LastLoginMethodConsentInterface} (`login.last_method.consent`)
-     */
     public function __construct(
         private RequestProfileResolver $profiles,
         private LastLoginMethodCookie $cookie = new LastLoginMethodCookie(),
-        private ?ContainerInterface $consents = null,
         private ?TokenStorageInterface $tokens = null,
         private ?RequestStack $requests = null,
     ) {
@@ -80,6 +72,11 @@ final readonly class LastLoginMethodSubscriber implements EventSubscriberInterfa
         $request = $event->getRequest();
         if (!$this->profiles->resolve($request)->lastLoginMethodEnabled()) {
             return;
+        }
+        // Audit ZMW-I5: a method kept for an earlier sign-in whose second step was never completed is dropped; a new
+        // first factor starts over (an MFA completion sets the token itself, it dispatches no LoginSuccessEvent).
+        if ($request->hasSession()) {
+            $request->getSession()->remove(LastLoginMethod::PENDING_SESSION);
         }
         $key = self::methodOf($event);
         if ($key === null) {
@@ -123,7 +120,15 @@ final readonly class LastLoginMethodSubscriber implements EventSubscriberInterfa
             return;
         }
         $profile = $this->profiles->resolve($request);
-        if (!$profile->lastLoginMethodEnabled() || !$this->consented($request, $profile)) {
+        if (!$profile->lastLoginMethodEnabled()) {
+            return;
+        }
+        if (!$this->cookie->consented($request, $profile)) {
+            // Audit ZMW-L2: consent withdrawn (or never given) — a cookie of an earlier consent goes too.
+            if ($this->cookie->present($request, $profile)) {
+                $this->cookie->expire($event->getResponse(), $request, $profile);
+            }
+
             return;
         }
         $this->cookie->write($event->getResponse(), $request, $profile, $queued[0]);
@@ -148,16 +153,5 @@ final readonly class LastLoginMethodSubscriber implements EventSubscriberInterfa
         }
 
         return $event->getPassport()->hasBadge(PasswordCredentials::class) ? LoginMethodKey::PASSWORD : null;
-    }
-
-    private function consented(Request $request, ProfileSettings $profile): bool
-    {
-        if (!$this->consents instanceof ContainerInterface || !$this->consents->has($profile->name)) {
-            return false;
-        }
-        $consent = $this->consents->get($profile->name);
-
-        return $consent instanceof LastLoginMethodConsentInterface
-            && $consent->maySet(AuthRequestContexts::fromRequest($request, $profile->firewall, $profile->name));
     }
 }

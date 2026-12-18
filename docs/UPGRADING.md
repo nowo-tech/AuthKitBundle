@@ -219,6 +219,7 @@ No schema change. New keys, all optional; the defaults keep the sign-in page as 
 | `profiles.<name>.login.alternatives` | `inline` |
 | `profiles.<name>.login.last_method.enabled` | `false` |
 | `profiles.<name>.login.last_method.cookie_name` | `nowo_auth_kit_last_method` |
+| `profiles.<name>.login.last_method.host_prefix` | `true` (`__Host-<cookie_name>` on HTTPS) |
 | `profiles.<name>.login.last_method.ttl` | `15552000` (180 days) |
 | `profiles.<name>.login.last_method.consent` | `~` (cookie never written) |
 | `profiles.<name>.login.last_method.routes.forget` | `/login/last-method/forget`, `nowo_auth_kit_last_method_forget` |
@@ -243,7 +244,13 @@ A host template that overrides `security/login.html.twig` keeps working (`social
 the new options from an override, see the new blocks in [TEMPLATES.md](TEMPLATES.md#context-and-data-blocks).
 `login.last_method.enabled: true` needs `framework.csrf_protection` (the container refuses to compile otherwise) and a
 consent hook to write anything; add the cookie to the privacy policy
-([CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie)).
+([CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie)). On HTTPS the cookie is named
+`__Host-nowo_auth_kit_last_method` (`__Host-<cookie_name>`), on plain HTTP `nowo_auth_kit_last_method`: list the
+name your site uses. Behind a TLS-terminating proxy set `framework.trusted_proxies` / `trusted_headers`, or the
+request is seen as plain HTTP. When a visitor withdraws the consent through the host's own banner or preferences
+page, the host deletes the cookie in that response under both names
+([CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie)); the bundle also expires it on the next sign-in page
+or sign-in.
 
 ## To 2.12.2
 

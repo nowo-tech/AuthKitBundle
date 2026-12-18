@@ -7,7 +7,6 @@ namespace Nowo\AuthKitBundle\Controller;
 use Closure;
 use Nowo\AuthKitBundle\Availability\FeatureAvailability;
 use Nowo\AuthKitBundle\DependencyInjection\LoginConfiguration;
-use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Form\LoginFormType;
 use Nowo\AuthKitBundle\LoginMethod\Controller\LastLoginMethodForgetController;
@@ -24,7 +23,6 @@ use Nowo\AuthKitBundle\PasswordReset\PasswordResetGate;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\QrLogin\QrLoginGate;
-use Nowo\AuthKitBundle\Repository\SamlProviderRepository;
 use Nowo\AuthKitBundle\Repository\SocialLoginCredentialRepository;
 use Nowo\AuthKitBundle\Routing\AuthKitUrlGenerator;
 use Nowo\AuthKitBundle\Security\LoginTarget\LoginTargetPolicy;
@@ -78,7 +76,6 @@ final class LoginController
         private readonly ?WebauthnManager $passkeys = null,
         private readonly ?LoginTargetPolicy $targets = null,
         private readonly LastLoginMethodCookie $lastMethods = new LastLoginMethodCookie(),
-        private readonly ?SamlProviderRepository $samlProviders = null,
         private readonly ?CsrfOnlyFormFactory $csrfForms = null,
     ) {
     }
@@ -176,7 +173,10 @@ final class LoginController
         // The 1.x variables keep every provider; the buttons leave out the one offered as the last sign-in method.
         $socialButtons = $socialProviders;
         $ssoButtons    = $ssoProviders;
-        $lastMethod    = $this->lastMethod($request, $profile, $passkey !== [], $magicLink, $socialButtons, $ssoButtons, $providerLink);
+        // Audit ZMW-L2: the cookie is used only while the host's consent hook allows it; otherwise it is expired below.
+        $lastPresent   = $this->lastMethods->present($request, $profile);
+        $lastConsented = $lastPresent && $this->lastMethods->consented($request, $profile);
+        $lastMethod    = $lastConsented ? $this->lastMethod($request, $profile, $passkey !== [], $magicLink, $socialButtons, $ssoButtons, $providerLink) : null;
         if ($magicLink instanceof Link && ($lastMethod['key'] ?? null) !== LoginMethodKey::MAGIC_LINK) {
             array_unshift($alternatives, $magicLink);
         }
@@ -222,8 +222,11 @@ final class LoginController
 
         $response = new Response($content);
         // 2.7.1: the re-authentication page belongs to a remembered session; like the account list, never cached.
-        // 2.13.0: a page that offers this browser's last sign-in method is not shared from a cache either.
-        if ($reauthenticate || $lastMethod !== null || ($accounts instanceof AccountSwitcherView && !$accounts->isEmpty())) {
+        // 2.13.0: a page that read this browser's last sign-in method cookie is not shared from a cache either.
+        if ($lastPresent && !$lastConsented) {
+            $this->lastMethods->expire($response, $request, $profile);
+        }
+        if ($reauthenticate || $lastPresent || ($accounts instanceof AccountSwitcherView && !$accounts->isEmpty())) {
             // 1.35 (audit EC-I2): the accounts of a shared browser stay out of any cache, like the /accounts chooser.
             $response->setPrivate();
             $response->headers->addCacheControlDirective('no-store');
@@ -257,7 +260,7 @@ final class LoginController
             [$kind, $name] = $provider;
             $link          = $kind === LoginMethodKey::SOCIAL
                 ? $this->takeProvider($social, $name, 'social.continue_with', $providerLink)
-                : ($this->takeProvider($sso, $name, 'sso.continue_with', $providerLink) ?? $this->samlLink($profile, $name));
+                : $this->takeProvider($sso, $name, 'sso.continue_with', $providerLink);
         }
         $offered = match ($kind) {
             LoginMethodKey::PASSKEY  => $passkey,
@@ -294,23 +297,6 @@ final class LoginController
         $credentials = $rest;
 
         return $found instanceof SocialLoginCredential ? $providerLink($found, $label) : null;
-    }
-
-    /**
-     * A SAML provider of the `sso:` hint (2.13.0): enabled and completely set up, with `saml.mode: enabled`.
-     */
-    private function samlLink(ProfileSettings $profile, string $provider): ?ProviderLink
-    {
-        $row = $profile->samlEnabled() && $this->samlProviders instanceof SamlProviderRepository ? $this->samlProviders->findOneByProvider($provider) : null;
-        if (!$row instanceof SamlProvider || !$row->isEnabled() || !$row->isComplete()) {
-            return null;
-        }
-
-        return new ProviderLink(
-            $row->getProvider(),
-            new Label('sso.continue_with', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => $row->getLabel()]),
-            $this->urlGenerator->generate((string) ($profile->saml['routes']['start']['name'] ?? 'nowo_auth_kit_saml_login_start'), ['provider' => $row->getProvider()]),
-        );
     }
 
     /**

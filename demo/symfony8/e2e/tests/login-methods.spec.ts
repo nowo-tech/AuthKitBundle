@@ -8,7 +8,8 @@ import { DEMO_EMAIL, DEMO_PASSWORD, ensureDemoUser } from './helpers';
  * AuthKit 2.13.0 sign-in page (config/packages/nowo_auth_kit.yaml: login.alternatives collapsed, login.last_method on
  * with App\Security\DemoLastMethodConsent): the form and "Forgot password?" stay in view, every other method is inside
  * one native <details>, operable by keyboard and axe-clean in light and dark; the last method (cookie with the method
- * key only, written only with consent) comes first and "Use another method" forgets it.
+ * key only, written and read only with consent; expired once consent is withdrawn) comes first as a secondary button
+ * and "Use another method" forgets it.
  *
  * LOGIN_METHODS_SHOTS=<dir> also writes the light / dark screenshots of the page (LOGIN_METHODS_LAYOUT names them,
  * default collapsed).
@@ -147,6 +148,7 @@ test.describe('AuthKit 2.13 sign-in methods', () => {
 
   test('the last method comes first with a hint, and Use another method forgets it', async ({ page }) => {
     await page.goto('/en/login');
+    await setCookie(page, 'demo_consent', 'preferences');
     await setCookie(page, COOKIE, 'social:gitlab');
     await page.goto('/en/login');
 
@@ -157,6 +159,10 @@ test.describe('AuthKit 2.13 sign-in methods', () => {
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute('aria-describedby', 'nowo-auth-kit-last-method-hint');
     await expect(button).toHaveAttribute('href', /\/login\/social\/gitlab$/);
+    // Audit ZMW-I4: a secondary button; the form's submit stays the only primary action.
+    const submit = page.locator('[data-testid="auth-kit-login"] form button[type="submit"]').first();
+    const background = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect(await button.evaluate(background)).not.toBe(await submit.evaluate(background));
     await expect(page.locator('details[data-testid="auth-kit-login-alternatives"] [data-nowo-auth-kit-provider="gitlab"]')).toHaveCount(0);
     expect(await axe(page)).toEqual([]);
     await expect(page).toHaveURL(/\/en\/login$/);
@@ -168,8 +174,18 @@ test.describe('AuthKit 2.13 sign-in methods', () => {
     await expect(page.locator('details[data-testid="auth-kit-login-alternatives"] [data-nowo-auth-kit-provider="gitlab"]')).toHaveCount(1);
   });
 
+  test('withdrawn consent: no hint and the cookie is expired', async ({ page }) => {
+    await page.goto('/en/login');
+    await setCookie(page, COOKIE, 'social:gitlab');
+    const response = await page.goto('/en/login');
+    await expect(page.locator('[data-testid="auth-kit-last-method"]')).toHaveCount(0);
+    expect(await lastMethodCookie(page)).toBeUndefined();
+    expect(response?.headers()['cache-control']).toContain('no-store');
+  });
+
   test('a tampered or unknown value is ignored', async ({ page }) => {
     await page.goto('/en/login');
+    await setCookie(page, 'demo_consent', 'preferences');
     for (const value of ['social:bitbucket', 'sso:github', 'social:"><img src=x onerror=alert(1)>', DEMO_EMAIL]) {
       await setCookie(page, COOKIE, encodeURIComponent(value));
       await page.goto('/en/login');
@@ -200,6 +216,7 @@ test.describe('AuthKit 2.13 sign-in screenshots', () => {
       if (layout === 'collapsed') {
         await page.locator('details[data-testid="auth-kit-login-alternatives"] > summary').click();
         await shoot(`login-collapsed-open-${theme}`);
+        await setCookie(page, 'demo_consent', 'preferences');
         await setCookie(page, COOKIE, 'social:github');
         await page.goto('/en/login');
         await setTheme(page, theme);

@@ -222,7 +222,7 @@ final class PageContractTest extends PageContractTestCase
     }
 
     /**
-     * 2.13.0 (login.last_method): the method of the last sign-in is a primary button above the disclosure, with the
+     * 2.13.0 (login.last_method): the method of the last sign-in is a secondary button above the disclosure, with the
      * "Last used" hint and "Use another method" (POST form with its CSRF token); it leaves its group.
      */
     public function testLastMethodIsOfferedFirst(): void
@@ -238,9 +238,12 @@ final class PageContractTest extends PageContractTestCase
         self::assertSame('nowo-auth-kit-last-method-hint', $button->attr('aria-describedby'));
         self::assertStringContainsString('nowo-auth-kit-last-method__button', (string) $button->attr('class'));
         self::assertSame('Continue with GitHub', trim($button->text()));
-        // On the primary button the mark sits on its white backdrop, one image, in both themes.
-        self::assertCount(1, $button->filter('img'));
-        self::assertStringContainsString('nowo-auth-kit-providers__mark--on-white', (string) $button->filter('img')->attr('class'));
+        // Audit ZMW-I4: a secondary button (the submit stays the main action); the mark follows the theme like the
+        // other provider buttons (GitHub: the light and the dark image).
+        $submit = $crawler->filter('form button[type="submit"]')->first();
+        self::assertNotSame($submit->attr('class'), $button->attr('class'));
+        self::assertStringNotContainsString((string) $submit->attr('class'), (string) $button->attr('class'));
+        self::assertCount(2, $button->filter('img'));
         $forget = $last->filter('form');
         self::assertSame('post', strtolower((string) $forget->attr('method')));
         self::assertSame('/login/last-method/forget', $forget->attr('action'));

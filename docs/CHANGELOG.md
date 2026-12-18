@@ -152,11 +152,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keyboard-operable, open when one of those methods just failed; its height animation honours reduced motion.
 - **Last sign-in method** (`login.last_method`, off by default): a preference cookie holding only the method key
   (`password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<key>`), `HttpOnly`, `SameSite=Lax`, `Secure` on
-  HTTPS, 180 days by default, written after form login, passkey, magic link, social and SSO (OIDC and SAML) sign-ins,
-  and with two-step verification only once it completes. Written only when the host's
+  HTTPS, 180 days by default, written after form login, passkey, magic link, social and enterprise OIDC sign-ins, and
+  with two-step verification only once it completes (an abandoned second step keeps nothing). SAML sign-ins and
+  invitations, also those accepted with a social provider, write nothing (audit ZMW-I1, I3). On HTTPS it is named
+  `__Host-nowo_auth_kit_last_method` and only that name is trusted, so a sibling sub-domain cannot plant it
+  (`login.last_method.host_prefix`, default on; audit ZMW-L1). Written and read only while the host's
   `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface` (`login.last_method.consent`) allows it; without
-  one, never. The sign-in page validates it against the methods it offers and shows that method first with a *Last
-  used* hint; *Use another method* (CSRF POST) removes it; sign-out keeps it.
+  one, never; when it says no, the sign-in page and the sign-in response expire it (audit ZMW-L2). The sign-in page
+  validates it against the methods it offers and shows that method after the form as a secondary button with a *Last
+  used* hint, never above the submit (audit ZMW-I4); *Use another method* (CSRF POST) removes it; sign-out keeps it.
 - `AuthRequestContext::cookie()`.
 
 ### Changed

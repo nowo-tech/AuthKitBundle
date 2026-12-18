@@ -9,7 +9,6 @@ use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Enum\SocialCallbackFailure;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
 use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
-use Nowo\AuthKitBundle\LoginMethod\LoginMethodKey;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\Port\Internal\SocialCallbackHandlerInterface;
 use Nowo\AuthKitBundle\Port\SocialCallbackStepGate;
@@ -191,8 +190,9 @@ final class SamlLoginController
         }
 
         $rule = SamlProviderPolicy::mfaRule($row, $assertion->authnContextClassRefs);
-        // 2.13.0: a SAML sign-in is an enterprise SSO one (login.last_method).
-        LastLoginMethod::mark($request, LoginMethodKey::sso($provider));
+        // 2.13.0 (audit ZMW-I1): SAML providers are never buttons of the sign-in page, so a SAML sign-in records no
+        // last method (login.last_method): the page could not offer it back.
+        LastLoginMethod::mark($request, null);
         $tokenBefore = $this->security->getToken();
         if ($handler instanceof SocialCallbackHandlerInterface) {
             $response = $this->handled($request, $handler, new SocialCallbackContext($profile, $account, $social, self::NO_TOKENS), $loginUrl, $rule);

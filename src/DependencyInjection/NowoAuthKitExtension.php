@@ -41,7 +41,7 @@ use Nowo\AuthKitBundle\Invitation\Security\InvitationActionPolicyInterface;
 use Nowo\AuthKitBundle\Invitation\Security\InvitationsAccessGuard;
 use Nowo\AuthKitBundle\Invitation\Security\RoleInvitationsAccessChecker;
 use Nowo\AuthKitBundle\Locale\RecipientLocaleResolverInterface;
-use Nowo\AuthKitBundle\LoginMethod\EventSubscriber\LastLoginMethodSubscriber;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodCookie;
 use Nowo\AuthKitBundle\MagicLogin\AdminMagicLinkIssuer;
 use Nowo\AuthKitBundle\Mailer\AlwaysOutboundMailReadyChecker;
 use Nowo\AuthKitBundle\Mailer\OutboundMailReadyCheckerInterface;
@@ -661,10 +661,8 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
                 $consents[$name] = new Reference($id);
             }
         }
-        if ($consents === []) {
-            return;
-        }
-        $container->getDefinition(LastLoginMethodSubscriber::class)->setArgument('$consents', ServiceLocatorTagPass::register($container, $consents));
+        // Always a locator (empty without hooks): the cookie service asks it on write and on the sign-in page.
+        $container->getDefinition(LastLoginMethodCookie::class)->setArgument('$consents', ServiceLocatorTagPass::register($container, $consents));
     }
 
     /**

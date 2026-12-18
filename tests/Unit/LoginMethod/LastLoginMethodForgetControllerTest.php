@@ -35,9 +35,10 @@ final class LastLoginMethodForgetControllerTest extends TestCase
         self::assertSame(Response::HTTP_SEE_OTHER, $response->getStatusCode());
         self::assertSame('/generated/nowo_auth_kit_login', $response->headers->get('Location'));
         $cookies = $response->headers->getCookies();
-        self::assertCount(1, $cookies);
-        self::assertSame(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName());
+        self::assertCount(2, $cookies, 'HTTPS: the __Host- cookie and a plain one (audit ZMW-L1).');
+        self::assertSame(['__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME, LoginConfiguration::DEFAULT_COOKIE_NAME], [$cookies[0]->getName(), $cookies[1]->getName()]);
         self::assertTrue($cookies[0]->isCleared());
+        self::assertTrue($cookies[1]->isCleared());
     }
 
     public function testAForgedPostChangesNothing(): void

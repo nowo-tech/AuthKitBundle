@@ -254,8 +254,9 @@ nowo_auth_kit:
         last_method:
             enabled: false          # remember the method of the last sign-in in a preference cookie
             cookie_name: nowo_auth_kit_last_method
+            host_prefix: true       # on HTTPS the cookie is __Host-<cookie_name>
             ttl: 15552000           # seconds (180 days), 3600..63072000
-            consent: ~              # service id of a LastLoginMethodConsentInterface; ~ = never written
+            consent: ~              # service id of a LastLoginMethodConsentInterface; ~ = never written or read
             routes:
                 forget:
                     path: /login/last-method/forget
@@ -748,9 +749,10 @@ Per profile, every key optional; the defaults render the sign-in page exactly as
 | --- | --- | --- |
 | `login.alternatives` | `inline` | `inline`: passkey, social / SSO buttons and the magic link / QR links on the page, as before. `collapsed`: the identifier, password, remember me and submit stay visible, and so does *Forgot password?* (and *Register*); the passkey button, the social and SSO buttons and the magic link / QR links go inside one native `<details>` (*More ways to sign in*, translated in every bundle locale). It opens on its own when the page shows an error of one of those methods (a refused social / SSO / SAML / passkey sign-in, a social start that failed or was rate-limited), once. No script: keyboard (Tab to the summary, Enter / Space toggles), visible focus ring, and the height animation only for `prefers-reduced-motion: no-preference`. |
 | `login.last_method.enabled` | `false` | Remember the method of the last successful sign-in (see below) and offer it first. Also registers the *Use another method* route. Requires `framework.csrf_protection`. |
-| `login.last_method.cookie_name` | `nowo_auth_kit_last_method` | Cookie name: 1-64 of `A-Z a-z 0-9 _ . -`. |
+| `login.last_method.cookie_name` | `nowo_auth_kit_last_method` | Base cookie name: 1-64 of `A-Z a-z 0-9 _ . -`. |
+| `login.last_method.host_prefix` | `true` | On an HTTPS request the cookie is named `__Host-<cookie_name>` (the browser then only accepts it with `Secure`, `Path=/` and no `Domain`, so a sibling sub-domain or a plain-HTTP answer cannot plant it), and only that name is trusted there. Plain HTTP keeps the plain name. `false`: always the plain name. |
 | `login.last_method.ttl` | `15552000` (180 days) | Cookie lifetime in seconds, 3600..63072000; renewed by each sign-in. |
-| `login.last_method.consent` | `~` | Service id of a `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface`. `~`: the cookie is **never** written (fail closed), whatever `enabled` says. |
+| `login.last_method.consent` | `~` | Service id of a `Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface`. `~`: the cookie is **never** written nor used (fail closed), whatever `enabled` says. |
 | `login.last_method.routes.forget` | `{path: /login/last-method/forget, name: nowo_auth_kit_last_method_forget}` | The POST route of *Use another method*. |
 
 ```yaml
@@ -775,22 +777,30 @@ the e-mail, the user id or anything else about the account:
 | `passkey` | passkey (webauthn) |
 | `magic_link` | magic link (login link) |
 | `social:<provider>` | social OAuth2 / OpenID Connect provider, e.g. `social:github` |
-| `sso:<key>` | organization sign-in: enterprise OIDC credential or SAML provider, e.g. `sso:acme` |
+| `sso:<key>` | organization sign-in with an enterprise OIDC credential, e.g. `sso:acme` (SAML providers are never buttons of the page, so a SAML sign-in records nothing) |
 
-- Attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, `Secure` when the request is HTTPS
-  (`Request::isSecure()`, so behind a proxy configure `framework.trusted_proxies` / `trusted_headers`), `Expires` = now +
-  `ttl`.
+- Name: `__Host-nowo_auth_kit_last_method` on HTTPS, `nowo_auth_kit_last_method` on plain HTTP (with
+  `cookie_name`: `__Host-<cookie_name>` / `<cookie_name>`; `host_prefix: false`: always the plain name). On HTTPS only
+  the `__Host-` cookie is trusted: a plain one (planted by a sibling sub-domain or a plain-HTTP answer) is ignored and
+  expired.
+- Attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, `Secure` when the request is HTTPS, `Expires` = now +
+  `ttl`. HTTPS is `Request::isSecure()`: behind a TLS-terminating proxy or load balancer configure
+  `framework.trusted_proxies` and `trusted_headers` (`x-forwarded-proto`), or the application sees plain HTTP and the
+  cookie keeps its plain name without `Secure`.
 - Written on the response of the sign-in, only after the sign-in really stands (the signed-in identifier is checked at
   response time, so a sign-in a later step undid writes nothing). With two-step verification it is written when the
-  second step completes, not before. QR approvals, registration, invitations and remember-me sessions write nothing.
-- Written only when the consent hook answers `true` for that request (below). No hook: never.
+  second step completes, not before (a second step abandoned and started again keeps nothing). QR approvals,
+  registration, invitations (also those accepted with a social provider), SAML and remember-me sessions write nothing.
+- Written, and used on the sign-in page, only while the consent hook answers `true` for that request (below). No hook:
+  never. When it answers `false` the cookie is ignored and expired in that response (the sign-in page and every sign-in
+  response).
 - Sign-out keeps it (it is a preference of the browser, like a remembered language). *Use another method* removes it.
 - On the sign-in page it is read server-side and **validated**: the exact key shape, then against what this page of
   this profile offers right now (an enabled, listed provider of that kind; passkey sign-in on; magic link on). Anything
-  else is ignored. A valid method is shown as the primary button after the form, with a *Last used* hint, and leaves
+  else is ignored. A valid method is shown as a secondary button after the form (the submit stays the main action), with a *Last used* hint, and leaves
   its group; the rest stays where `alternatives` puts it. `password` adds nothing (the form is already first). Nothing
-  ever redirects on its own, and the page never says whether an account exists. A page that shows a last method is sent
-  `Cache-Control: private, no-store`.
+  ever redirects on its own, and the page never says whether an account exists. A sign-in page whose request carries
+  the cookie (under either name) is sent `Cache-Control: private, no-store`.
 - *Use another method* is a POST form with its own CSRF token (`nowo_auth_kit_last_method_forget.<profile>`), answered
   with a 303 to the sign-in page. A POST rather than a GET link, so no prefetch, crawler or cross-site image can change
   the browser's preference; a forged token only redirects.
@@ -815,11 +825,21 @@ final class PreferencesCookieConsent implements LastLoginMethodConsentInterface
 headers, the session reader and, since 2.13.0, `cookie(string $name): ?string`. The service is looked up lazily per
 profile; it must keep no per-request state (FrankenPHP worker mode).
 
+**Consent withdrawn.** The bundle expires the cookie the next time the visitor opens the sign-in page or signs in.
+When the visitor withdraws the consent elsewhere (the host's cookie banner or preferences page), the host deletes
+it in that response: both `__Host-nowo_auth_kit_last_method` (`Secure`, `Path=/`, no `Domain`) and
+`nowo_auth_kit_last_method` (`Path=/`), or the names of its `cookie_name`. For example:
+
+```php
+$response->headers->clearCookie('__Host-nowo_auth_kit_last_method', '/', null, true, true, 'lax');
+$response->headers->clearCookie('nowo_auth_kit_last_method', '/', null, $request->isSecure(), true, 'lax');
+```
+
 For the privacy / cookie policy:
 
 | Name | Purpose | Value | Lifetime | Type |
 | --- | --- | --- | --- | --- |
-| `nowo_auth_kit_last_method` (or `login.last_method.cookie_name`) | Remembers which sign-in method this browser used last, to offer it first on the sign-in page | One of `password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<organization>`; no personal identifier | 180 days (`login.last_method.ttl`), renewed at each sign-in; removed by *Use another method* | First-party, HttpOnly, preference (set only with the visitor's consent, through the host's hook) |
+| `__Host-nowo_auth_kit_last_method` on HTTPS, `nowo_auth_kit_last_method` on plain HTTP (or `login.last_method.cookie_name`) | Remembers which sign-in method this browser used last, to offer it first on the sign-in page | One of `password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<organization>`; no personal identifier | 180 days (`login.last_method.ttl`), renewed at each sign-in; removed by *Use another method* and when consent is withdrawn | First-party, HttpOnly, preference (set only with the visitor's consent, through the host's hook) |
 
 ## OpenID Connect providers (oidc)
 

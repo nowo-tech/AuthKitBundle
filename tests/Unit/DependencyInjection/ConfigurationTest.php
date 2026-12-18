@@ -484,6 +484,7 @@ final class ConfigurationTest extends TestCase
             'last_method'  => [
                 'enabled'     => false,
                 'cookie_name' => 'nowo_auth_kit_last_method',
+                'host_prefix' => true,
                 'ttl'         => 15_552_000,
                 'consent'     => null,
                 'routes'      => ['forget' => ['path' => '/login/last-method/forget', 'name' => 'nowo_auth_kit_last_method_forget']],

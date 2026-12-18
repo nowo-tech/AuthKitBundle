@@ -104,7 +104,7 @@ final class LastLoginMethodSubscriberTest extends TestCase
 
         $cookies = $response->headers->getCookies();
         self::assertCount(1, $cookies);
-        self::assertSame(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName());
+        self::assertSame('__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName(), 'HTTPS: the __Host- name (audit ZMW-L1).');
         self::assertSame('password', $cookies[0]->getValue(), 'Only the method key: no e-mail, no user id.');
         self::assertStringNotContainsString(self::USER, (string) $cookies[0]);
         self::assertTrue($cookies[0]->isHttpOnly());
@@ -144,7 +144,7 @@ final class LastLoginMethodSubscriberTest extends TestCase
     {
         $tokens  = $this->tokens();
         $request = Request::create('/login', 'POST');
-        $sub     = new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie(), new ServiceLocator(['default' => static fn (): object => new stdClass()]), $tokens);
+        $sub     = new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie(new ServiceLocator(['default' => static fn (): object => new stdClass()])), $tokens);
 
         $sub->onLoginSuccess($this->event($request, $this->createStub(AuthenticatorInterface::class), true, $tokens->getToken()));
 
@@ -156,7 +156,7 @@ final class LastLoginMethodSubscriberTest extends TestCase
         $tokens  = $this->tokens();
         $request = Request::create('/login', 'POST');
         $seen    = [];
-        $sub     = new LastLoginMethodSubscriber(ProfileRegistryFactory::requestResolver(TestUser::class), new LastLoginMethodCookie(), $this->consent(true, $seen), $tokens);
+        $sub     = new LastLoginMethodSubscriber(ProfileRegistryFactory::requestResolver(TestUser::class), new LastLoginMethodCookie($this->consent(true, $seen)), $tokens);
 
         $sub->onLoginSuccess($this->event($request, $this->createStub(AuthenticatorInterface::class), true, $tokens->getToken()));
         self::assertFalse($request->attributes->has(LastLoginMethod::QUEUED_ATTRIBUTE));
@@ -284,10 +284,48 @@ final class LastLoginMethodSubscriberTest extends TestCase
     {
         $request = Request::create('/login', 'POST');
         $seen    = [];
-        $sub     = new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie(), $this->consent(true, $seen));
+        $sub     = new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie($this->consent(true, $seen)));
         LastLoginMethod::queue($request, 'magic_link', self::USER);
 
         self::assertSame('magic_link', $this->respond($sub, $request)->headers->getCookies()[0]->getValue());
+    }
+
+    /**
+     * Audit ZMW-L2: a sign-in after the consent was withdrawn expires the cookie of the earlier consent (both names).
+     */
+    public function testWithdrawnConsentExpiresTheExistingCookieAtSignIn(): void
+    {
+        $tokens  = $this->tokens();
+        $request = Request::create('https://app.example.com/login', 'POST', cookies: ['__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME => 'passkey']);
+        $seen    = [];
+        $sub     = $this->subscriber($tokens, $this->consent(false, $seen));
+
+        $sub->onLoginSuccess($this->event($request, $this->createStub(AuthenticatorInterface::class), true, $tokens->getToken()));
+        $cookies = $this->respond($sub, $request)->headers->getCookies();
+
+        self::assertCount(2, $cookies);
+        foreach ($cookies as $cookie) {
+            self::assertTrue($cookie->isCleared());
+        }
+        self::assertSame(['__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME, LoginConfiguration::DEFAULT_COOKIE_NAME], [$cookies[0]->getName(), $cookies[1]->getName()]);
+    }
+
+    /**
+     * Audit ZMW-I5: a method kept for an abandoned second step is dropped by the next first factor.
+     */
+    public function testANewSignInDropsTheMethodOfAnAbandonedSecondStep(): void
+    {
+        $tokens  = $this->tokens();
+        $request = Request::create('/login', 'POST');
+        $request->setSession($session = new Session(new MockArraySessionStorage()));
+        $session->set(LastLoginMethod::PENDING_SESSION, 'passkey');
+        $seen = [];
+
+        // A QR approval names no method: nothing is kept for a later MFA completion.
+        MfaFirstFactor::mark($request, 'qr');
+        $this->subscriber($tokens, $this->consent(true, $seen))->onLoginSuccess($this->event($request, $this->createStub(AuthenticatorInterface::class), false, $tokens->getToken()));
+
+        self::assertFalse($session->has(LastLoginMethod::PENDING_SESSION));
     }
 
     /**
@@ -295,7 +333,7 @@ final class LastLoginMethodSubscriberTest extends TestCase
      */
     private function subscriber(TokenStorage $tokens, ?ServiceLocator $consents, ?RequestStack $requests = null): LastLoginMethodSubscriber
     {
-        return new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie(), $consents, $tokens, $requests);
+        return new LastLoginMethodSubscriber($this->resolver(), new LastLoginMethodCookie($consents), $tokens, $requests);
     }
 
     private function resolver(): RequestProfileResolver

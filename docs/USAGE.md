@@ -241,8 +241,10 @@ Two options, both per profile and both off by default, shape the login page with
   motion. When the page shows an error of one of those methods it renders open.
 - `login.last_method` remembers, in a preference cookie that holds only the method key (`password`, `passkey`,
   `magic_link`, `social:<provider>`, `sso:<organization>`), how this browser signed in last, and shows that method as
-  the primary button after the form with a *Last used* hint. *Use another method* forgets it. The cookie is written only
-  when the host's consent hook (`LastLoginMethodConsentInterface`) allows it; without a hook it is never written. The
+  a secondary button after the form with a *Last used* hint (the submit stays the main action). *Use another method*
+  forgets it. On HTTPS the cookie is `__Host-nowo_auth_kit_last_method`. It is written and used only while the host's
+  consent hook (`LastLoginMethodConsentInterface`) allows it; without a hook never; when the hook says no, the bundle
+  expires it, and the host deletes it when the visitor withdraws consent elsewhere. The
   privacy-policy entry and the full cookie specification are in
   [CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie).
 
@@ -254,7 +256,7 @@ Layout of the collapsed page:
 [x] Remember me
 [        Sign in        ]
   Last used                         <- only with a remembered method
-[ (mark) Continue with GitLab ]     <- primary button
+[ (mark) Continue with GitLab ]     <- secondary button, as wide as Sign in
   Use another method
 > More ways to sign in              <- <details>, closed unless one of its methods failed
     Sign in with a passkey / Organization buttons / Social buttons / Magic link / QR

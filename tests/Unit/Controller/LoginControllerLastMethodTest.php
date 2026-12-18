@@ -7,14 +7,13 @@ namespace Nowo\AuthKitBundle\Tests\Unit\Controller;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\AuthKitBundle\Controller\LoginController;
 use Nowo\AuthKitBundle\DependencyInjection\LoginConfiguration;
-use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Form\LoginFormType;
 use Nowo\AuthKitBundle\Form\PasswordFieldTypeResolver;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodConsentInterface;
 use Nowo\AuthKitBundle\LoginMethod\LastLoginMethodCookie;
 use Nowo\AuthKitBundle\MagicLogin\MagicLoginGate;
 use Nowo\AuthKitBundle\PasswordReset\PasswordResetGate;
 use Nowo\AuthKitBundle\QrLogin\QrLoginGate;
-use Nowo\AuthKitBundle\Repository\SamlProviderRepository;
 use Nowo\AuthKitBundle\Repository\SocialLoginCredentialRepository;
 use Nowo\AuthKitBundle\Security\RegistrationGate;
 use Nowo\AuthKitBundle\SocialLogin\SocialLoginGate;
@@ -22,18 +21,17 @@ use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use Nowo\AuthKitBundle\Tests\Support\AuthPageFixtures;
 use Nowo\AuthKitBundle\Tests\Support\FormKitTestSupport;
 use Nowo\AuthKitBundle\Tests\Support\ProfileRegistryFactory;
-use Nowo\AuthKitBundle\Tests\Support\Saml\SamlProviders;
 use Nowo\AuthKitBundle\Tests\Unit\Support\AuthKitTestUrlGenerator;
-use Nowo\AuthKitBundle\View\ProviderLink;
 use Nowo\FormKitBundle\Form\FormTypeMap;
 use Nowo\FormKitBundle\Form\Type\CsrfOnlyType;
 use Nowo\UiKitBundle\View\Link;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Form\Extension\Csrf\CsrfExtension;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\Forms;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
@@ -41,8 +39,8 @@ use Symfony\Component\Validator\Validation;
 use Twig\Environment;
 
 /**
- * 2.13.0: the remembered method of the login page: the magic link, and an `sso:` key that names a SAML provider (offered
- * only when SAML is on and the provider is enabled and completely set up).
+ * 2.13.0: the remembered method of the login page: the magic link; never a SAML provider (audit ZMW-I1); only with the
+ * host's consent, else the cookie is expired (audit ZMW-L2).
  */
 final class LoginControllerLastMethodTest extends TestCase
 {
@@ -62,36 +60,38 @@ final class LoginControllerLastMethodTest extends TestCase
         self::assertNull($this->render('magic_link')['last_method']);
     }
 
-    public function testSsoKeyOfACompleteSamlProvider(): void
+    /**
+     * Audit ZMW-I1: SAML providers are never buttons of the page, so an `sso:` key that names one is not offered.
+     */
+    public function testSsoKeyOfASamlProviderIsNotOffered(): void
     {
-        $context = $this->render('sso:acme', ['saml' => ['mode' => 'enabled']], SamlProviders::acme());
-
-        self::assertSame('sso', $context['last_method']['kind']);
-        self::assertInstanceOf(ProviderLink::class, $context['last_method']['link']);
-        self::assertSame('acme', $context['last_method']['link']->provider);
-        self::assertSame('/generated/nowo_auth_kit_saml_login_start', $context['last_method']['link']->href);
+        self::assertNull($this->render('sso:acme', ['saml' => ['mode' => 'enabled']])['last_method']);
     }
 
     /**
-     * @return iterable<string, array{0: array<string, mixed>, 1: bool, 2: bool}>
+     * Audit ZMW-L2: the cookie is used only while the hook allows it; otherwise it is ignored and expired, and the page
+     * that read it is never cached.
      */
-    public static function unusableSaml(): iterable
+    public function testWithoutConsentTheCookieIsIgnoredAndExpired(): void
     {
-        yield 'saml off' => [[], true, true];
-        yield 'provider disabled' => [['saml' => ['mode' => 'enabled']], false, true];
-        yield 'provider not set up' => [['saml' => ['mode' => 'enabled']], true, false];
+        [$context, $response] = $this->renderWithResponse('magic_link', ['magic_login' => ['mode' => 'enabled']], false);
+
+        self::assertNull($context['last_method']);
+        $cookies = $response->headers->getCookies();
+        self::assertCount(1, $cookies);
+        self::assertSame(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName());
+        self::assertTrue($cookies[0]->isCleared());
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
     }
 
-    /**
-     * @param array<string, mixed> $overrides
-     */
-    #[DataProvider('unusableSaml')]
-    public function testSsoKeyOfAnUnusableSamlProviderIsIgnored(array $overrides, bool $enabled, bool $complete): void
+    public function testAReadCookieKeepsThePagePrivateEvenWhenNotOffered(): void
     {
-        $row = $complete ? SamlProviders::acme() : (new SamlProvider())->setProvider('acme')->setLabel('Acme');
-        $row->setEnabled($enabled);
+        [$context, $response] = $this->renderWithResponse('password', [], true);
 
-        self::assertNull($this->render('sso:acme', $overrides, $row)['last_method']);
+        self::assertNull($context['last_method']);
+        self::assertSame([], $response->headers->getCookies());
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
 
     /**
@@ -99,7 +99,17 @@ final class LoginControllerLastMethodTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function render(string $cookie, array $overrides = [], ?object $samlRow = null): array
+    private function render(string $cookie, array $overrides = []): array
+    {
+        return $this->renderWithResponse($cookie, $overrides, true)[0];
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     *
+     * @return array{0: array<string, mixed>, 1: Response}
+     */
+    private function renderWithResponse(string $cookie, array $overrides, bool $consent): array
     {
         $overrides += ['login' => ['alternatives' => 'collapsed', 'last_method' => ['enabled' => true]]];
         $registry    = ProfileRegistryFactory::single(TestUser::class, $overrides);
@@ -114,8 +124,8 @@ final class LoginControllerLastMethodTest extends TestCase
         $authenticationUtils->method('getLastUsername')->willReturn('');
         $credentials = $this->createStub(SocialLoginCredentialRepository::class);
         $credentials->method('findEnabledOrdered')->willReturn([]);
-        $saml = $this->createStub(SamlProviderRepository::class);
-        $saml->method('findOneByProvider')->willReturn($samlRow);
+        $hook = $this->createStub(LastLoginMethodConsentInterface::class);
+        $hook->method('maySet')->willReturn($consent);
 
         $captured = [];
         $twig     = $this->createStub(Environment::class);
@@ -140,11 +150,10 @@ final class LoginControllerLastMethodTest extends TestCase
             new QrLoginGate($registry),
             $credentials,
             ProfileRegistryFactory::requestResolver(TestUser::class, $overrides),
-            lastMethods: new LastLoginMethodCookie(),
-            samlProviders: $saml,
+            lastMethods: new LastLoginMethodCookie(new ServiceLocator(['default' => static fn (): LastLoginMethodConsentInterface => $hook])),
         );
-        $controller->login(Request::create('/login', cookies: [LoginConfiguration::DEFAULT_COOKIE_NAME => $cookie]));
+        $response = $controller->login(Request::create('/login', cookies: [LoginConfiguration::DEFAULT_COOKIE_NAME => $cookie]));
 
-        return $captured;
+        return [$captured, $response];
     }
 }

@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use InvalidArgumentException;
 use Nowo\AuthKitBundle\Controller\InvitationAcceptController;
+use Nowo\AuthKitBundle\DependencyInjection\LoginConfiguration;
 use Nowo\AuthKitBundle\Entity\Invitation;
 use Nowo\AuthKitBundle\Entity\SocialLoginAccount;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
@@ -20,6 +21,7 @@ use Nowo\AuthKitBundle\Invitation\InvitationManager;
 use Nowo\AuthKitBundle\Invitation\InvitationOutcome;
 use Nowo\AuthKitBundle\Invitation\InvitationRefusal;
 use Nowo\AuthKitBundle\Invitation\InvitationRequest;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\RequestProfileResolver;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
@@ -41,6 +43,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\BrowserKit\Cookie as BrowserCookie;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -445,6 +448,7 @@ final class InvitationFollowupsKernelTest extends WebTestCase
     public function testSocialAcceptanceFromTheAcceptPage(): void
     {
         $url = $this->inviteLink('new.person@example.com', ['organization' => 'acme'], ['ROLE_EDITOR']);
+        $this->client->getCookieJar()->set(new BrowserCookie('consent', 'preferences'));
         $this->open($url);
         $state = $this->startSocial();
 
@@ -463,6 +467,11 @@ final class InvitationFollowupsKernelTest extends WebTestCase
         self::assertCount(1, $accepted);
         self::assertFalse($accepted[0]->existingAccount);
         self::assertCount(1, $this->hooks()->registered);
+        // Audit ZMW-I3: accepting an invitation records no last sign-in method (login.last_method is on here).
+        foreach ($this->client->getResponse()->headers->getCookies() as $cookie) {
+            self::assertStringNotContainsString(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookie->getName(), (string) $cookie);
+        }
+        self::assertNull(LastLoginMethod::queued($this->client->getRequest()));
     }
 
     /**

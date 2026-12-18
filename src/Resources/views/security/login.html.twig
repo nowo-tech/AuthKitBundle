@@ -16,7 +16,8 @@
     nowo_auth_kit_alternatives), open when alternatives_open (the page shows an error of one of them); page.links keeps
     forgot password and register. `inline` renders as before.
   - last_method (login.last_method): null, or {key, kind (passkey | magic_link | social | sso), link, forget_form}: the
-    method of this browser's last sign-in as a primary button with a "Last used" hint, and "Use another method" (POST,
+    method of this browser's last sign-in as a secondary button (never above the form's own submit, audit ZMW-I4)
+    with a "Last used" hint, and "Use another method" (POST,
     CSRF) that forgets it (block nowo_auth_kit_last_method). That method leaves its group.
 #}
 {% extends '@NowoAuthKitBundle/security/_auth_page.html.twig' %}
@@ -37,20 +38,19 @@
     {% endif %}
 {% endblock %}
 
-{#- 2.13.0: the method of this browser's last sign-in, first, as the primary action after the form. -#}
+{#- 2.13.0: the method of this browser's last sign-in, after the form, as a secondary button (the form's submit stays the main action). -#}
 {% block nowo_auth_kit_last_method %}
     {% if last_method|default(null) %}
         {% set _b = 'NowoAuthKitBundle' %}
         <div class="nowo-auth-kit-last-method" data-nowo-auth-kit-region="last-method" data-nowo-auth-kit-last-method="{{ last_method.key }}" data-testid="auth-kit-last-method">
             <p class="{{ nowo_ui_class('muted', page.bundle) }} nowo-auth-kit-last-method__hint" id="nowo-auth-kit-last-method-hint">{{ 'login.last_method.hint'|trans({}, _b) }}</p>
             {% if last_method.kind == 'passkey' %}
-                {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true, primary: true, described_by: 'nowo-auth-kit-last-method-hint'}) }}
+                {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true, described_by: 'nowo-auth-kit-last-method-hint'}) }}
             {% else %}
                 {% set _link = last_method.link %}
-                <a class="{{ nowo_ui_class('btn_primary', page.bundle) }} nowo-auth-kit-providers__button nowo-auth-kit-last-method__button" href="{{ _link.href }}" aria-describedby="nowo-auth-kit-last-method-hint"{% if _link.provider is defined %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
+                <a class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button nowo-auth-kit-last-method__button" href="{{ _link.href }}" aria-describedby="nowo-auth-kit-last-method-hint"{% if _link.provider is defined %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
                     {%- if _link.mark|default(null) -%}
-                        {#- On a primary-coloured button every mark sits on its white backdrop (brand colours stay on white). -#}
-                        {{- include('@NowoAuthKitBundle/security/_provider_mark.html.twig', {mark: _link.mark, on_white: true}, false) -}}
+                        {{- include('@NowoAuthKitBundle/security/_provider_mark.html.twig', {mark: _link.mark}, false) -}}
                     {%- endif -%}
                     <span class="nowo-auth-kit-providers__label">{{ _link.label|nowo_ui_trans }}</span>
                 </a>

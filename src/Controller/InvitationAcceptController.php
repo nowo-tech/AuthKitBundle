@@ -19,6 +19,7 @@ use Nowo\AuthKitBundle\Invitation\InvitationAcceptor;
 use Nowo\AuthKitBundle\Invitation\InvitationRefusal;
 use Nowo\AuthKitBundle\Invitation\InvitationSnapshot;
 use Nowo\AuthKitBundle\Invitation\InvitationTokens;
+use Nowo\AuthKitBundle\LoginMethod\LastLoginMethod;
 use Nowo\AuthKitBundle\Mfa\MfaFirstFactor;
 use Nowo\AuthKitBundle\NowoAuthKitBundle;
 use Nowo\AuthKitBundle\Port\Internal\SocialCallbackHandlerInterface;
@@ -431,6 +432,9 @@ final class InvitationAcceptController implements SocialCallbackHandlerInterface
 
         $login  = $this->urlGenerator->generate($profile->routes['login']['name']);
         $target = $profile->loginSuccessRoute !== null ? $this->urlGenerator->generate($profile->loginSuccessRoute) : $login;
+        // 2.13.0 (audit ZMW-I3): accepting an invitation records no last sign-in method, even though the social
+        // callback that carried it named its provider (login.last_method).
+        LastLoginMethod::mark($request, null);
 
         return $this->security->login($user, $this->loginAuthenticator->nameForAccountFlow($profile->firewall), $profile->firewall) ?? $this->redirect($target);
     }

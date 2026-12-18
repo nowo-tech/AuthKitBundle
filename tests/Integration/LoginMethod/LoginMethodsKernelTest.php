@@ -130,6 +130,7 @@ final class LoginMethodsKernelTest extends WebTestCase
 
     public function testForgedForgetKeepsTheCookie(): void
     {
+        $this->client->getCookieJar()->set(new Cookie('consent', 'preferences'));
         $this->client->getCookieJar()->set(new Cookie(self::COOKIE, 'social:github'));
         $crawler = $this->client->request('GET', '/login');
         $this->client->submit($crawler->filter('[data-testid="auth-kit-last-method"] form')->form(['csrf_only[_token]' => 'forged']));
@@ -158,12 +159,79 @@ final class LoginMethodsKernelTest extends WebTestCase
     #[DataProvider('ignoredValues')]
     public function testATamperedOrStaleValueIsIgnored(string $value): void
     {
+        $this->client->getCookieJar()->set(new Cookie('consent', 'preferences'));
         $this->client->getCookieJar()->set(new Cookie(self::COOKIE, $value));
         $crawler = $this->client->request('GET', '/login');
 
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
         self::assertStringNotContainsString('<script>alert(1)', (string) $this->client->getResponse()->getContent());
+    }
+
+    /**
+     * Audit ZMW-L2: consent withdrawn while the cookie exists — the page shows no hint and expires it (never cached).
+     */
+    public function testWithdrawnConsentIgnoresAndExpiresTheCookieOnTheLoginPage(): void
+    {
+        $this->client->getCookieJar()->set(new Cookie(self::COOKIE, 'social:github'));
+        $crawler = $this->client->request('GET', '/login');
+
+        self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
+        self::assertCount(1, $crawler->filter('details [data-nowo-auth-kit-provider="github"]'));
+        self::assertTrue($this->cookie()?->isCleared());
+        $cache = (string) $this->client->getResponse()->headers->get('Cache-Control');
+        self::assertStringContainsString('no-store', $cache);
+        self::assertStringContainsString('private', $cache);
+    }
+
+    /**
+     * Audit ZMW-L2: a sign-in after the consent was withdrawn expires the cookie of the earlier consent.
+     */
+    public function testWithdrawnConsentExpiresTheCookieAtSignIn(): void
+    {
+        $this->client->getCookieJar()->set(new Cookie(self::COOKIE, 'social:github'));
+        $crawler = $this->client->request('GET', '/login');
+        $this->client->getCookieJar()->set(new Cookie(self::COOKIE, 'social:github'));
+        $this->client->submit($crawler->filter('[data-nowo-ui-region="form"]')->form([
+            'login_form[_username]' => 'ada@example.com',
+            'login_form[_password]' => 'old-password-123',
+        ]));
+
+        self::assertResponseRedirects('/home');
+        self::assertTrue($this->cookie()?->isCleared());
+    }
+
+    /**
+     * Audit ZMW-L1: on HTTPS the cookie is written and read as `__Host-<name>`; a planted plain cookie is ignored.
+     */
+    public function testOnHttpsTheCookieIsHostPrefixedAndAPlantedPlainOneIsIgnored(): void
+    {
+        $this->client->setServerParameter('HTTPS', 'on');
+        $this->client->getCookieJar()->set(new Cookie('consent', 'preferences', null, '/', 'localhost', true));
+        $this->client->getCookieJar()->set(new Cookie(self::COOKIE, 'social:github', null, '/', 'localhost', true));
+        $crawler = $this->client->request('GET', 'https://localhost/login');
+        self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'), 'A plain cookie is not trusted on HTTPS.');
+
+        $this->client->submit($crawler->filter('[data-nowo-ui-region="form"]')->form([
+            'login_form[_username]' => 'ada@example.com',
+            'login_form[_password]' => 'old-password-123',
+        ]));
+        $written = null;
+        foreach ($this->client->getResponse()->headers->getCookies() as $cookie) {
+            if ($cookie->getName() === '__Host-' . self::COOKIE) {
+                $written = $cookie;
+            }
+        }
+        self::assertInstanceOf(ResponseCookie::class, $written);
+        self::assertSame('password', $written->getValue());
+        self::assertTrue($written->isSecure());
+        self::assertSame('/', $written->getPath());
+        self::assertNull($written->getDomain());
+
+        $this->client->request('GET', 'https://localhost/logout');
+        $this->client->getCookieJar()->set(new Cookie('__Host-' . self::COOKIE, 'social:github', null, '/', 'localhost', true));
+        $crawler = $this->client->request('GET', 'https://localhost/login');
+        self::assertSame('/login/social/github', $crawler->filter('[data-testid="auth-kit-last-method"] a')->attr('href'));
     }
 
     public function testARefusedSocialSignInOpensTheDisclosureOnce(): void
