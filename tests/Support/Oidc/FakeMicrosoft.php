@@ -28,8 +28,14 @@ final class FakeMicrosoft
     /** @var list<string> */
     public array $requests = [];
 
-    /** @var array<string, mixed> merged into the signing key's JWK (e.g. its own `issuer`) */
+    /** Kid of the consumer-tenant key, which names the consumer issuer as Microsoft's consumer keys do (2.13.0). */
+    public const CONSUMER_KID = 'ms-consumer-key';
+
+    /** @var array<string, mixed> merged into the work signing key's JWK (`ms-key`, e.g. its own `issuer`) */
     public array $jwk = [];
+
+    /** false: the key set has no consumer key (audit ZMV-v I1: a consumer token then has no key to verify it) */
+    public bool $consumerKeys = true;
 
     public function __construct(public int $now)
     {
@@ -45,7 +51,12 @@ final class FakeMicrosoft
             return new MockResponse('{}', ['http_code' => 404]);
         }
 
-        return new MockResponse(json_encode(['keys' => [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'] + $this->jwk)]], JSON_THROW_ON_ERROR));
+        $keys = [TestKeys::jwk(TestKeys::rsa(), 'ms-key', ['use' => 'sig'] + $this->jwk)];
+        if ($this->consumerKeys) {
+            $keys[] = TestKeys::jwk(TestKeys::rsa(), self::CONSUMER_KID, ['use' => 'sig', 'issuer' => sprintf(MicrosoftEmailVerifier::ISSUER_FORMAT, MicrosoftEmailVerifier::CONSUMER_TENANT)]);
+        }
+
+        return new MockResponse(json_encode(['keys' => $keys], JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -71,6 +82,8 @@ final class FakeMicrosoft
             }
         }
 
-        return TestKeys::sign(array_merge(['alg' => 'RS256', 'kid' => 'ms-key', 'typ' => 'JWT'], $header), $claims, $key ?? TestKeys::rsa());
+        $kid = $tenant === MicrosoftEmailVerifier::CONSUMER_TENANT ? self::CONSUMER_KID : 'ms-key';
+
+        return TestKeys::sign(array_merge(['alg' => 'RS256', 'kid' => $kid, 'typ' => 'JWT'], $header), $claims, $key ?? TestKeys::rsa());
     }
 }

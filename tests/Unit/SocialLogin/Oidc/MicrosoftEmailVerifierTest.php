@@ -110,6 +110,15 @@ final class MicrosoftEmailVerifierTest extends TestCase
         self::assertSame(['email' => 'ada@example.com', 'verified' => true], $this->verify($this->microsoft->idToken(claims: ['xms_edov' => true])));
     }
 
+    /** 2.13.0 (audit ZMV-v, I1): a work-tenant key without `issuer` still signs work tokens, never a consumer token. */
+    public function testAKeyWithoutIssuerDoesNotSignAConsumerToken(): void
+    {
+        $this->microsoft->consumerKeys = false;
+        $token                         = $this->microsoft->idToken(MicrosoftEmailVerifier::CONSUMER_TENANT);
+
+        self::assertNull($this->verify($token));
+    }
+
     public function testAMemberWithEdovIsVerified(): void
     {
         $token = $this->microsoft->idToken(claims: ['xms_edov' => true, 'acct' => 0, 'idp' => self::WORK_ISSUER]);
@@ -125,7 +134,8 @@ final class MicrosoftEmailVerifierTest extends TestCase
         // ZMV-L1: the multi-tenant key set mixes Entra keys and consumer-only keys.
         yield 'consumer-only key, work token' => ['https://login.microsoftonline.com/' . MicrosoftEmailVerifier::CONSUMER_TENANT . '/v2.0', FakeMicrosoft::WORK_TENANT, false];
         yield 'Entra key, work token' => ['https://login.microsoftonline.com/{tenantid}/v2.0', FakeMicrosoft::WORK_TENANT, true];
-        yield 'Entra key, consumer token' => ['https://login.microsoftonline.com/{tenantid}/v2.0', MicrosoftEmailVerifier::CONSUMER_TENANT, true];
+        // 2.13.0 (audit ZMV-v, I1): the consumer `tid` would fill a work key's `{tenantid}` in; only a consumer key signs.
+        yield 'Entra key, consumer token' => ['https://login.microsoftonline.com/{tenantid}/v2.0', MicrosoftEmailVerifier::CONSUMER_TENANT, false];
         yield 'consumer-only key, consumer token' => ['https://login.microsoftonline.com/' . MicrosoftEmailVerifier::CONSUMER_TENANT . '/v2.0', MicrosoftEmailVerifier::CONSUMER_TENANT, true];
         yield 'key of another tenant' => ['https://login.microsoftonline.com/99999999-2222-4333-8444-555555555555/v2.0', FakeMicrosoft::WORK_TENANT, false];
     }
@@ -134,7 +144,8 @@ final class MicrosoftEmailVerifierTest extends TestCase
     public function testASigningKeyOnlySignsForItsOwnIssuer(string $keyIssuer, string $tenant, bool $accepted): void
     {
         $this->microsoft->jwk = ['issuer' => $keyIssuer];
-        $decision             = $this->verify($this->microsoft->idToken($tenant, ['xms_edov' => true]));
+        // Signed by the key under test (`ms-key`), whatever the tenant.
+        $decision = $this->verify($this->microsoft->idToken($tenant, ['xms_edov' => true], ['kid' => 'ms-key']));
 
         if ($accepted) {
             self::assertSame(['email' => 'ada@example.com', 'verified' => true], $decision);

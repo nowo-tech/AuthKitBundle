@@ -164,6 +164,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dark theme: the built-in GitHub mark is the white Invertocat directly on the button (no white tile), and the
   Microsoft symbol drops its tile in the dark theme (`on_white: auto`). The light theme is unchanged. To keep the
   previous tile, see [UPGRADING.md](UPGRADING.md#to-2130).
+- Microsoft: a consumer-tenant (`9188040d-6c67-4c5b-b112-36a304b66dad`) ID token is verified only with a key whose
+  `issuer` is `https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0` written out (audit ZMV-v,
+  I1). A work key's `{tenantid}` issuer, which the consumer `tid` would fill in, and a key without `issuer` no longer
+  sign one; the address then stays unverified. `IdTokenValidator::validate()` takes an optional `$requiredKeyIssuer`.
+- Clarified from 2.12.2 (audit ZMV-v, I3): the JWK `issuer` scoping applies to every OpenID Connect provider, not only
+  Microsoft, so a provider whose keys name an `issuer` that is not byte-identical to its discovered issuer (another
+  host spelling, a trailing slash) now fails the sign-in with `signature`.
+
 ## [2.12.2] - 2026-12-18
 
 ### Fixed

@@ -178,7 +178,7 @@ How it works:
 - the callback takes the `id_token` of the **token response** (never one from the browser) and validates it like an
   OpenID Connect ID token: signature with a key of Microsoft's key set
   (`https://login.microsoftonline.com/common/discovery/v2.0/keys`; a key that names its own `issuer` signs only for that
-  issuer, `{tenantid}` being the token's `tid`, so a consumer-only key never signs a work account's token), `alg` on
+  issuer, `{tenantid}` being the token's `tid`, so a consumer-only key never signs a work account's token; since 2.13.0 a consumer-tenant token is accepted only from a key whose `issuer` is the consumer issuer written out, so a work key's `{tenantid}` never signs one), `alg` on
   `oidc.allowed_algorithms`, `iss` exactly
   `https://login.microsoftonline.com/{tid}/v2.0` for the token's own `tid`, `aud` the client id, `exp` / `iat` / `nbf`
   (with `oidc.clock_skew` and `oidc.max_id_token_age`), and the `nonce`;

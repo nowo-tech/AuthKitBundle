@@ -38,7 +38,7 @@ use const OPENSSL_ALGO_SHA512;
  * - JWS compact form only; `alg` on the `oidc.allowed_algorithms` allow-list (RS*, ES*; never `none` nor HS*), no
  *   `crit` header, and the key always comes from the issuer's JWKS (a `jwk` / `jku` / `x5u` header is never used);
  * - the key must fit the algorithm (`kty`, curve, `use: sig` when set, `alg` when set, RSA >= 2048 bits);
- * - 2.12.1 (audit ZMV-L1): a key that names its own `issuer` signs only for that issuer, with a `{tenantid}` placeholder
+ * - 2.12.2 (audit ZMV-L1): a key that names its own `issuer` signs only for that issuer, with a `{tenantid}` placeholder
  *   replaced by the token's signed `tid` (a multi-tenant key set mixes keys of several issuers); a key without one is
  *   unrestricted, as before;
  * - `iss` is the discovered issuer exactly; `aud` holds the client id; with several audiences `azp` is required, and
@@ -63,11 +63,14 @@ final class IdTokenValidator
     }
 
     /**
+     * @param string|null $requiredKeyIssuer 2.13.0 (audit ZMV-v, I1): only a key whose own `issuer` is exactly this
+     *                                       value (no `{tenantid}` placeholder, no key without `issuer`) may sign
+     *
      * @throws OidcException
      *
      * @return array<string, mixed> the verified claims
      */
-    public function validate(string $idToken, OidcProviderMetadata $metadata, string $clientId, ?string $expectedNonce): array
+    public function validate(string $idToken, OidcProviderMetadata $metadata, string $clientId, ?string $expectedNonce, ?string $requiredKeyIssuer = null): array
     {
         if (strlen($idToken) > self::MAX_LENGTH) {
             throw new OidcException(OidcException::REASON_ID_TOKEN, 'the ID token is too large.');
@@ -101,7 +104,7 @@ final class IdTokenValidator
             throw new OidcException(OidcException::REASON_ID_TOKEN, 'the ID token key id is not a string.');
         }
 
-        $this->verifySignature($encodedHeader . '.' . $encodedPayload, $signature, $algorithm, $metadata, $kid, $claims);
+        $this->verifySignature($encodedHeader . '.' . $encodedPayload, $signature, $algorithm, $metadata, $kid, $claims, $requiredKeyIssuer);
         $this->verifyClaims($claims, $metadata->issuer, $clientId, $expectedNonce);
 
         return $claims;
@@ -111,7 +114,7 @@ final class IdTokenValidator
      * @param array<string, mixed> $claims the (not yet verified) payload: only its `tid` is read, to resolve a key's
      *                                     `{tenantid}` issuer; `iss` is then checked against the provider's issuer
      */
-    private function verifySignature(string $input, string $signature, string $algorithm, OidcProviderMetadata $metadata, ?string $kid, array $claims): void
+    private function verifySignature(string $input, string $signature, string $algorithm, OidcProviderMetadata $metadata, ?string $kid, array $claims, ?string $requiredKeyIssuer): void
     {
         $family = substr($algorithm, 0, 2);
         $digest = match (substr($algorithm, 2)) {
@@ -128,7 +131,8 @@ final class IdTokenValidator
         }
 
         foreach ($this->jwks->keys($metadata->jwksUri, $kid) as $jwk) {
-            if (!$this->fits($jwk, $algorithm) || !$this->signsFor($jwk, $metadata->issuer, $claims['tid'] ?? null)) {
+            if (!$this->fits($jwk, $algorithm) || !$this->signsFor($jwk, $metadata->issuer, $claims['tid'] ?? null)
+                || ($requiredKeyIssuer !== null && ($jwk['issuer'] ?? null) !== $requiredKeyIssuer)) {
                 continue;
             }
             $key = $this->converter->toPublicKey($jwk);
