@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.12.2](#to-2122)
 - [To 2.12.1](#to-2121)
 - [To 2.12.0](#to-2120)
   - [Phone verification and QR SMS step-up (optional)](#phone-verification-and-qr-sms-step-up-optional)
@@ -200,6 +201,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.12.2
+
+From **2.12.1**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 ## To 2.12.1
 
