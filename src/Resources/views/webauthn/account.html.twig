@@ -8,7 +8,9 @@
   (rpId, userId, allAcceptedCredentialIds: handed to PublicKeyCredential.signalAllAcceptedCredentials(); 2.6.0: null
   while the relying party is invalid, no signal is sent), and with a recent
   sign-in webauthn_register_form (null at the limit), webauthn_register_options_url, webauthn_rename_forms and
-  webauthn_delete_forms (by public id). Override with web_ui.templates.webauthn_account or the Twig path
+  webauthn_delete_forms (by public id). 2.14.0: also webauthn_rename_urls (the rename route by public id: its GET serves
+  the form) and webauthn_rename_dialog_id; with webauthn.rename_dialog.inline_forms: false webauthn_rename_forms is not
+  set and each Rename is a link opened in one UiKit remote form dialog. Override with web_ui.templates.webauthn_account or the Twig path
   @NowoAuthKitBundle/webauthn/account.html.twig. Block nowo_auth_kit_webauthn_account_before: the host's account
   navigation. The script carries a CSP nonce.
 #}
@@ -49,12 +51,17 @@
                                     · {{ passkey.lastUsedAt ? 'webauthn.account.used'|trans({'%date%': passkey.lastUsedAt|date('Y-m-d')}, _b) : 'webauthn.account.never_used'|trans({}, _b) }}
                                     {% if passkey.synced %}· {{ 'webauthn.account.synced'|trans({}, _b) }}{% endif %}
                                 </span>
-                                {% if webauthn_rename_forms is defined %}
-                                    {{ form_start(webauthn_rename_forms[passkey.publicId], {attr: {class: 'nowo-auth-kit-mfa__inline', 'data-testid': 'auth-kit-webauthn-rename'}}) }}
-                                        {{ form_row(webauthn_rename_forms[passkey.publicId].label) }}
-                                        {{ form_rest(webauthn_rename_forms[passkey.publicId]) }}
-                                        <button type="submit" class="{{ nowo_ui_class('btn_secondary', _b) }}">{{ 'webauthn.account.rename'|trans({}, _b) }}<span class="nowo-auth-kit-sr-only"> {{ passkey.label }}</span></button>
-                                    {{ form_end(webauthn_rename_forms[passkey.publicId]) }}
+                                {% if webauthn_delete_forms is defined %}
+                                    {% if webauthn_rename_forms is defined %}
+                                        {{ form_start(webauthn_rename_forms[passkey.publicId], {attr: {class: 'nowo-auth-kit-mfa__inline', 'data-testid': 'auth-kit-webauthn-rename'}}) }}
+                                            {{ form_row(webauthn_rename_forms[passkey.publicId].label) }}
+                                            {{ form_rest(webauthn_rename_forms[passkey.publicId]) }}
+                                            <button type="submit" class="{{ nowo_ui_class('btn_secondary', _b) }}">{{ 'webauthn.account.rename'|trans({}, _b) }}<span class="nowo-auth-kit-sr-only"> {{ passkey.label }}</span></button>
+                                        {{ form_end(webauthn_rename_forms[passkey.publicId]) }}
+                                    {% else %}
+                                        {#- 2.14.0 (rename_dialog.inline_forms: false): a link to the rename page, opened in the one dialog below -#}
+                                        <a href="{{ webauthn_rename_urls[passkey.publicId] }}" class="{{ nowo_ui_class('btn_secondary', _b) }}" data-testid="auth-kit-webauthn-rename-open"{{ nowo_ui_html_attrs(nowo_ui_remote_form_opener(webauthn_rename_dialog_id, 'webauthn.rename.title'|trans({}, _b), false, webauthn_rename_urls[passkey.publicId])) }}>{{ 'webauthn.account.rename'|trans({}, _b) }}<span class="nowo-auth-kit-sr-only"> {{ passkey.label }}</span></a>
+                                    {% endif %}
                                     {{ form_start(webauthn_delete_forms[passkey.publicId], {attr: {class: 'nowo-auth-kit-mfa__inline', 'data-testid': 'auth-kit-webauthn-delete'}}) }}
                                         {{ form_widget(webauthn_delete_forms[passkey.publicId]) }}
                                         <button type="submit" class="{{ nowo_ui_class('btn_secondary', _b) }}">{{ 'webauthn.account.delete'|trans({}, _b) }}<span class="nowo-auth-kit-sr-only"> {{ passkey.label }}</span></button>
@@ -66,6 +73,10 @@
                 {% endif %}
             </div>
         </section>
+        {% if webauthn_delete_forms is defined and webauthn_rename_forms is not defined and webauthn_passkeys is not empty %}
+            {#- 2.14.0: one remote form dialog for every Rename; its content is fetched when it opens -#}
+            {{ include(nowo_ui_partial('remote_form_dialog', _b), {id: webauthn_rename_dialog_id, title: 'webauthn.rename.title'|trans({}, _b), size: 'md', attr: {'data-testid': 'auth-kit-webauthn-rename-shell'}, bundle: _b}, with_context: false) }}
+        {% endif %}
 
         <section class="{{ nowo_ui_class('card', _b) }}" aria-labelledby="webauthn-add-title">
             <header class="{{ nowo_ui_class('card_header', _b) }}"><h2 id="webauthn-add-title" class="{{ nowo_ui_class('card_title', _b) }}">{{ 'webauthn.account.add'|trans({}, _b) }}</h2></header>

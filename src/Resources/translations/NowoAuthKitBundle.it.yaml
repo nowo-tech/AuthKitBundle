@@ -433,6 +433,11 @@ webauthn:
         add_button: "Aggiungi una passkey"
         limit: "Hai %max% passkey, il massimo. Rimuovine una per aggiungerne un’altra."
         sign_in_again: "Per sicurezza, accedi di nuovo (negli ultimi %minutes% minuti) per modificare le tue passkey."
+    rename:
+        title: "Rinomina passkey"
+        intro: "Scegli un nome che riconoscerai per «%label%», ad esempio «Portatile di lavoro»."
+        submit: "Salva"
+        cancel: "Annulla"
 settings:
     label: "Accesso (AuthKit)"
     intro: "Valori operativi dell'accesso. Lascia un campo vuoto per usare la configurazione del bundle. I controlli di sicurezza (limiti di frequenza, budget di tentativi, durata dei link, controlli MFA) restano nella configurazione e non sono modificabili qui. I valori di profilo si applicano al profilo predefinito."

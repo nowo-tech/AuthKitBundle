@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Webauthn\Controller;
 
+use Nowo\AuthKitBundle\DependencyInjection\WebauthnConfiguration;
 use Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger;
 use Nowo\AuthKitBundle\Mfa\Controller\MfaChallengeController;
 use Nowo\AuthKitBundle\Mfa\MfaEnrolment;
@@ -17,8 +18,10 @@ use Nowo\AuthKitBundle\Webauthn\Form\WebauthnCredentialFormType;
 use Nowo\AuthKitBundle\Webauthn\Form\WebauthnRenameFormType;
 use Nowo\AuthKitBundle\Webauthn\WebauthnFailure;
 use Nowo\AuthKitBundle\Webauthn\WebauthnManager;
+use Nowo\AuthKitBundle\Webauthn\WebauthnPasskey;
 use Nowo\AuthKitBundle\Webauthn\WebauthnRemoval;
 use Nowo\FormKitBundle\Form\CsrfOnlyFormFactory;
+use Nowo\UiKitBundle\Dialog\RemoteDialogResponder;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -48,6 +51,11 @@ use function is_string;
  * page itself shows them its "sign in again" state, linking to the login page with the page as `_target_path`). Removing
  * the last passkey is refused while a second factor is required and TOTP is off. Every POST is a CSRF-protected form;
  * an unknown passkey and another account's passkey get the same answer. Responses are `private, no-store`.
+ *
+ * 2.14.0: the rename route also answers GET, behind the same checks (signed in, the passkey is the user's, else 404):
+ * the rename form alone for a UiKit remote dialog request, else a small page with it. A dialog POST answers `204` + the
+ * redirect header once saved and `422` with the form when the name is invalid; `webauthn.rename_dialog.inline_forms:
+ * false` stops building one rename form per passkey on the account page.
  */
 final class WebauthnAccountController
 {
@@ -68,6 +76,7 @@ final class WebauthnAccountController
         private readonly AuthorizationCheckerInterface $authorization,
         private readonly ClockInterface $clock,
         private readonly ?MfaManager $mfa = null,
+        private readonly RemoteDialogResponder $dialog = new RemoteDialogResponder(),
     ) {
     }
 
@@ -96,18 +105,26 @@ final class WebauthnAccountController
         } elseif (!$this->isRecent($request, $profile)) {
             $variables += ['webauthn_sign_in_again' => (int) ceil($this->recentWindow($profile) / 60), 'webauthn_logout_route' => $profile->routes['logout']['name']];
         } else {
+            // 2.14.0: with rename_dialog.inline_forms: false no rename form is built here; each Rename links to the
+            // rename route (its GET serves the form when the dialog opens).
+            $inline  = ($profile->webauthn['rename_dialog']['inline_forms'] ?? true) !== false;
             $renames = [];
+            $links   = [];
             $deletes = [];
             foreach ($passkeys as $passkey) {
-                $renames[$passkey->publicId] = $this->renameForm($profile, $passkey->publicId, $passkey->label)->createView();
+                if ($inline) {
+                    $renames[$passkey->publicId] = $this->renameForm($profile, $passkey->publicId, $passkey->label)->createView();
+                }
+                $links[$passkey->publicId]   = $this->renameUrl($profile, $passkey->publicId);
                 $deletes[$passkey->publicId] = $this->deleteForm($profile, $passkey->publicId)->createView();
             }
             $variables += [
                 'webauthn_register_form'        => count($passkeys) < $variables['webauthn_max'] ? $this->registerForm($profile)->createView() : null,
                 'webauthn_register_options_url' => $this->urls->generate((string) $profile->webauthn['routes']['register_options']['name']),
-                'webauthn_rename_forms'         => $renames,
+                'webauthn_rename_urls'          => $links,
+                'webauthn_rename_dialog_id'     => $this->renameDialogId($profile),
                 'webauthn_delete_forms'         => $deletes,
-            ];
+            ] + ($inline ? ['webauthn_rename_forms' => $renames] : []);
         }
 
         return $this->render($profile->template('webauthn_account'), $variables);
@@ -157,22 +174,38 @@ final class WebauthnAccountController
         return $this->back($profile);
     }
 
-    #[Route(path: '/account/webauthn/{id}/rename', name: 'nowo_auth_kit_webauthn_rename', requirements: ['id' => '[0-9a-f]{32}'], methods: ['POST'])]
-    public function rename(Request $request, string $id): RedirectResponse
+    /**
+     * GET (2.14.0): the rename form of one of the user's passkeys, alone for a remote dialog request
+     * (`web_ui.templates.webauthn_rename_dialog`), else on a small page (`web_ui.templates.webauthn_rename`). POST: the
+     * rename. Both answer 404 for a passkey that is not the user's (unknown or another account's: the same answer,
+     * before the token is read) and go back to the account page without a recent sign-in. A forged or missing token
+     * is refused (403); an invalid name answers 422 with the form and its errors.
+     */
+    #[Route(path: '/account/webauthn/{id}/rename', name: 'nowo_auth_kit_webauthn_rename', requirements: ['id' => '[0-9a-f]{32}'], methods: ['GET', 'POST'])]
+    public function rename(Request $request, string $id): Response
     {
         [$user, $profile] = $this->context();
+        $passkey          = $this->ownPasskey($user, $id) ?? throw new NotFoundHttpException('Unknown passkey.');
         if (!$this->isRecent($request, $profile)) {
-            return $this->back($profile);
+            return $this->renamed($request, $profile);
         }
-        $form  = $this->submitted($request, $this->renameForm($profile, $id, null));
-        $label = $form?->get('label')->getData();
-        if (!$form instanceof FormInterface || !is_string($label)) {
+        $form = $this->renameForm($profile, $id, $passkey->label);
+        if (!$request->isMethod('POST')) {
+            return $this->renameView($request, $profile, $passkey, $form, Response::HTTP_OK);
+        }
+        $form->handleRequest($request);
+        // A root error is the token (or a field the form does not have): refused as before, never shown in the form.
+        if (!$form->isSubmitted() || count($form->getErrors()) > 0) {
             throw new AccessDeniedHttpException('Invalid form.');
+        }
+        $label = $form->get('label')->getData();
+        if (!$form->isValid() || !is_string($label)) {
+            return $this->renameView($request, $profile, $passkey, $form, Response::HTTP_UNPROCESSABLE_ENTITY);
         }
         $renamed = $this->passkeys->rename($user, $id, $label);
         $this->flash->flash($request, $renamed ? 'success' : 'warning', $renamed ? 'webauthn.flash.renamed' : 'webauthn.flash.unknown');
 
-        return $this->back($profile);
+        return $this->renamed($request, $profile);
     }
 
     #[Route(path: '/account/webauthn/{id}/delete', name: 'nowo_auth_kit_webauthn_delete', requirements: ['id' => '[0-9a-f]{32}'], methods: ['POST'])]
@@ -277,9 +310,68 @@ final class WebauthnAccountController
     private function renameForm(ProfileSettings $profile, string $id, ?string $label): FormInterface
     {
         return $this->forms->createNamed('webauthn_rename_' . $id, WebauthnRenameFormType::class, $label !== null ? ['label' => $label] : null, [
-            'action'        => $this->urls->generate((string) $profile->webauthn['routes']['rename']['name'], ['id' => $id]),
+            'action'        => $this->renameUrl($profile, $id),
             'csrf_token_id' => 'nowo_auth_kit_webauthn_rename.' . $profile->name . '.' . $id,
         ]);
+    }
+
+    private function renameUrl(ProfileSettings $profile, string $id): string
+    {
+        return $this->urls->generate((string) $profile->webauthn['routes']['rename']['name'], ['id' => $id]);
+    }
+
+    private function renameDialogId(ProfileSettings $profile): string
+    {
+        $id = $profile->webauthn['rename_dialog']['dialog_id'] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : WebauthnConfiguration::RENAME_DIALOG_ID;
+    }
+
+    /** One of the user's passkeys by public id, or null (unknown, or another account's). */
+    private function ownPasskey(UserInterface $user, string $id): ?WebauthnPasskey
+    {
+        foreach ($this->passkeys->passkeys($user) as $passkey) {
+            if ($passkey->publicId === $id) {
+                return $passkey;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The rename form, alone for a remote dialog request, else on its page. Context: `form`, `passkey`, `dialog` (bool),
+     * `webauthn_profile`, `webauthn_account_url`, `webauthn_rename_actions_order` and, for the page,
+     * `webauthn_rename_dialog_template` (the fragment it includes). `private, no-store` and `Vary` on the dialog header.
+     *
+     * @param FormInterface<mixed> $form
+     */
+    private function renameView(Request $request, ProfileSettings $profile, WebauthnPasskey $passkey, FormInterface $form, int $status): Response
+    {
+        $dialog   = $this->dialog->isDialog($request);
+        $fragment = $profile->template('webauthn_rename_dialog');
+        $order    = $profile->webauthn['rename_dialog']['actions_order'] ?? null;
+        $response = $this->render($dialog ? $fragment : $profile->template('webauthn_rename'), [
+            'form'                            => $form->createView(),
+            'passkey'                         => $passkey,
+            'dialog'                          => $dialog,
+            'webauthn_profile'                => $profile->name,
+            'webauthn_account_url'            => $this->urls->generate((string) $profile->webauthn['routes']['account']['name']),
+            'webauthn_rename_actions_order'   => is_string($order) ? $order : null,
+            'webauthn_rename_dialog_template' => $fragment,
+        ]);
+        $response->setStatusCode($status);
+
+        return $this->dialog->fragment($response);
+    }
+
+    /**
+     * Back to the account page after a rename (or without a recent sign-in): `204` + the redirect header for a remote
+     * dialog request (the flash stays for the page), else a `303`.
+     */
+    private function renamed(Request $request, ProfileSettings $profile): Response
+    {
+        return $this->dialog->redirect($this->urls->generate((string) $profile->webauthn['routes']['account']['name']), Response::HTTP_SEE_OTHER, $request);
     }
 
     /**

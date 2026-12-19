@@ -1,0 +1,31 @@
+{#
+  Rename one passkey on its own page (2.14.0, nowo_auth_kit_webauthn_rename GET without the remote dialog header: the
+  Rename link of the account page without JavaScript, or the URL opened directly). UiKit admin layout like the account
+  page; the form is the dialog fragment (webauthn_rename_dialog_template, web_ui.templates.webauthn_rename_dialog), so a
+  host override of the fragment applies to both. Variables: those of the fragment (form, passkey, dialog: false,
+  webauthn_profile, webauthn_account_url, webauthn_rename_actions_order) and webauthn_rename_dialog_template. Override
+  with web_ui.templates.webauthn_rename or the Twig path @NowoAuthKitBundle/webauthn/rename.html.twig. Block
+  nowo_auth_kit_webauthn_rename_before: the host's account navigation.
+#}
+{% extends nowo_ui_layout.admin %}
+{% set nowo_ui_bundle = 'NowoAuthKitBundle' %}
+{% set _b = 'NowoAuthKitBundle' %}
+
+{% block nowo_ui_document_title %}{{ 'webauthn.rename.title'|trans({}, _b) }}{% endblock %}
+
+{% block nowo_ui_styles -%}
+    {{- parent() -}}
+{{ include('@NowoAuthKitBundle/_auth_kit_styles.html.twig') }}
+{%- endblock %}
+
+{% block nowo_ui_content %}
+    <div class="nowo-auth-kit-webauthn-account" data-testid="auth-kit-webauthn-rename-page">{% block nowo_auth_kit_webauthn_rename_before %}{% endblock %}
+
+        <h1 class="{{ nowo_ui_class('page_title', _b) }}">{{ 'webauthn.rename.title'|trans({}, _b) }}</h1>
+        <section class="{{ nowo_ui_class('card', _b) }}">
+            <div class="{{ nowo_ui_class('card_body', _b) }}">
+                {{ include(webauthn_rename_dialog_template) }}
+            </div>
+        </section>
+    </div>
+{% endblock %}

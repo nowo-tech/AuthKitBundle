@@ -431,6 +431,11 @@ webauthn:
         add_button: "Add a passkey"
         limit: "You have %max% passkeys, the maximum. Remove one to add another."
         sign_in_again: "For your security, sign in again (within the last %minutes% minutes) to change your passkeys."
+    rename:
+        title: "Rename passkey"
+        intro: "Choose a name you will recognise for \"%label%\", for example \"Work laptop\"."
+        submit: "Save"
+        cancel: "Cancel"
 settings:
     label: "Sign-in (AuthKit)"
     intro: "Operational values of sign-in. Leave a field empty to use the bundle configuration. Security controls (rate limits, attempt budgets, link lifetimes, MFA checks) stay in the configuration and are not editable here. Profile values apply to the default profile."

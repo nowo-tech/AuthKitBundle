@@ -433,6 +433,11 @@ webauthn:
         add_button: "Een passkey toevoegen"
         limit: "Je hebt %max% passkeys, het maximum. Verwijder er een om een andere toe te voegen."
         sign_in_again: "Log voor je veiligheid opnieuw in (binnen de laatste %minutes% minuten) om je passkeys te wijzigen."
+    rename:
+        title: "Passkey hernoemen"
+        intro: "Kies een naam die je herkent voor \"%label%\", bijvoorbeeld \"Werklaptop\"."
+        submit: "Opslaan"
+        cancel: "Annuleren"
 settings:
     label: "Aanmelden (AuthKit)"
     intro: "Operationele waarden van het aanmelden. Laat een veld leeg om de bundelconfiguratie te gebruiken. Beveiligingsmaatregelen (snelheidslimieten, pogingbudgetten, looptijd van links, MFA-controles) blijven in de configuratie en zijn hier niet te wijzigen. Profielwaarden gelden voor het standaardprofiel."

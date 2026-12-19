@@ -53,6 +53,8 @@ final class AuthPageFactory
         'mfa_account'                => ['mfa.account.title', 'mfa.account.title', 'mfa.account.intro', null],
         'mfa_account_codes'          => ['mfa.recovery.heading', 'mfa.recovery.title', 'mfa.recovery.intro', null],
         'webauthn_account'           => ['webauthn.account.title', 'webauthn.account.title', 'webauthn.account.intro', null],
+        'webauthn_rename'            => ['webauthn.rename.title', 'webauthn.rename.title', 'webauthn.rename.intro', 'webauthn.rename.submit'],
+        'webauthn_rename_dialog'     => ['webauthn.rename.title', 'webauthn.rename.title', 'webauthn.rename.intro', 'webauthn.rename.submit'],
         'phone_verification_account' => ['phone_verification.account.title', 'phone_verification.account.title', 'phone_verification.account.intro', null],
     ];
 

@@ -123,6 +123,9 @@ final class Configuration implements ConfigurationInterface
         'mfa_account'         => '@NowoAuthKitBundle/mfa/account.html.twig',
         'mfa_account_codes'   => '@NowoAuthKitBundle/mfa/account_codes.html.twig',
         'webauthn_account'    => '@NowoAuthKitBundle/webauthn/account.html.twig',
+        // 2.14.0: the rename form of one passkey, on its page and alone for a remote dialog request.
+        'webauthn_rename'        => '@NowoAuthKitBundle/webauthn/rename.html.twig',
+        'webauthn_rename_dialog' => '@NowoAuthKitBundle/webauthn/_rename_dialog.html.twig',
         // 2.12.0: the phone verification page.
         'phone_verification_account' => '@NowoAuthKitBundle/phone_verification/account.html.twig',
     ];

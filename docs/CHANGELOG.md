@@ -140,6 +140,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Passkey Rename as a dialog loaded on demand** (AK-PASSKEY-RENAME). `nowo_auth_kit_webauthn_rename` (path and name
+  unchanged) also answers `GET`: the rename form alone for a UiKit remote dialog request (`X-Nowo-Dialog: 1`; template
+  `web_ui.templates.webauthn_rename_dialog`, context `form`, `passkey`, `dialog`), else a small page with the same form
+  (`web_ui.templates.webauthn_rename`, block `nowo_auth_kit_webauthn_rename_before`), `private, no-store` with
+  `Vary: X-Nowo-Dialog`. A dialog POST answers `204` + `X-Nowo-Redirect` to the account page (flash kept) and `422` with
+  the form and its errors for an invalid name; the actions row (UiKit `form_actions`) is moved into the dialog footer,
+  *Cancel* first and *Save* as the one primary (`webauthn.rename_dialog.actions_order` forces an order).
+- `webauthn.rename_dialog.inline_forms` (default `true`, the 2.13 page): `false` stops building one rename form per
+  passkey on the account page; the bundled page then links each Rename to the dialog route, opened in one
+  `remote_form_dialog` (`webauthn.rename_dialog.dialog_id`). The account page also gets `webauthn_rename_urls` and
+  `webauthn_rename_dialog_id`.
+- `webauthn.rename_dialog.direct_get` (default `false`): marks each enabled profile's rename route in
+  `nowo_ui_kit.remote_dialog.direct_get` with the account page as its owning page, so the rename URL opened directly
+  lands on the account page with the dialog open.
+- Translations `webauthn.rename.{title,intro,submit,cancel}` in every locale.
+
+### Changed
+
+- The rename route checks that the passkey is one of the user's own before anything else, for `GET` and `POST`: an
+  unknown id or another account's id answers `404` (it was `403` for a forged token and a warning flash for a stale
+  form). Removing a passkey is unchanged.
+- An invalid name on the rename `POST` (empty, too long) answers `422` with the form and its errors instead of `403`;
+  a forged or missing CSRF token is still `403`.
+- Requires `nowo-tech/ui-kit-bundle` `^2.73` (was `^2.26`): remote dialog responder, `form_actions` partial and
+  `remote_dialog.direct_get`.
+
 ## [2.13.0] - 2026-12-18
 
 ### Added

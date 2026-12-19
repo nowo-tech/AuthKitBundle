@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.14.0](#to-2140)
 - [To 2.13.0](#to-2130)
 - [To 2.12.2](#to-2122)
 - [To 2.12.1](#to-2121)
@@ -202,6 +203,55 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.14.0
+
+From **2.13.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle nowo-tech/ui-kit-bundle
+```
+
+No schema change. AuthKit now requires **`nowo-tech/ui-kit-bundle` ^2.73**. New keys, all optional; the defaults keep
+the passkey account page as it was (one inline rename form per passkey):
+
+| Key | Default |
+| --- | --- |
+| `profiles.<name>.webauthn.rename_dialog.inline_forms` | `true` |
+| `profiles.<name>.webauthn.rename_dialog.dialog_id` | `auth-kit-webauthn-rename-dialog` |
+| `profiles.<name>.webauthn.rename_dialog.direct_get` | `false` |
+| `profiles.<name>.webauthn.rename_dialog.actions_order` | `~` (UiKit rule: Cancel first in the dialog, `theme.form_actions_order` on the page) |
+| `profiles.<name>.web_ui.templates.webauthn_rename` | `@NowoAuthKitBundle/webauthn/rename.html.twig` |
+| `profiles.<name>.web_ui.templates.webauthn_rename_dialog` | `@NowoAuthKitBundle/webauthn/_rename_dialog.html.twig` |
+
+What changes without touching the configuration:
+
+- `nowo_auth_kit_webauthn_rename` (same path and name) also answers `GET` with the rename form (the fragment for a UiKit
+  remote dialog request, else a small page). An inline rename form posted from an overridden account page keeps
+  working: same form name (`webauthn_rename_<id>`), same CSRF token id, same `303` to the account page and flash.
+- The rename route answers **404** when the id is not one of the signed-in user's passkeys, for `GET` and `POST`: a
+  rename posted for another account's id was `403` (forged token) and a form left open on a passkey removed since was a
+  `303` with the "That passkey does not exist." flash. Removing a passkey keeps its answers.
+- An invalid name posted to the rename route (empty, longer than 100 characters) answers **422** with the form and its
+  errors (the rename page, or the fragment in a dialog) instead of `403`. A forged or missing token is still `403`.
+
+To load Rename on demand (no form per passkey on the account page):
+
+```yaml
+nowo_auth_kit:
+    webauthn:
+        rename_dialog:
+            inline_forms: false   # the account page builds no webauthn_rename_forms
+            direct_get: true      # optional: the rename URL opened directly reopens the dialog on the account page
+```
+
+The bundled account page then prints each Rename as a link opened in one remote form dialog. A host account page that
+overrides `webauthn/account.html.twig` renders the opener links from `webauthn_rename_urls` and one
+`remote_form_dialog` with the id `webauthn_rename_dialog_id` ([WEBAUTHN.md](WEBAUTHN.md#rename-dialog-2140)); it must
+stop reading `webauthn_rename_forms`, which is not set with `inline_forms: false`. To restyle the dialog content,
+override `web_ui.templates.webauthn_rename_dialog` (context `form`, `passkey`, `dialog`, `webauthn_profile`,
+`webauthn_account_url`, `webauthn_rename_actions_order`), keeping the actions row inside an element marked
+`data-nowo-ui-dialog-actions`.
 
 ## To 2.13.0
 
