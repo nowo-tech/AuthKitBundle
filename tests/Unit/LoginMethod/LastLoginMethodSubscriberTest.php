@@ -116,6 +116,24 @@ final class LastLoginMethodSubscriberTest extends TestCase
         self::assertFalse($request->attributes->has(LastLoginMethod::QUEUED_ATTRIBUTE), 'Written once.');
     }
 
+    public function testWritingOnHttpsExpiresAnUntrustedPlainCookie(): void
+    {
+        // 2.14.1 (audit ZMW-v-I1): the plain name is never read on HTTPS; the sign-in response expires it.
+        $tokens  = $this->tokens();
+        $request = Request::create('https://app.example.com/login', 'POST', cookies: [LoginConfiguration::DEFAULT_COOKIE_NAME => 'sso:evil']);
+        $seen    = [];
+        $sub     = $this->subscriber($tokens, $this->consent(true, $seen));
+
+        $sub->onLoginSuccess($this->event($request, $this->createStub(AuthenticatorInterface::class), true, $tokens->getToken()));
+        $cookies = $this->respond($sub, $request)->headers->getCookies();
+
+        self::assertCount(2, $cookies);
+        self::assertSame('__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName());
+        self::assertSame('password', $cookies[0]->getValue());
+        self::assertSame(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[1]->getName());
+        self::assertTrue($cookies[1]->isCleared());
+    }
+
     public function testNoHookNeverWrites(): void
     {
         $tokens  = $this->tokens();

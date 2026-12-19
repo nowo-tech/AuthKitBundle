@@ -92,14 +92,46 @@ final class WebauthnRenameDialogConfigTest extends TestCase
         ]));
     }
 
+    public function testParametersAreResolvedBeforeTheMark(): void
+    {
+        // 2.14.1 (audit ZNH-I3): `%parameter%` placeholders count as their values.
+        self::assertSame([['remote_dialog' => ['direct_get' => ['routes' => [
+            'app_passkey_rename' => ['page' => 'app_passkeys', 'dialog' => 'app-rename'],
+        ]]]]], $this->prepended([
+            ['webauthn' => [
+                'mode'          => '%app.passkeys%',
+                'rename_dialog' => ['direct_get' => '%app.rename_direct%', 'dialog_id' => '%app.rename_dialog%'],
+                'routes'        => ['rename' => ['name' => '%app.rename_route%'], 'account' => ['name' => 'app_passkeys']],
+            ]],
+        ], [
+            'app.passkeys'      => 'enabled',
+            'app.rename_direct' => true,
+            'app.rename_dialog' => 'app-rename',
+            'app.rename_route'  => 'app_passkey_rename',
+        ]));
+    }
+
+    public function testEnvAndUnknownPlaceholdersAddNoMark(): void
+    {
+        // `%env()%` is only known at run time; an unknown parameter is left for the processed configuration to report.
+        self::assertSame([], $this->prepended([
+            ['profiles' => ['env' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => '%env(bool:RENAME_DIRECT)%']]]]],
+            ['profiles' => ['unknown' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => '%app.missing%']]]]],
+        ]));
+    }
+
     /**
      * @param list<array<string, mixed>> $blocks raw nowo_auth_kit blocks, in order
+     * @param array<string, mixed> $parameters container parameters
      *
      * @return list<array<string, mixed>> the nowo_ui_kit blocks prepended
      */
-    private function prepended(array $blocks): array
+    private function prepended(array $blocks, array $parameters = []): array
     {
         $container = new ContainerBuilder();
+        foreach ($parameters as $name => $value) {
+            $container->setParameter($name, $value);
+        }
         $container->registerExtension(new class extends Extension {
             public function load(array $configs, ContainerBuilder $container): void
             {

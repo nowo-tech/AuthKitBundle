@@ -65,6 +65,9 @@ final class WebauthnAccountController
         WebauthnFailure::RELYING_PARTY => 'webauthn.flash.unavailable',
     ];
 
+    /** Headers of the rename route's 403/404 answers (2.14.1, audit ZNH-I1): never stored, like its other answers. */
+    private const NO_STORE = ['Cache-Control' => 'no-store, private'];
+
     public function __construct(
         private readonly Environment $twig,
         private readonly FormFactoryInterface $forms,
@@ -185,7 +188,7 @@ final class WebauthnAccountController
     public function rename(Request $request, string $id): Response
     {
         [$user, $profile] = $this->context();
-        $passkey          = $this->ownPasskey($user, $id) ?? throw new NotFoundHttpException('Unknown passkey.');
+        $passkey          = $this->ownPasskey($user, $id) ?? throw new NotFoundHttpException('Unknown passkey.', null, 0, self::NO_STORE);
         if (!$this->isRecent($request, $profile)) {
             return $this->renamed($request, $profile);
         }
@@ -196,7 +199,7 @@ final class WebauthnAccountController
         $form->handleRequest($request);
         // A root error is the token (or a field the form does not have): refused as before, never shown in the form.
         if (!$form->isSubmitted() || count($form->getErrors()) > 0) {
-            throw new AccessDeniedHttpException('Invalid form.');
+            throw new AccessDeniedHttpException('Invalid form.', null, 0, self::NO_STORE);
         }
         $label = $form->get('label')->getData();
         if (!$form->isValid() || !is_string($label)) {
@@ -367,11 +370,11 @@ final class WebauthnAccountController
 
     /**
      * Back to the account page after a rename (or without a recent sign-in): `204` + the redirect header for a remote
-     * dialog request (the flash stays for the page), else a `303`.
+     * dialog request (the flash stays for the page), else a `303`. Both `private, no-store` (2.14.1, audit ZNH-I1).
      */
     private function renamed(Request $request, ProfileSettings $profile): Response
     {
-        return $this->dialog->redirect($this->urls->generate((string) $profile->webauthn['routes']['account']['name']), Response::HTTP_SEE_OTHER, $request);
+        return MfaChallengeController::noStore($this->dialog->redirect($this->urls->generate((string) $profile->webauthn['routes']['account']['name']), Response::HTTP_SEE_OTHER, $request));
     }
 
     /**

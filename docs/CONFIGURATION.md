@@ -781,8 +781,14 @@ the e-mail, the user id or anything else about the account:
 
 - Name: `__Host-nowo_auth_kit_last_method` on HTTPS, `nowo_auth_kit_last_method` on plain HTTP (with
   `cookie_name`: `__Host-<cookie_name>` / `<cookie_name>`; `host_prefix: false`: always the plain name). On HTTPS only
-  the `__Host-` cookie is trusted: a plain one (planted by a sibling sub-domain or a plain-HTTP answer) is ignored and
-  expired.
+  the `__Host-` cookie is trusted: a plain one (planted by a sibling sub-domain or a plain-HTTP answer) is never read,
+  and is expired by the sign-in page and by every sign-in response (2.14.1). The bundle expires it without a `Domain`,
+  so a plain cookie set for a parent domain may come back; it is still never read on HTTPS.
+- **Serve the sign-in page over HTTPS only** (an HTTPS redirect plus HSTS, ideally with `includeSubDomains`). A
+  request that reaches the application over plain HTTP reads the plain name, which a network attacker or a sibling
+  sub-domain can plant (audit ZMW-v-I2). With `host_prefix` on, keep `cookie_name` without the `__Host-` prefix: the
+  bundle adds it on HTTPS, and a base name that already starts with `__Host-` is sent without `Secure` on plain HTTP,
+  so the browser drops it.
 - Attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, `Secure` when the request is HTTPS, `Expires` = now +
   `ttl`. HTTPS is `Request::isSecure()`: behind a TLS-terminating proxy or load balancer configure
   `framework.trusted_proxies` and `trusted_headers` (`x-forwarded-proto`), or the application sees plain HTTP and the
@@ -823,7 +829,9 @@ final class PreferencesCookieConsent implements LastLoginMethodConsentInterface
 
 `AuthRequestContext` (REQ-ARCH-001: no HttpFoundation type in the port) carries the profile, the firewall, the path,
 headers, the session reader and, since 2.13.0, `cookie(string $name): ?string`. The service is looked up lazily per
-profile; it must keep no per-request state (FrankenPHP worker mode).
+profile; it must keep no per-request state (FrankenPHP worker mode). It is asked on the response of each sign-in and
+on every sign-in page whose request carries the cookie, so keep it cheap and free of side effects (no writes, no
+remote calls).
 
 **Consent withdrawn.** The bundle expires the cookie the next time the visitor opens the sign-in page or signs in.
 When the visitor withdraws the consent elsewhere (the host's cookie banner or preferences page), the host deletes

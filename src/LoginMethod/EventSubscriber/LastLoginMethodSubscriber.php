@@ -132,6 +132,7 @@ final readonly class LastLoginMethodSubscriber implements EventSubscriberInterfa
             return;
         }
         $this->cookie->write($event->getResponse(), $request, $profile, $queued[0]);
+        $this->cookie->expireUntrusted($event->getResponse(), $request, $profile);
     }
 
     /**

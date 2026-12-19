@@ -117,6 +117,8 @@ use Symfony\Component\DependencyInjection\Compiler\ServiceLocatorTagPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Exception\ParameterCircularReferenceException;
+use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
@@ -953,6 +955,10 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
      * the rename URL opened from the address bar lands on the account page with the dialog open. Read from the raw
      * blocks (the configuration is not processed yet; a later block wins, invalid values are reported when it is). The
      * host's own entry for the route replaces this one, `false` unmarks it.
+     *
+     * 2.14.1 (audit ZNH-I3): `%parameter%` placeholders in those blocks are resolved first. `%env()%` values are only
+     * known at run time, so `mode`, `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the two route names must
+     * be literals or parameters for the entry to be added (documented in WEBAUTHN.md).
      */
     private function prependRenameDialogDirectGet(ContainerBuilder $container): void
     {
@@ -961,9 +967,10 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         }
         $routes = [];
         foreach (self::rawWebauthnProfiles($container->getExtensionConfig(Configuration::ALIAS)) as $webauthn) {
-            $dialog  = $webauthn['rename_dialog']['dialog_id'] ?? WebauthnConfiguration::RENAME_DIALOG_ID;
-            $rename  = $webauthn['routes']['rename']['name'] ?? WebauthnConfiguration::ROUTES['rename'][1];
-            $account = $webauthn['routes']['account']['name'] ?? WebauthnConfiguration::ROUTES['account'][1];
+            $webauthn = self::resolvedParameters($container, $webauthn);
+            $dialog   = $webauthn['rename_dialog']['dialog_id'] ?? WebauthnConfiguration::RENAME_DIALOG_ID;
+            $rename   = $webauthn['routes']['rename']['name'] ?? WebauthnConfiguration::ROUTES['rename'][1];
+            $account  = $webauthn['routes']['account']['name'] ?? WebauthnConfiguration::ROUTES['account'][1];
             if (($webauthn['mode'] ?? null) !== WebauthnConfiguration::MODE_ENABLED || ($webauthn['rename_dialog']['direct_get'] ?? false) !== true
                 || !is_string($dialog) || !is_string($rename) || !is_string($account)) {
                 continue;
@@ -973,6 +980,25 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         if ($routes !== []) {
             $container->prependExtensionConfig('nowo_ui_kit', ['remote_dialog' => ['direct_get' => ['routes' => $routes]]]);
         }
+    }
+
+    /**
+     * The block with its `%parameter%` placeholders resolved; unchanged when one names an unknown parameter (the
+     * processed configuration reports it). `%env()%` placeholders stay unresolved strings.
+     *
+     * @param array<array-key, mixed> $webauthn
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function resolvedParameters(ContainerBuilder $container, array $webauthn): array
+    {
+        try {
+            $resolved = $container->getParameterBag()->resolveValue($webauthn);
+        } catch (ParameterNotFoundException|ParameterCircularReferenceException) {
+            return $webauthn;
+        }
+
+        return is_array($resolved) ? $resolved : $webauthn;
     }
 
     /**

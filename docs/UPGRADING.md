@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.14.1](#to-2141)
 - [To 2.14.0](#to-2140)
 - [To 2.13.0](#to-2130)
 - [To 2.12.2](#to-2122)
@@ -203,6 +204,19 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.14.1
+
+From **2.14.0**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema or configuration change. With `login.last_method.host_prefix` on, a plain-name cookie that an HTTPS
+request carries is now expired on the sign-in page also while consent is given. A `%parameter%` in
+`webauthn.rename_dialog.direct_get` (and the related keys) now adds the UiKit mark it names; `%env()%` values still
+add none.
 
 ## To 2.14.0
 

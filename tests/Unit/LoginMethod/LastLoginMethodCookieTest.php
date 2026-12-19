@@ -108,6 +108,31 @@ final class LastLoginMethodCookieTest extends TestCase
         self::assertSame(self::NAME, $plain->headers->getCookies()[0]->getName());
     }
 
+    public function testExpiresAnUntrustedPlainCookieOnHttps(): void
+    {
+        // 2.14.1 (audit ZMW-v-I1): a plain cookie on HTTPS is never read, and is expired even while consent is given.
+        $cookie   = new LastLoginMethodCookie();
+        $response = new Response();
+        $cookie->expireUntrusted($response, Request::create('https://app.example.com/login', cookies: [self::HOST => 'passkey', self::NAME => 'sso:evil']), $this->profile());
+        $cleared = $response->headers->getCookies();
+        self::assertCount(1, $cleared);
+        self::assertSame(self::NAME, $cleared[0]->getName());
+        self::assertTrue($cleared[0]->isCleared());
+        self::assertTrue($cleared[0]->isSecure());
+        self::assertTrue($cleared[0]->isHttpOnly());
+
+        // Nothing without one, on plain HTTP (the plain name is the trusted one), or with host_prefix off.
+        foreach ([
+            [Request::create('https://app.example.com/login', cookies: [self::HOST => 'passkey']), $this->profile()],
+            [Request::create('http://app.example.com/login', cookies: [self::NAME => 'passkey']), $this->profile()],
+            [Request::create('https://app.example.com/login', cookies: [self::NAME => 'passkey']), $this->profile(true, ['host_prefix' => false])],
+        ] as [$request, $profile]) {
+            $none = new Response();
+            $cookie->expireUntrusted($none, $request, $profile);
+            self::assertSame([], $none->headers->getCookies());
+        }
+    }
+
     public function testConsentComesFromTheProfileHook(): void
     {
         $request = Request::create('/login', cookies: ['consent' => 'preferences']);

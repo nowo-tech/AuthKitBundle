@@ -244,7 +244,9 @@ Two options, both per profile and both off by default, shape the login page with
   a secondary button after the form with a *Last used* hint (the submit stays the main action). *Use another method*
   forgets it. On HTTPS the cookie is `__Host-nowo_auth_kit_last_method`. It is written and used only while the host's
   consent hook (`LastLoginMethodConsentInterface`) allows it; without a hook never; when the hook says no, the bundle
-  expires it, and the host deletes it when the visitor withdraws consent elsewhere. The
+  expires it, and the host deletes it when the visitor withdraws consent elsewhere. The hook is asked on every
+  sign-in page that carries the cookie, so keep it cheap and side-effect free. Serve the sign-in page over HTTPS only
+  (HSTS): on plain HTTP the cookie keeps its plain name, which a sibling sub-domain can plant. The
   privacy-policy entry and the full cookie specification are in
   [CONFIGURATION.md](CONFIGURATION.md#last-sign-in-method-cookie).
 

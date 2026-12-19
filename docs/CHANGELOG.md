@@ -141,6 +141,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Passkey rename answers are never stored** (audit ZNH-I1). The `303` back to the account page and the `403` / `404`
+  refusals of `nowo_auth_kit_webauthn_rename` are now `no-store, private`, like its form and dialog answers.
+- **`webauthn.rename_dialog.direct_get` resolves parameters** (audit ZNH-I3). `%parameter%` placeholders in `mode`,
+  `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the `rename` / `account` route names are resolved before the
+  UiKit `direct_get` mark is added; before, a parameter silently added no mark. `%env()%` values still add none (they
+  are only known at run time; documented).
+- **A plain-name last sign-in method cookie is expired on HTTPS** (audit ZMW-v-I1). With `host_prefix` on, the sign-in
+  page and the sign-in response now expire a plain `<cookie_name>` cookie (never read on HTTPS) also while consent is
+  given, so it does not stay in the browser.
+
+### Documentation
+
+- Last sign-in method: serve the sign-in page over HTTPS only (HSTS), and keep `cookie_name` without `__Host-` while
+  `host_prefix` handles it (audit ZMW-v-I2). The consent hook is asked on every sign-in page that carries the cookie,
+  so it must stay cheap and side-effect free; the `LastLoginMethodConsentInterface` docblock now says so (audit
+  ZMW-v-I3).
+- Passkeys: what the rename route answers to a remember-me session (sent to sign in), and that `direct_get` needs
+  literal or parameter values.
+
+### Tests
+
+- The rename route refuses a remember-me session (redirect to sign in, name unchanged; audit ZNH-I2) and refuses one
+  passkey's form token for another passkey (audit ZNH-I4).
+
 ## [2.14.0] - 2026-12-19
 
 ### Added

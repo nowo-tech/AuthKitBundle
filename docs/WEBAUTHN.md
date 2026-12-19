@@ -356,6 +356,15 @@ login) is never redirected. It needs an account page that renders that dialog (`
 with the same id). A host entry for the route replaces the bundle's, and `routes.<rename route>: false` removes it.
 With `locale.in_path: both`, add the unprefixed twin route yourself.
 
+The mark is added while the container is built, from the raw `nowo_auth_kit` blocks. `%parameter%` placeholders in
+`mode`, `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the `rename` / `account` route names are resolved
+(2.14.1), but `%env()%` values are only known at run time: with an env value there, no mark is added. Use a literal or
+a parameter, or add the `nowo_ui_kit.remote_dialog.direct_get` entry yourself.
+
+Every answer of the rename route is `private, no-store`: the form (200 / 422), the redirect back to the account page
+(204 / 303) and the refusals (403 / 404; 2.14.1). A remember-me session is refused like on every other passkey
+endpoint: it is sent to the sign-in page.
+
 ## Templates and the script
 
 | Template | Override |
