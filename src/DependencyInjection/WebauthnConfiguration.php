@@ -40,6 +40,9 @@ final class WebauthnConfiguration
         'delete'           => ['/account/webauthn/{id}/delete', 'nowo_auth_kit_webauthn_delete'],
     ];
 
+    /** Default id of the rename dialog on the account page (2.14.0). */
+    public const RENAME_DIALOG_ID = 'auth-kit-webauthn-rename-dialog';
+
     /** Routes that answer a second step of a pending sign-in (reachable while MFA contains the browser). */
     public const MFA_ROUTES = ['mfa_options', 'mfa_assert'];
 
@@ -129,6 +132,7 @@ final class WebauthnConfiguration
                         ->append(self::limitNode('register', 10, 900))
                     ->end()
                 ->end()
+                ->append(self::renameDialogNode())
                 ->append(self::routesNode())
             ->end();
 
@@ -143,6 +147,43 @@ final class WebauthnConfiguration
             ->children()
                 ->integerNode('limit')->defaultValue($limit)->min(1)->end()
                 ->integerNode('window')->defaultValue($window)->min(60)->end()
+            ->end();
+
+        return $node;
+    }
+
+    /**
+     * `webauthn.rename_dialog` (2.14.0): Rename as a dialog whose content is loaded when it opens (the GET of the rename
+     * route) instead of one inline form per passkey on the account page.
+     */
+    private static function renameDialogNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('rename_dialog'))->getRootNode();
+        $node
+            ->info('2.14.0: Rename as a dialog loaded on demand. The rename route also answers GET (the form alone for a UiKit remote dialog request, else a small page). Defaults keep the 2.13 account page.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->booleanNode('inline_forms')
+                    ->info('true (default, 2.13 behaviour): the account page builds one rename form per passkey (webauthn_rename_forms). false: it builds none and the bundle page links each Rename to the dialog route, opened in one UiKit remote form dialog (dialog_id).')
+                    ->defaultTrue()
+                ->end()
+                ->scalarNode('dialog_id')
+                    ->info('Id of the remote form dialog that loads the rename form on the account page (the bundle page renders it with inline_forms: false; a host page uses the same id for direct_get).')
+                    ->defaultValue(self::RENAME_DIALOG_ID)
+                    ->validate()
+                        ->ifTrue(static fn (mixed $id): bool => !is_string($id) || preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/', $id) !== 1)
+                        ->thenInvalid('Invalid webauthn.rename_dialog.dialog_id %s: use a letter followed by letters, digits, "-" or "_" (at most 64 characters).')
+                    ->end()
+                ->end()
+                ->booleanNode('direct_get')
+                    ->info('true: mark the rename route as dialog content of the account page in nowo_ui_kit.remote_dialog.direct_get (UiKit 2.73), so the rename URL opened from the address bar lands on the account page with the dialog open. Needs an account page that renders the dialog (inline_forms: false, or a host page with the same dialog_id). Default false.')
+                    ->defaultFalse()
+                ->end()
+                ->enumNode('actions_order')
+                    ->info('Order of Cancel and Save in the rename form: null (default) = the UiKit form_actions rule (Cancel first in the dialog, theme.form_actions_order on the page), cancel_first or primary_first in both.')
+                    ->values([null, 'cancel_first', 'primary_first'])
+                    ->defaultNull()
+                ->end()
             ->end();
 
         return $node;

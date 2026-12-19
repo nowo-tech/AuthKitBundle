@@ -402,7 +402,7 @@ nowo_auth_kit:
 ```
 
 Every key (`allowed_origins`, `allow_http_localhost`, `timeout_ms`, `attestation`, `recent_sign_in`, `passwordless`,
-`mfa`, `hash_secret`, `rate_limit.{options,assert,register}`, `routes.*`), the table, the SQL scripts and the security
+`mfa`, `hash_secret`, `rate_limit.{options,assert,register}`, `rename_dialog.*` (2.14.0), `routes.*`), the table, the SQL scripts and the security
 checks:
 [WEBAUTHN.md](WEBAUTHN.md). With `mfa.enabled` a passkey is a second factor (`mfa.first_factors.webauthn`: `exempt` by
 default). Host firewall layer: `^/login/webauthn` like the login page (`PUBLIC_ACCESS`), `/account/webauthn` for
@@ -1396,6 +1396,10 @@ of the system itself, so they are env-only.
 | `profiles.*.webauthn.recent_sign_in` | int | `900` | no | yes | Security control. |
 | `profiles.*.webauthn.hash_secret` | string | `null` | yes | yes | Signing key of the system itself (defaults to kernel.secret). |
 | `profiles.*.webauthn.rate_limit.*` | map | `null` | no | yes | Security control. Abuse limits. |
+| `profiles.*.webauthn.rename_dialog.inline_forms` | bool | `true` | no | yes | Wiring (compile time). Account page markup (2.14.0). |
+| `profiles.*.webauthn.rename_dialog.dialog_id` | string | `auth-kit-webauthn-rename-dialog` | no | yes | Wiring (compile time). Dialog id (2.14.0). |
+| `profiles.*.webauthn.rename_dialog.direct_get` | bool | `false` | no | yes | Wiring (compile time). UiKit direct GET mark (2.14.0). |
+| `profiles.*.webauthn.rename_dialog.actions_order` | string | `null` | no | yes | Presentation. Rename buttons order (2.14.0). |
 | `profiles.*.saml.mode` | string | `disabled` | no | yes | Wiring (compile time). Routes. |
 | `profiles.*.saml.clock_skew` | int | `60` | no | yes | Security control. Assertion time checks. |
 | `profiles.*.saml.request_lifetime` | int | `600` | no | yes | Security control. Replay window. |

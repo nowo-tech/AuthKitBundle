@@ -131,6 +131,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_replace_recursive;
 use function array_unique;
 use function array_values;
 use function class_exists;
@@ -810,6 +811,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     {
         $this->prependFormKitDefaults($container);
         $this->prependDoctrineMappingOptOut($container);
+        $this->prependRenameDialogDirectGet($container);
         if (!$container->hasExtension('framework')) {
             return;
         }
@@ -945,6 +947,57 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     /**
      * When FormKit is installed, register the {@code auth_kit} profile. Forms select it via {@code #[FormKitConfig]}.
      */
+    /**
+     * 2.14.0: `webauthn.rename_dialog.direct_get: true` marks the rename route of each enabled profile as dialog content
+     * of its account page in `nowo_ui_kit.remote_dialog.direct_get` (`{page: <account route>, dialog: <dialog_id>}`), so
+     * the rename URL opened from the address bar lands on the account page with the dialog open. Read from the raw
+     * blocks (the configuration is not processed yet; a later block wins, invalid values are reported when it is). The
+     * host's own entry for the route replaces this one, `false` unmarks it.
+     */
+    private function prependRenameDialogDirectGet(ContainerBuilder $container): void
+    {
+        if (!$container->hasExtension('nowo_ui_kit')) {
+            return;
+        }
+        $routes = [];
+        foreach (self::rawWebauthnProfiles($container->getExtensionConfig(Configuration::ALIAS)) as $webauthn) {
+            $dialog  = $webauthn['rename_dialog']['dialog_id'] ?? WebauthnConfiguration::RENAME_DIALOG_ID;
+            $rename  = $webauthn['routes']['rename']['name'] ?? WebauthnConfiguration::ROUTES['rename'][1];
+            $account = $webauthn['routes']['account']['name'] ?? WebauthnConfiguration::ROUTES['account'][1];
+            if (($webauthn['mode'] ?? null) !== WebauthnConfiguration::MODE_ENABLED || ($webauthn['rename_dialog']['direct_get'] ?? false) !== true
+                || !is_string($dialog) || !is_string($rename) || !is_string($account)) {
+                continue;
+            }
+            $routes[$rename] = ['page' => $account, 'dialog' => $dialog];
+        }
+        if ($routes !== []) {
+            $container->prependExtensionConfig('nowo_ui_kit', ['remote_dialog' => ['direct_get' => ['routes' => $routes]]]);
+        }
+    }
+
+    /**
+     * The raw `webauthn` keys of every profile, the blocks merged in order (a block without `profiles` is the `default`
+     * profile, as {@see Configuration} reads it).
+     *
+     * @param array<array-key, array<array-key, mixed>> $configs
+     *
+     * @return array<array-key, array<array-key, mixed>>
+     */
+    private static function rawWebauthnProfiles(array $configs): array
+    {
+        $profiles = [];
+        foreach ($configs as $config) {
+            $blocks = is_array($config['profiles'] ?? null) ? $config['profiles'] : ['default' => $config];
+            foreach ($blocks as $name => $profile) {
+                if (is_array($profile) && is_array($profile['webauthn'] ?? null)) {
+                    $profiles[$name] = array_replace_recursive($profiles[$name] ?? [], $profile['webauthn']);
+                }
+            }
+        }
+
+        return $profiles;
+    }
+
     private function prependFormKitDefaults(ContainerBuilder $container): void
     {
         if (!$container->hasExtension('nowo_form_kit')) {

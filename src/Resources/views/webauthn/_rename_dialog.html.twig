@@ -1,0 +1,36 @@
+{#
+  Rename one passkey (2.14.0, nowo_auth_kit_webauthn_rename GET). Rendered alone for a UiKit remote dialog request
+  (X-Nowo-Dialog: 1, the content of the dialog the account page opens) and included by webauthn/rename.html.twig on
+  the page without JavaScript. The dialog shell carries the title; this fragment opens with a one-line intro, then the
+  form (its fields in a child loop, the token among them) and the actions row (UiKit form_actions partial, moved into
+  the dialog footer through data-nowo-ui-dialog-actions): Cancel first and Save as the one primary in the dialog, the
+  theme.form_actions_order on the page, or webauthn_rename_actions_order when set (webauthn.rename_dialog.actions_order).
+  Variables: form (the rename form), passkey (Webauthn\WebauthnPasskey of the signed-in user), dialog (bool: rendered
+  for a remote dialog request), webauthn_profile, webauthn_account_url (Cancel on the page), webauthn_rename_actions_order
+  (null, cancel_first or primary_first). Override with web_ui.templates.webauthn_rename_dialog or the Twig path
+  @NowoAuthKitBundle/webauthn/_rename_dialog.html.twig. The form id names the passkey (unique on the page).
+#}
+{% set _b = 'NowoAuthKitBundle' %}
+{% set _form_id = 'auth-kit-webauthn-rename-' ~ passkey.publicId %}
+<div class="nowo-auth-kit-webauthn-rename" data-testid="auth-kit-webauthn-rename-dialog" data-passkey="{{ passkey.publicId }}">
+    <p class="nowo-auth-kit-webauthn-rename__intro">{{ 'webauthn.rename.intro'|trans({'%label%': passkey.label}, _b) }}</p>
+    {{ form_start(form, {attr: {id: _form_id, 'data-testid': 'auth-kit-webauthn-rename-form'}}) }}
+        {% for child in form %}
+            {% if not child.rendered %}
+                {{ form_row(child) }}
+            {% endif %}
+        {% endfor %}
+        <div data-nowo-ui-dialog-actions>
+            {{ include(nowo_ui_partial('form_actions', _b), {
+                bundle: _b,
+                submit_label: 'webauthn.rename.submit'|trans({}, _b),
+                submit_attrs: {'data-testid': 'auth-kit-webauthn-rename-submit'},
+                cancel_label: 'webauthn.rename.cancel'|trans({}, _b),
+                cancel_dialog: dialog,
+                cancel_href: dialog ? null : webauthn_account_url,
+                cancel_attrs: {'data-testid': 'auth-kit-webauthn-rename-cancel'},
+                order: webauthn_rename_actions_order|default(null),
+            }, with_context: false) }}
+        </div>
+    {{ form_end(form) }}
+</div>

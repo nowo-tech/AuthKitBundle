@@ -433,6 +433,11 @@ webauthn:
         add_button: "Ajouter une clé d’accès"
         limit: "Vous avez %max% clés d’accès, le maximum. Supprimez-en une pour en ajouter une autre."
         sign_in_again: "Pour votre sécurité, reconnectez-vous (dans les %minutes% dernières minutes) pour modifier vos clés d’accès."
+    rename:
+        title: "Renommer la clé d’accès"
+        intro: "Choisissez un nom que vous reconnaîtrez pour « %label% », par exemple « Portable du travail »."
+        submit: "Enregistrer"
+        cancel: "Annuler"
 settings:
     label: "Connexion (AuthKit)"
     intro: "Valeurs opérationnelles de la connexion. Laissez un champ vide pour utiliser la configuration du bundle. Les contrôles de sécurité (limites de débit, budgets de tentatives, durée des liens, contrôles MFA) restent dans la configuration et ne sont pas modifiables ici. Les valeurs de profil s'appliquent au profil par défaut."

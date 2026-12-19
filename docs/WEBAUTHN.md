@@ -19,6 +19,7 @@ Passkeys (WebAuthn Level 3, platform and roaming authenticators) as a **password
 - [Passkeys and MFA](#passkeys-and-mfa)
 - [Sign-in page, conditional UI and the phone QR code](#sign-in-page-conditional-ui-and-the-phone-qr-code)
 - [Account page](#account-page)
+  - [Rename dialog (2.14.0)](#rename-dialog-2140)
 - [Templates and the script](#templates-and-the-script)
 - [Events](#events)
 - [PHP API](#php-api)
@@ -71,6 +72,11 @@ nowo_auth_kit:
                     options:  { limit: 30, window: 300 }   # per client IP (sign-in and second step)
                     assert:   { limit: 20, window: 300 }   # per client IP; a success gives its slot back
                     register: { limit: 10, window: 900 }   # registration options per account
+                rename_dialog:             # 2.14.0: Rename loaded on demand (see "Rename dialog" below)
+                    inline_forms: true     # false: the account page builds no rename form, Rename opens a dialog
+                    dialog_id: auth-kit-webauthn-rename-dialog
+                    direct_get: false      # true: mark the rename route in nowo_ui_kit.remote_dialog.direct_get
+                    actions_order: null    # null (UiKit rule) | cancel_first | primary_first
                 routes: { … }              # path and name of every route below
 ```
 
@@ -119,7 +125,7 @@ nowo_auth_kit:
 | `GET` | `/account/webauthn` | `nowo_auth_kit_webauthn_account` | Account page |
 | `GET` | `/account/webauthn/register/options` | `nowo_auth_kit_webauthn_register_options` | Creation options (JSON) |
 | `POST` | `/account/webauthn/register` | `nowo_auth_kit_webauthn_register` | Verify and store a passkey |
-| `POST` | `/account/webauthn/{id}/rename` | `nowo_auth_kit_webauthn_rename` | Rename |
+| `GET`, `POST` | `/account/webauthn/{id}/rename` | `nowo_auth_kit_webauthn_rename` | Rename (2.14.0: GET serves the form, alone for a remote dialog request) |
 | `POST` | `/account/webauthn/{id}/delete` | `nowo_auth_kit_webauthn_delete` | Remove |
 
 The `login_*` routes exist only with `passwordless: true`, the `mfa_*` routes only with `mfa: true` and
@@ -302,16 +308,67 @@ rename and remove per passkey, and **Add a passkey** with a name field while the
 passkeys the server still accepts to the browser's Signal API (`PublicKeyCredential.signalAllAcceptedCredentials()`,
 where available; failures only warn), so a passkey removed here also leaves the user's password manager.
 
+### Rename dialog (2.14.0)
+
+The rename route also answers `GET`, so Rename can be a dialog whose content is loaded when it opens instead of one
+form per passkey on every view of the account page:
+
+- **Same checks for GET and POST**: signed in (a guest goes to the login page; remember-me sessions and impersonation
+  are refused as on every passkey route), and the id must be one of the **user's own** passkeys. An unknown id and
+  another account's id both answer **404**, before the form or its token is read, so another user's label never
+  shows. Without a recent sign-in both go back to the account page (which asks to sign in again).
+- **GET** with UiKit's remote dialog header (`X-Nowo-Dialog: 1`, `nowo_ui_kit.remote_dialog.request_header`): the
+  fragment `web_ui.templates.webauthn_rename_dialog` (default `@NowoAuthKitBundle/webauthn/_rename_dialog.html.twig`),
+  the form alone; its actions row is marked `data-nowo-ui-dialog-actions`, so the dialog moves it into its footer.
+  Without the header: the small page `web_ui.templates.webauthn_rename` (`webauthn/rename.html.twig`, admin layout),
+  which includes the same fragment. Both answers are `private, no-store` with `Vary: X-Nowo-Dialog`.
+- **POST** keeps its CSRF token (bound to the passkey id): a forged or missing token is `403`, in both modes. With the
+  dialog header a rename answers `204` + `X-Nowo-Redirect: <account page>` (the flash waits for that page); an invalid
+  name (empty, or longer than 100 characters) answers `422` with the form and its errors in place. Without the header
+  the rename still redirects to the account page (`303`, flash) and an invalid name shows the rename page with its
+  errors (`422`).
+- **Buttons** (UiKit `form_actions` partial): in the dialog *Cancel* (closes it, `data-nowo-ui-dialog-close`) comes
+  first and *Save* is the one primary, on the right; on the page the row follows `nowo_ui_kit.theme.form_actions_order`.
+  `rename_dialog.actions_order` (`cancel_first` or `primary_first`) forces one order in both.
+
+Fragment context: `form` (the rename form; field `label`, the token among its children), `passkey`
+(`Webauthn\WebauthnPasskey`), `dialog` (bool), `webauthn_profile`, `webauthn_account_url` (Cancel on the page) and
+`webauthn_rename_actions_order`. The page also gets `webauthn_rename_dialog_template` and the block
+`nowo_auth_kit_webauthn_rename_before`.
+
+On the account page, every view with a recent sign-in gets `webauthn_rename_urls` (the rename URL by public id) and
+`webauthn_rename_dialog_id`. With **`rename_dialog.inline_forms: false`** it no longer builds `webauthn_rename_forms`:
+the bundled page prints each Rename as a link to the rename URL (it works without JavaScript) carrying UiKit's opener
+attributes, and one `remote_form_dialog` shell (`dialog_id`) serves every row. A host page does the same with its own
+markup:
+
+```twig
+{% for passkey in webauthn_passkeys %}
+    <a href="{{ webauthn_rename_urls[passkey.publicId] }}"{{ nowo_ui_html_attrs(nowo_ui_remote_form_opener(webauthn_rename_dialog_id, 'Rename passkey', false, webauthn_rename_urls[passkey.publicId])) }}>Rename</a>
+{% endfor %}
+{{ include(nowo_ui_partial('remote_form_dialog'), {id: webauthn_rename_dialog_id, size: 'md'}) }}
+```
+
+**`rename_dialog.direct_get: true`** prepends `nowo_ui_kit.remote_dialog.direct_get.routes.<rename route>: {page:
+<account route>, dialog: <dialog_id>}` (UiKit 2.73) for every profile that enables passkeys: the rename URL opened from
+the address bar or a bookmark lands on the account page with the dialog open on that passkey; a refused answer (404,
+login) is never redirected. It needs an account page that renders that dialog (`inline_forms: false`, or a host page
+with the same id). A host entry for the route replaces the bundle's, and `routes.<rename route>: false` removes it.
+With `locale.in_path: both`, add the unprefixed twin route yourself.
+
 ## Templates and the script
 
 | Template | Override |
 |----------|----------|
 | `@NowoAuthKitBundle/webauthn/account.html.twig` | `web_ui.templates.webauthn_account`, or the Twig path |
+| `@NowoAuthKitBundle/webauthn/rename.html.twig` | `web_ui.templates.webauthn_rename`, or the Twig path (2.14.0: the rename page) |
+| `@NowoAuthKitBundle/webauthn/_rename_dialog.html.twig` | `web_ui.templates.webauthn_rename_dialog`, or the Twig path (2.14.0: the rename form, alone in the dialog and on the page) |
 | `@NowoAuthKitBundle/webauthn/_ceremony.html.twig` | Twig path (shared by the login, second-step and registration forms) |
 | `@NowoAuthKitBundle/webauthn/_assets.html.twig` | Twig path (the script tag) |
 
 Blocks: `nowo_auth_kit_webauthn_login` (login page), `nowo_auth_kit_webauthn_mfa` (challenge page),
-`nowo_auth_kit_webauthn_account_before` (account page navigation).
+`nowo_auth_kit_webauthn_account_before` (account page navigation), `nowo_auth_kit_webauthn_rename_before` (2.14.0, rename
+page navigation).
 
 `public/js/nowo-auth-kit-webauthn.js` is hand-written, CSP safe (no inline code, no eval) and carries the request
 attribute `csp_nonce` as its `nonce`, like every AuthKit script. Roots

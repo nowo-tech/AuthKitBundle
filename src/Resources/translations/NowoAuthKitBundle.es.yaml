@@ -431,6 +431,11 @@ webauthn:
         add_button: "Añadir una llave de acceso"
         limit: "Tienes %max% llaves de acceso, el máximo. Elimina una para añadir otra."
         sign_in_again: "Por seguridad, vuelve a iniciar sesión (en los últimos %minutes% minutos) para cambiar tus llaves de acceso."
+    rename:
+        title: "Cambiar el nombre de la llave de acceso"
+        intro: "Elige un nombre que reconozcas para \"%label%\", por ejemplo \"Portátil del trabajo\"."
+        submit: "Guardar"
+        cancel: "Cancelar"
 settings:
     label: "Inicio de sesión (AuthKit)"
     intro: "Valores operativos del inicio de sesión. Deja un campo vacío para usar la configuración del bundle. Los controles de seguridad (límites de intentos, presupuestos de reintentos, duración de los enlaces, comprobaciones MFA) siguen en la configuración y no se editan aquí. Los valores de perfil se aplican al perfil por defecto."

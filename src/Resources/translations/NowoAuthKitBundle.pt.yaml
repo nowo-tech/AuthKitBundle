@@ -433,6 +433,11 @@ webauthn:
         add_button: "Adicionar uma chave de acesso"
         limit: "Tem %max% chaves de acesso, o máximo. Remova uma para adicionar outra."
         sign_in_again: "Por segurança, volte a iniciar sessão (nos últimos %minutes% minutos) para alterar as suas chaves de acesso."
+    rename:
+        title: "Mudar o nome da chave de acesso"
+        intro: "Escolha um nome que reconheça para «%label%», por exemplo «Portátil do trabalho»."
+        submit: "Guardar"
+        cancel: "Cancelar"
 settings:
     label: "Início de sessão (AuthKit)"
     intro: "Valores operacionais do início de sessão. Deixe um campo vazio para usar a configuração do bundle. Os controlos de segurança (limites de taxa, orçamentos de tentativas, duração das ligações, verificações MFA) ficam na configuração e não são editáveis aqui. Os valores de perfil aplicam-se ao perfil predefinido."

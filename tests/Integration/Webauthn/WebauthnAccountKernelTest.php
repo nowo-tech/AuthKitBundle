@@ -135,13 +135,14 @@ final class WebauthnAccountKernelTest extends WebauthnKernelTestCase
         // Through the page: the forms are bound to the id, so a forged token is refused before anything is looked up.
         $this->client->request('POST', '/account/webauthn/' . $id . '/delete', ['csrf_only' => ['_token' => 'forged']]);
         self::assertResponseStatusCodeSame(403);
+        // 2.14.0: the rename route looks the passkey up among the user's own first (GET and POST): another account's is 404.
         $this->client->request('POST', '/account/webauthn/' . $id . '/rename', ['webauthn_rename_' . $id => ['label' => 'x', '_token' => 'forged']]);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(404);
         self::assertSame('Laptop', $this->em()->getRepository(WebauthnCredential::class)->findAll()[0]->getLabel());
     }
 
     #[Test]
-    public function unknownPasskeysAnswerAWarning(): void
+    public function unknownPasskeysAnswerAWarningOrA404(): void
     {
         $this->signedIn('member@example.com', 'member-password-123');
         $page   = $this->registerPasskey(new SoftwareAuthenticator());
@@ -149,8 +150,9 @@ final class WebauthnAccountKernelTest extends WebauthnKernelTestCase
         $rename = $page->filter('[data-testid="auth-kit-webauthn-rename"]')->form();
         $delete = $page->filter('[data-testid="auth-kit-webauthn-delete"]')->form();
         self::assertSame(WebauthnRemoval::Removed, $this->passkeys()->remove($this->user('member@example.com'), $id));
+        // 2.14.0: a rename of a passkey that is no longer the user's answers 404 (as another account's would).
         $this->client->submit($rename);
-        self::assertStringContainsString('That passkey does not exist.', $this->client->followRedirect()->html());
+        self::assertResponseStatusCodeSame(404);
         $this->client->submit($delete);
         self::assertStringContainsString('That passkey does not exist.', $this->client->followRedirect()->html());
     }

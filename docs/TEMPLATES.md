@@ -60,7 +60,11 @@ block `nowo_auth_kit_mfa_account_before` (1.38).
 Passkey account page (2.4.0, `web_ui.templates.webauthn_account`; admin layout, no `AuthPage`, responses
 `no-store`): `webauthn/account.html.twig`, block `nowo_auth_kit_webauthn_account_before`. The passkey forms of the
 login page (block `nowo_auth_kit_webauthn_login`), the challenge page (block `nowo_auth_kit_webauthn_mfa`) and the
-account page share `webauthn/_ceremony.html.twig`. See [WEBAUTHN.md](WEBAUTHN.md#templates-and-the-script).
+account page share `webauthn/_ceremony.html.twig`. 2.14.0: Rename loaded on demand, the page
+`web_ui.templates.webauthn_rename` (`webauthn/rename.html.twig`, block `nowo_auth_kit_webauthn_rename_before`) and the
+dialog fragment `web_ui.templates.webauthn_rename_dialog` (`webauthn/_rename_dialog.html.twig`; context `form`,
+`passkey`, `dialog`), see [WEBAUTHN.md](WEBAUTHN.md#rename-dialog-2140). See
+[WEBAUTHN.md](WEBAUTHN.md#templates-and-the-script).
 
 MFA pages on the admin layout (1.34, `nowo_ui_kit.layouts.admin`; override with the Twig path): `mfa/account.html.twig`
 (enrolment, disable, new codes, trusted devices; `mfa/_code_form.html.twig`), `mfa/account_codes.html.twig`,

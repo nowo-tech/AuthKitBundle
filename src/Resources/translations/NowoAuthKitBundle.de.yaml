@@ -433,6 +433,11 @@ webauthn:
         add_button: "Passkey hinzufügen"
         limit: "Sie haben %max% Passkeys, das Maximum. Entfernen Sie einen, um einen weiteren hinzuzufügen."
         sign_in_again: "Melden Sie sich aus Sicherheitsgründen erneut an (innerhalb der letzten %minutes% Minuten), um Ihre Passkeys zu ändern."
+    rename:
+        title: "Passkey umbenennen"
+        intro: "Wählen Sie einen Namen, den Sie für „%label%“ wiedererkennen, zum Beispiel „Arbeitslaptop“."
+        submit: "Speichern"
+        cancel: "Abbrechen"
 settings:
     label: "Anmeldung (AuthKit)"
     intro: "Betriebswerte der Anmeldung. Lassen Sie ein Feld leer, um die Bundle-Konfiguration zu verwenden. Sicherheitskontrollen (Ratenlimits, Versuchsbudgets, Link-Laufzeiten, MFA-Prüfungen) bleiben in der Konfiguration und sind hier nicht bearbeitbar. Profilwerte gelten für das Standardprofil."
