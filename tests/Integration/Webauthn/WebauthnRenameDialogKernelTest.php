@@ -6,10 +6,16 @@ namespace Nowo\AuthKitBundle\Tests\Integration\Webauthn;
 
 use Nowo\AuthKitBundle\Entity\WebauthnCredential;
 use Nowo\AuthKitBundle\Tests\Support\Webauthn\SoftwareAuthenticator;
+use Nowo\AuthKitBundle\Webauthn\Controller\WebauthnAccountController;
 use Nowo\AuthKitBundle\Webauthn\Event\WebauthnCredentialRenamedEvent;
 use Nowo\AuthKitBundle\Webauthn\WebauthnManager;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\User\InMemoryUser;
 
 use function array_map;
 use function sort;
@@ -239,6 +245,22 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         $this->client->request('GET', '/mfa-home?_switch_user=member@example.com');
         $this->client->request('GET', '/account/webauthn/' . str_repeat('a', 32) . '/rename', [], [], self::DIALOG);
         self::assertResponseStatusCodeSame(403);
+        $this->assertNoStore(); // 2.14.1, audit ZNK-I1
+    }
+
+    #[Test]
+    public function anAccountTypeWithoutPasskeysIs404AndNotStored(): void
+    {
+        // 2.14.1 (audit ZNK-I1): the shared "passkeys not enabled" refusal is never stored either.
+        $this->tokenStorage()->setToken(new UsernamePasswordToken(new InMemoryUser('other@example.com', null), 'main', ['ROLE_USER']));
+        $controller = self::getContainer()->get(WebauthnAccountController::class);
+        self::assertInstanceOf(WebauthnAccountController::class, $controller);
+        try {
+            $controller->rename(Request::create('/account/webauthn/' . str_repeat('a', 32) . '/rename'), str_repeat('a', 32));
+            self::fail('A user of no passkey profile is refused.');
+        } catch (NotFoundHttpException $refused) {
+            self::assertSame(['Cache-Control' => 'no-store, private'], $refused->getHeaders());
+        }
     }
 
     #[Test]
@@ -276,6 +298,14 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         $values['webauthn_rename_' . $id] = $fields + $current;
 
         return $this->client->request('POST', $form->getUri(), $values, [], self::DIALOG);
+    }
+
+    private function tokenStorage(): TokenStorageInterface
+    {
+        $tokens = self::getContainer()->get('security.token_storage');
+        self::assertInstanceOf(TokenStorageInterface::class, $tokens);
+
+        return $tokens;
     }
 
     private function label(): string

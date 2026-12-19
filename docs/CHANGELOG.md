@@ -144,7 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Passkey rename answers are never stored** (audit ZNH-I1). The `303` back to the account page and the `403` / `404`
-  refusals of `nowo_auth_kit_webauthn_rename` are now `no-store, private`, like its form and dialog answers.
+  refusals of `nowo_auth_kit_webauthn_rename` are now `no-store, private`, like its form and dialog answers. So are
+  the impersonation `403` and the "passkeys not enabled" `404` of every passkey account route (audit ZNK-I1).
 - **`webauthn.rename_dialog.direct_get` resolves parameters** (audit ZNH-I3). `%parameter%` placeholders in `mode`,
   `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the `rename` / `account` route names are resolved before the
   UiKit `direct_get` mark is added; before, a parameter silently added no mark. `%env()%` values still add none (they
@@ -166,6 +167,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The rename route refuses a remember-me session (redirect to sign in, name unchanged; audit ZNH-I2) and refuses one
   passkey's form token for another passkey (audit ZNH-I4).
+- The plain-cookie expiry skips a `__Host-` base name and carries `Path=/`, no Domain, `Secure`, `HttpOnly` and
+  `SameSite=Lax` (audit ZNK-I3). A plain cookie planted with a narrower `Path` is not cleared, and is never read on
+  HTTPS (documented, audit ZNK-I2).
 
 ## [2.14.0] - 2026-12-19
 

@@ -180,5 +180,8 @@ final class WebauthnAccountKernelTest extends WebauthnKernelTestCase
         $this->client->request('GET', '/mfa-home?_switch_user=member@example.com');
         $this->client->request('GET', '/account/webauthn');
         self::assertResponseStatusCodeSame(403);
+        // 2.14.1 (audit ZNK-I1): the refusal is never stored.
+        self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertStringContainsString('private', (string) $this->client->getResponse()->headers->get('Cache-Control'));
     }
 }

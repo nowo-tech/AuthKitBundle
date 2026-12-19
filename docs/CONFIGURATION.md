@@ -783,7 +783,9 @@ the e-mail, the user id or anything else about the account:
   `cookie_name`: `__Host-<cookie_name>` / `<cookie_name>`; `host_prefix: false`: always the plain name). On HTTPS only
   the `__Host-` cookie is trusted: a plain one (planted by a sibling sub-domain or a plain-HTTP answer) is never read,
   and is expired by the sign-in page and by every sign-in response (2.14.1). The bundle expires it without a `Domain`,
-  so a plain cookie set for a parent domain may come back; it is still never read on HTTPS.
+  so a plain cookie set for a parent domain may come back; it is still never read on HTTPS. The same holds for a plain
+  cookie planted with a narrower `Path` (for example `/login`): the expiry (`Path=/`) does not clear it, and it is
+  never read on HTTPS either.
 - **Serve the sign-in page over HTTPS only** (an HTTPS redirect plus HSTS, ideally with `includeSubDomains`). A
   request that reaches the application over plain HTTP reads the plain name, which a network attacker or a sibling
   sub-domain can plant (audit ZMW-v-I2). With `host_prefix` on, keep `cookie_name` without the `__Host-` prefix: the

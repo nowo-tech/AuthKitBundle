@@ -65,7 +65,7 @@ final class WebauthnAccountController
         WebauthnFailure::RELYING_PARTY => 'webauthn.flash.unavailable',
     ];
 
-    /** Headers of the rename route's 403/404 answers (2.14.1, audit ZNH-I1): never stored, like its other answers. */
+    /** Headers of the 403/404 refusals (2.14.1, audits ZNH-I1 / ZNK-I1): never stored, like the other answers. */
     private const NO_STORE = ['Cache-Control' => 'no-store, private'];
 
     public function __construct(
@@ -270,13 +270,13 @@ final class WebauthnAccountController
             throw new AccessDeniedException('Sign in to manage your passkeys.');
         }
         if ($token instanceof SwitchUserToken) {
-            throw new AccessDeniedHttpException('Passkeys cannot be managed while impersonating.');
+            throw new AccessDeniedHttpException('Passkeys cannot be managed while impersonating.', null, 0, self::NO_STORE);
         }
         $remembered = !$this->authorization->isGranted('IS_AUTHENTICATED_FULLY');
         if ($remembered && (!$allowRemembered || !Reauthentication::isRememberedOnly($token))) {
             throw new AccessDeniedException('Sign in again to manage your passkeys.');
         }
-        $profile = $this->passkeys->profileFor($user) ?? throw new NotFoundHttpException('Passkeys are not enabled for this account type.');
+        $profile = $this->passkeys->profileFor($user) ?? throw new NotFoundHttpException('Passkeys are not enabled for this account type.', null, 0, self::NO_STORE);
 
         return [$user, $profile, $remembered];
     }

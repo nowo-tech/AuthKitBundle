@@ -362,7 +362,8 @@ The mark is added while the container is built, from the raw `nowo_auth_kit` blo
 a parameter, or add the `nowo_ui_kit.remote_dialog.direct_get` entry yourself.
 
 Every answer of the rename route is `private, no-store`: the form (200 / 422), the redirect back to the account page
-(204 / 303) and the refusals (403 / 404; 2.14.1). A remember-me session is refused like on every other passkey
+(204 / 303) and the refusals (403 / 404; 2.14.1). The impersonation `403` and the "passkeys not enabled" `404`
+of every passkey account route are `private, no-store` too. A remember-me session is refused like on every other passkey
 endpoint: it is sent to the sign-in page.
 
 ## Templates and the script
