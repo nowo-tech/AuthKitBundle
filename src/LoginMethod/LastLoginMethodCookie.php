@@ -26,7 +26,8 @@ use function time;
  *
  * - Name (audit ZMW-L1): `login.last_method.cookie_name`, prefixed with `__Host-` on an HTTPS request while
  *   `login.last_method.host_prefix` is on (default), so a sibling sub-domain or a plain-HTTP answer cannot plant it.
- *   On HTTPS only the prefixed cookie is trusted; on plain HTTP the cookie keeps its plain name.
+ *   On HTTPS only the prefixed cookie is trusted (a plain one there is expired, 2.14.1); on plain HTTP the cookie
+ *   keeps its plain name, so serve the sign-in page over HTTPS only (audit ZMW-v-I2).
  * - Consent (audit ZMW-L2): {@see self::consented()} asks the profile's {@see LastLoginMethodConsentInterface} (none: no).
  *   The cookie is written, and read on the sign-in page, only while it answers yes.
  *
@@ -102,6 +103,19 @@ final readonly class LastLoginMethodCookie
     {
         foreach (self::names($request, $profile) as $name) {
             $response->headers->clearCookie($name, '/', null, $request->isSecure() || str_starts_with($name, self::HOST_PREFIX), true, Cookie::SAMESITE_LAX);
+        }
+    }
+
+    /**
+     * 2.14.1 (audit ZMW-v-I1): on a request that trusts only the `__Host-` name, expires a plain-name cookie it carries
+     * (never read there, e.g. planted by a sibling sub-domain), so it does not stay in the browser while consent is
+     * given. Nothing on plain HTTP or without one.
+     */
+    public function expireUntrusted(Response $response, Request $request, ProfileSettings $profile): void
+    {
+        $name = self::name($profile);
+        if (self::nameFor($request, $profile) !== $name && $request->cookies->has($name)) {
+            $response->headers->clearCookie($name, '/', null, true, true, Cookie::SAMESITE_LAX);
         }
     }
 

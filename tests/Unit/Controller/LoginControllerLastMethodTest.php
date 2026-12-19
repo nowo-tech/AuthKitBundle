@@ -95,6 +95,26 @@ final class LoginControllerLastMethodTest extends TestCase
     }
 
     /**
+     * 2.14.1 (audit ZMW-v-I1): with consent, the trusted `__Host-` cookie is used and a plain one is expired.
+     */
+    public function testOnHttpsWithConsentAPlainCookieIsExpired(): void
+    {
+        $request = Request::create('https://app.example.com/login', cookies: [
+            '__Host-' . LoginConfiguration::DEFAULT_COOKIE_NAME => 'magic_link',
+            LoginConfiguration::DEFAULT_COOKIE_NAME             => 'password',
+        ]);
+        [$context, $response] = $this->renderWithResponse('', ['magic_login' => ['mode' => 'enabled']], true, $request);
+
+        self::assertIsArray($context['last_method']);
+        self::assertSame('magic_link', $context['last_method']['key']);
+        $cookies = $response->headers->getCookies();
+        self::assertCount(1, $cookies);
+        self::assertSame(LoginConfiguration::DEFAULT_COOKIE_NAME, $cookies[0]->getName());
+        self::assertTrue($cookies[0]->isCleared());
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
+    /**
      * @param array<string, mixed> $overrides
      *
      * @return array<string, mixed>
@@ -106,10 +126,11 @@ final class LoginControllerLastMethodTest extends TestCase
 
     /**
      * @param array<string, mixed> $overrides
+     * @param Request|null $request the sign-in request (default: plain HTTP with the plain-name cookie)
      *
      * @return array{0: array<string, mixed>, 1: Response}
      */
-    private function renderWithResponse(string $cookie, array $overrides, bool $consent): array
+    private function renderWithResponse(string $cookie, array $overrides, bool $consent, ?Request $request = null): array
     {
         $overrides += ['login' => ['alternatives' => 'collapsed', 'last_method' => ['enabled' => true]]];
         $registry    = ProfileRegistryFactory::single(TestUser::class, $overrides);
@@ -152,7 +173,7 @@ final class LoginControllerLastMethodTest extends TestCase
             ProfileRegistryFactory::requestResolver(TestUser::class, $overrides),
             lastMethods: new LastLoginMethodCookie(new ServiceLocator(['default' => static fn (): LastLoginMethodConsentInterface => $hook])),
         );
-        $response = $controller->login(Request::create('/login', cookies: [LoginConfiguration::DEFAULT_COOKIE_NAME => $cookie]));
+        $response = $controller->login($request ?? Request::create('/login', cookies: [LoginConfiguration::DEFAULT_COOKIE_NAME => $cookie]));
 
         return [$captured, $response];
     }

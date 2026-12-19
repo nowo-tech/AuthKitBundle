@@ -225,6 +225,8 @@ final class LoginController
         // 2.13.0: a page that read this browser's last sign-in method cookie is not shared from a cache either.
         if ($lastPresent && !$lastConsented) {
             $this->lastMethods->expire($response, $request, $profile);
+        } elseif ($lastConsented) {
+            $this->lastMethods->expireUntrusted($response, $request, $profile);
         }
         if ($reauthenticate || $lastPresent || ($accounts instanceof AccountSwitcherView && !$accounts->isEmpty())) {
             // 1.35 (audit EC-I2): the accounts of a shared browser stay out of any cache, like the /accounts chooser.

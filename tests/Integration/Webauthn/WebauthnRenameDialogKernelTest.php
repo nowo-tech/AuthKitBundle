@@ -6,10 +6,16 @@ namespace Nowo\AuthKitBundle\Tests\Integration\Webauthn;
 
 use Nowo\AuthKitBundle\Entity\WebauthnCredential;
 use Nowo\AuthKitBundle\Tests\Support\Webauthn\SoftwareAuthenticator;
+use Nowo\AuthKitBundle\Webauthn\Controller\WebauthnAccountController;
 use Nowo\AuthKitBundle\Webauthn\Event\WebauthnCredentialRenamedEvent;
 use Nowo\AuthKitBundle\Webauthn\WebauthnManager;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\User\InMemoryUser;
 
 use function array_map;
 use function sort;
@@ -70,6 +76,7 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
 
         $this->client->submit($page->filter('form[data-testid="auth-kit-webauthn-rename-form"]')->form(['webauthn_rename_' . $id . '[label]' => 'Phone']));
         self::assertResponseRedirects('/account/webauthn', 303);
+        $this->assertNoStore(); // 2.14.1, audit ZNH-I1
         self::assertStringContainsString('The passkey was renamed.', $this->client->followRedirect()->html());
         self::assertSame('Phone', $this->label());
     }
@@ -118,6 +125,7 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
             foreach ([self::DIALOG, []] as $server) {
                 $this->client->request('POST', '/account/webauthn/' . $id . '/rename', ['webauthn_rename_' . $id => $fields], [], $server);
                 self::assertResponseStatusCodeSame(403);
+                $this->assertNoStore();
             }
         }
         // A body without the form (another form's name): refused the same way.
@@ -140,6 +148,7 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         foreach ([self::DIALOG, []] as $server) {
             $this->client->request('GET', '/account/webauthn/' . $id . '/rename', [], [], $server);
             self::assertResponseStatusCodeSame(404);
+            $this->assertNoStore();
             self::assertStringNotContainsString($secret, (string) $this->client->getResponse()->getContent());
             $this->client->request('POST', '/account/webauthn/' . $id . '/rename', ['webauthn_rename_' . $id => ['label' => 'Mine']], [], $server);
             self::assertResponseStatusCodeSame(404);
@@ -150,6 +159,56 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         $labels = array_map(static fn (WebauthnCredential $c): string => $c->getLabel(), $this->em()->getRepository(WebauthnCredential::class)->findAll());
         sort($labels);
         self::assertSame([$secret, 'Laptop'], $labels);
+    }
+
+    #[Test]
+    public function tokenOfOnePasskeyIsRefusedForAnother(): void
+    {
+        // 2.14.1 (audit ZNH-I4): the token is bound to the passkey id, the form name too.
+        $this->memberPasskey();
+        $page = $this->registerPasskey(new SoftwareAuthenticator(), 'Phone');
+        $ids  = $page->filter('[data-testid="auth-kit-webauthn-passkey"]')->each(static fn (Crawler $p): string => (string) $p->attr('data-passkey'));
+        self::assertCount(2, $ids);
+        [$a, $b]  = $ids;
+        $fragment = $this->client->request('GET', '/account/webauthn/' . $a . '/rename', [], [], self::DIALOG);
+        $values   = $fragment->filter('form[data-testid="auth-kit-webauthn-rename-form"]')->form()->getPhpValues();
+        /** @var array{_token: string} $own */
+        $own = $values['webauthn_rename_' . $a];
+
+        // A's token under B's form name, and A's whole form posted to B's URL.
+        foreach ([['webauthn_rename_' . $b => ['label' => 'Stolen', '_token' => $own['_token']]], ['webauthn_rename_' . $a => ['label' => 'Stolen'] + $own]] as $body) {
+            foreach ([self::DIALOG, []] as $server) {
+                $this->client->request('POST', '/account/webauthn/' . $b . '/rename', $body, [], $server);
+                self::assertResponseStatusCodeSame(403);
+            }
+        }
+        $labels = array_map(static fn (WebauthnCredential $c): string => $c->getLabel(), $this->em()->getRepository(WebauthnCredential::class)->findAll());
+        sort($labels);
+        self::assertSame(['Laptop', 'Phone'], $labels);
+    }
+
+    #[Test]
+    public function aRememberMeSessionIsSentToTheLoginPage(): void
+    {
+        // 2.14.1 (audit ZNH-I2): refused before the passkey lookup, like every other passkey endpoint.
+        $this->signIn('member@example.com', 'member-password-123', true);
+        $this->client->followRedirect();
+        $page     = $this->registerPasskey(new SoftwareAuthenticator());
+        $id       = (string) $page->filter('[data-testid="auth-kit-webauthn-passkey"]')->attr('data-passkey');
+        $remember = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotNull($remember);
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($remember);
+
+        foreach ([self::DIALOG, []] as $server) {
+            $this->client->request('GET', '/account/webauthn/' . $id . '/rename', [], [], $server);
+            self::assertResponseRedirects();
+            self::assertStringContainsString('/login', (string) $this->client->getResponse()->headers->get('Location'));
+            $this->client->request('POST', '/account/webauthn/' . $id . '/rename', ['webauthn_rename_' . $id => ['label' => 'Phone']], [], $server);
+            self::assertResponseRedirects();
+            self::assertStringContainsString('/login', (string) $this->client->getResponse()->headers->get('Location'));
+        }
+        self::assertSame('Laptop', $this->label());
     }
 
     #[Test]
@@ -173,6 +232,7 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         self::assertResponseHeaderSame('X-Nowo-Redirect', '/account/webauthn');
         $this->client->request('GET', '/account/webauthn/' . $id . '/rename');
         self::assertResponseRedirects('/account/webauthn', 303);
+        $this->assertNoStore();
         $this->client->request('POST', '/account/webauthn/' . $id . '/rename', ['webauthn_rename_' . $id => ['label' => 'Phone']], [], self::DIALOG);
         self::assertResponseStatusCodeSame(204);
         self::assertSame('Laptop', $this->label());
@@ -185,6 +245,22 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         $this->client->request('GET', '/mfa-home?_switch_user=member@example.com');
         $this->client->request('GET', '/account/webauthn/' . str_repeat('a', 32) . '/rename', [], [], self::DIALOG);
         self::assertResponseStatusCodeSame(403);
+        $this->assertNoStore(); // 2.14.1, audit ZNK-I1
+    }
+
+    #[Test]
+    public function anAccountTypeWithoutPasskeysIs404AndNotStored(): void
+    {
+        // 2.14.1 (audit ZNK-I1): the shared "passkeys not enabled" refusal is never stored either.
+        $this->tokenStorage()->setToken(new UsernamePasswordToken(new InMemoryUser('other@example.com', null), 'main', ['ROLE_USER']));
+        $controller = self::getContainer()->get(WebauthnAccountController::class);
+        self::assertInstanceOf(WebauthnAccountController::class, $controller);
+        try {
+            $controller->rename(Request::create('/account/webauthn/' . str_repeat('a', 32) . '/rename'), str_repeat('a', 32));
+            self::fail('A user of no passkey profile is refused.');
+        } catch (NotFoundHttpException $refused) {
+            self::assertSame(['Cache-Control' => 'no-store, private'], $refused->getHeaders());
+        }
     }
 
     #[Test]
@@ -222,6 +298,14 @@ final class WebauthnRenameDialogKernelTest extends WebauthnKernelTestCase
         $values['webauthn_rename_' . $id] = $fields + $current;
 
         return $this->client->request('POST', $form->getUri(), $values, [], self::DIALOG);
+    }
+
+    private function tokenStorage(): TokenStorageInterface
+    {
+        $tokens = self::getContainer()->get('security.token_storage');
+        self::assertInstanceOf(TokenStorageInterface::class, $tokens);
+
+        return $tokens;
     }
 
     private function label(): string
