@@ -141,6 +141,44 @@ final class WebauthnConfigurationTest extends TestCase
         self::assertSame(['https://%env(LOGIN_HOST)%', 'https://Login.Example.com:8443'], $webauthn['allowed_origins']);
     }
 
+    public function testInvalidLiteralsKeepTheirMessageAndPath(): void
+    {
+        try {
+            $this->load(['webauthn' => ['allowed_origins' => ['https://login.example.com', 'example.com']]]);
+            self::fail('The origin is refused.');
+        } catch (InvalidConfigurationException $e) {
+            self::assertSame('nowo_auth_kit.profiles.default.webauthn.allowed_origins.1', $e->getPath());
+            self::assertSame('Invalid configuration for path "nowo_auth_kit.profiles.default.webauthn.allowed_origins.1": Invalid webauthn.allowed_origins entry "example.com": use https://host[:port] without path (http:// only for localhost).', $e->getMessage());
+        }
+    }
+
+    public function testEnvValuesAreLeftForTheRunTime(): void
+    {
+        // 2.14.2: an env value is only known at run time; the build no longer checks its placeholder (nor the empty
+        // fixture Symfony validates env values with). Literal values are still checked (above).
+        $container = new ContainerBuilder();
+        $container->setParameter('kernel.debug', false);
+        $webauthn = $container->getParameterBag()->resolveValue([
+            'mode'            => 'enabled',
+            'rp_id'           => '%env(WEBAUTHN_RP_ID)%',
+            'allowed_origins' => ['https://%env(WEBAUTHN_HOST)%', '%env(WEBAUTHN_ORIGIN)%'],
+            'hash_secret'     => '%env(WEBAUTHN_KEY)%',
+            'rename_dialog'   => ['dialog_id' => 'rename-%env(WEBAUTHN_DIALOG)%'],
+        ]);
+        (new NowoAuthKitExtension())->load([['user_class' => self::USER, 'webauthn' => $webauthn]], $container);
+        self::assertSame([
+            'rp_id'           => '%env(WEBAUTHN_RP_ID)%',
+            'allowed_origins' => ['https://%env(WEBAUTHN_HOST)%', '%env(WEBAUTHN_ORIGIN)%'],
+            'hash_secret'     => '%env(WEBAUTHN_KEY)%',
+            'dialog_id'       => 'rename-%env(WEBAUTHN_DIALOG)%',
+        ], $container->resolveEnvPlaceholders([
+            'rp_id'           => $this->profile($container)['webauthn']['rp_id'],
+            'allowed_origins' => $this->profile($container)['webauthn']['allowed_origins'],
+            'hash_secret'     => $this->profile($container)['webauthn']['hash_secret'],
+            'dialog_id'       => $this->profile($container)['webauthn']['rename_dialog']['dialog_id'],
+        ]));
+    }
+
     /**
      * @param array<string, mixed> $config
      */

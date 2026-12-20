@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.14.2](#to-2142)
 - [To 2.14.1](#to-2141)
 - [To 2.14.0](#to-2140)
 - [To 2.13.0](#to-2130)
@@ -204,6 +205,19 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.14.2
+
+From **2.14.1** (or **2.14.0**):
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema or configuration change. A `%env()%` value in the `webauthn` block (for example
+`rp_id: '%env(WEBAUTHN_RP_ID)%'`) builds the container again. An env value of `rp_id`, an `allowed_origins` entry,
+`hash_secret` or `rename_dialog.dialog_id` is no longer checked when the container is built (only literal and
+`%parameter%` values are); make sure the variable holds a valid value.
 
 ## To 2.14.1
 

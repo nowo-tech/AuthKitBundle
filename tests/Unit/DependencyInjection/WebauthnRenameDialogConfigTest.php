@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
+use Symfony\Component\DependencyInjection\ParameterBag\EnvPlaceholderParameterBag;
 
 /**
  * `webauthn.rename_dialog` (2.14.0): the defaults keep the 2.13 account page, the dialog id and the actions order are
@@ -120,6 +121,47 @@ final class WebauthnRenameDialogConfigTest extends TestCase
         ]));
     }
 
+    public function testEnvValuesAreNeverResolvedThroughTheContainer(): void
+    {
+        // 2.14.2 (2.14.1 regression): only the keys the mark reads are resolved, on a copy of the parameters. The
+        // container's bag registers no env placeholder at prepend time (an env rp_id then failed the build).
+        $container = $this->uiKitContainer([
+            'app.env_route' => '%env(RENAME_ROUTE)%',
+            'app.rename'    => 'app_passkey_rename',
+            'env(PLAIN)'    => 'auth-kit-webauthn-rename-dialog',
+        ]);
+        foreach ([
+            // An env rp_id (and other env keys) next to the literal mark keys: marked, the env values untouched.
+            ['webauthn' => ['mode' => 'enabled', 'rp_id' => '%env(WEBAUTHN_RP_ID)%', 'hash_secret' => '%env(KEY)%', 'allowed_origins' => ['https://%env(HOST)%'], 'rename_dialog' => ['direct_get' => true]]],
+            // A parameter that is an env value, an env value inside a string, an env with a default: no mark.
+            ['profiles' => ['param' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => true], 'routes' => ['rename' => ['name' => '%app.env_route%']]]]]],
+            ['profiles' => ['inner' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => true, 'dialog_id' => 'rename-%env(DIALOG)%']]]]],
+            ['profiles' => ['default_env' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => true, 'dialog_id' => '%env(PLAIN)%']]]]],
+            ['profiles' => ['env_mode' => ['webauthn' => ['mode' => '%env(MODE)%', 'rename_dialog' => ['direct_get' => true]]]]],
+            ['profiles' => ['parameter' => ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => true], 'routes' => ['rename' => ['name' => '%app.rename%'], 'account' => ['name' => 'app_passkeys']]]]]],
+        ] as $block) {
+            $container->loadFromExtension('nowo_auth_kit', $block);
+        }
+        (new NowoAuthKitExtension())->prepend($container);
+
+        self::assertSame([['remote_dialog' => ['direct_get' => ['routes' => [
+            'nowo_auth_kit_webauthn_rename' => ['page' => 'nowo_auth_kit_webauthn_account', 'dialog' => 'auth-kit-webauthn-rename-dialog'],
+            'app_passkey_rename'            => ['page' => 'app_passkeys', 'dialog' => 'auth-kit-webauthn-rename-dialog'],
+        ]]]]], $container->getExtensionConfig('nowo_ui_kit'));
+        $bag = $container->getParameterBag();
+        self::assertInstanceOf(EnvPlaceholderParameterBag::class, $bag);
+        self::assertSame([], $bag->getEnvPlaceholders(), 'No env placeholder registered at prepend time.');
+    }
+
+    public function testAParameterHoldingAnEnvPlaceholderAddsNoMark(): void
+    {
+        $container = $this->uiKitContainer();
+        $container->setParameter('app.account', $container->getParameterBag()->get('env(ACCOUNT_ROUTE)'));
+        $container->loadFromExtension('nowo_auth_kit', ['webauthn' => ['mode' => 'enabled', 'rename_dialog' => ['direct_get' => true], 'routes' => ['account' => ['name' => '%app.account%']]]]);
+        (new NowoAuthKitExtension())->prepend($container);
+        self::assertSame([], $container->getExtensionConfig('nowo_ui_kit'));
+    }
+
     /**
      * @param list<array<string, mixed>> $blocks raw nowo_auth_kit blocks, in order
      * @param array<string, mixed> $parameters container parameters
@@ -153,6 +195,32 @@ final class WebauthnRenameDialogConfigTest extends TestCase
         $configs = $container->getExtensionConfig('nowo_ui_kit');
 
         return $configs;
+    }
+
+    /**
+     * A container with the UiKit and AuthKit extensions registered and the given parameters.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    private function uiKitContainer(array $parameters = []): ContainerBuilder
+    {
+        $container = new ContainerBuilder();
+        foreach ($parameters as $name => $value) {
+            $container->setParameter($name, $value);
+        }
+        $container->registerExtension(new class extends Extension {
+            public function load(array $configs, ContainerBuilder $container): void
+            {
+            }
+
+            public function getAlias(): string
+            {
+                return 'nowo_ui_kit';
+            }
+        });
+        $container->registerExtension(new NowoAuthKitExtension());
+
+        return $container;
     }
 
     /**
