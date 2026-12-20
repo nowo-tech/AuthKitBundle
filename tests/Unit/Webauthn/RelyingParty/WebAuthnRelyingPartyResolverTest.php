@@ -115,6 +115,17 @@ final class WebAuthnRelyingPartyResolverTest extends TestCase
         self::assertSame([['warning', 'A WebAuthn allowed origin is ignored for this RP id.', 'example.com'], ['error', 'Passkeys are disabled: the WebAuthn relying party is invalid.', '"example.com"']], $logger->records);
     }
 
+    public function testAnEmptyConfiguredRpIdIsInvalidNotTheRequestHost(): void
+    {
+        // 2.14.2 (audit ZNL-L2): an env rp_id that resolved to "" disables passkeys; null still means the request host.
+        $logger   = $this->logger();
+        $resolver = new WebAuthnRelyingPartyResolver(new ConfiguredWebAuthnRelyingPartyProvider(), false, $logger);
+        $this->assertRefused($resolver, $this->profile(['rp_id' => '']), 'https://login.example.com', 'Invalid WebAuthn relying party: The configured RP id is empty.');
+        self::assertSame([['error', 'Passkeys are disabled: the WebAuthn relying party is invalid.', '""']], $logger->records);
+
+        self::assertSame('login.example.com', $resolver->resolve($this->profile(['rp_id' => null]), Request::create('https://login.example.com/'))->rpId);
+    }
+
     public function testAFailingProviderFailsClosedAndIsLogged(): void
     {
         $logger   = $this->logger();

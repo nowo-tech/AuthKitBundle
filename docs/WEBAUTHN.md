@@ -103,8 +103,11 @@ nowo_auth_kit:
   `framework.trusted_hosts` as well.
 - Env values (2.14.2): `rp_id`, the `allowed_origins` entries, `hash_secret` and `rename_dialog.dialog_id` may come
   from `%env()%`. Their format is checked when the container is built only for literal and `%parameter%` values; an
-  env value is used as resolved at run time, where an invalid RP id disables passkeys (logged as an error) and an
-  invalid origin is ignored (logged as a warning).
+  env value is checked at run time instead. An invalid RP id, including an env value that resolves to an empty
+  string, disables passkeys: every ceremony is refused and an error is logged. Only `null` (unset) means the request
+  host. An invalid origin is ignored (logged as a warning). An empty `hash_secret` refuses passkey registration (the
+  options and the finish step) with an error logged; signing in with a registered passkey keeps working, because each
+  passkey keeps its own user handle.
 - 2.6.0: both values are what the default relying party provider answers; a host can keep them elsewhere (see
   [Relying party at runtime](#relying-party-at-runtime-260)).
 - `attestation: none` accepts whatever statement the browser returns and verifies it (a security key may keep a

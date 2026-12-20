@@ -158,6 +158,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so an env value without a default failed the build. Literal and `%parameter%` values are checked as before, with
   the same messages. At run time the relying party resolver still refuses an invalid RP id and ignores an invalid
   origin.
+- **An env `webauthn.hash_secret` that resolves to an empty string refuses passkey registration** (audit ZNL-L1). An
+  empty HMAC key would make the user handles of new passkeys predictable. The registration options and the finish
+  step answer like the other configuration refusals ("Passkeys are not available right now", reason
+  `relying_party`), and an error is logged. Signing in with a registered passkey keeps working.
+- **An env `webauthn.rp_id` that resolves to an empty string disables passkeys** (audit ZNL-L2). It no longer falls
+  back to the request host: every ceremony is refused (`relying_party`) and an error is logged, like an invalid RP id.
+  `null` (unset) still means the request host.
 
 ## [2.14.1] - 2026-12-19
 

@@ -9,6 +9,7 @@ use Nowo\AuthKitBundle\Webauthn\WebauthnCeremonies;
 use Nowo\UiKitBundle\Dialog\RemoteDialogContentMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -91,6 +92,19 @@ final class WebauthnEnvPlaceholdersKernelTest extends TestCase
             self::assertSame('env-rename', $default->webauthn['rename_dialog']['dialog_id']);
             // No UiKit direct GET mark for the rename route.
             self::assertNull($this->contentMap($container)->get('nowo_auth_kit_webauthn_rename'));
+        } finally {
+            $kernel->shutdown();
+        }
+    }
+
+    public function testAnInvalidParameterRpIdIsStillRefusedAtBuildTime(): void
+    {
+        $kernel = new WebauthnParameterRpIdTestKernel('test', true);
+        try {
+            $this->booted($kernel);
+            self::fail('The container was built.');
+        } catch (InvalidConfigurationException $e) {
+            self::assertSame('Invalid configuration for path "nowo_auth_kit.profiles.default.webauthn.rp_id": Invalid webauthn.rp_id "https:\\/\\/Login.Example.com": use a lowercase host name without scheme or port.', $e->getMessage());
         } finally {
             $kernel->shutdown();
         }

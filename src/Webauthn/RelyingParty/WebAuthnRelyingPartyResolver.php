@@ -51,6 +51,11 @@ final readonly class WebAuthnRelyingPartyResolver
      */
     public function resolve(ProfileSettings $profile, Request $request): WebAuthnRelyingParty
     {
+        // 2.14.2 (audit ZNL-L2): an empty configured RP id (an env value that resolved to "") is invalid, never the
+        // request host; only null (unset) means the request host.
+        if (($profile->webauthn['rp_id'] ?? null) === '') {
+            $this->refuse($profile, '', ['The configured RP id is empty.']);
+        }
         $context = self::context($profile, $request);
         try {
             $rpId = strtolower($this->provider->rpId($context));
