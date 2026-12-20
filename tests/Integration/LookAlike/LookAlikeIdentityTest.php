@@ -395,7 +395,7 @@ final class LookAlikeIdentityTest extends TestCase
     private function manager(EntityManagerInterface $em, array $mfa = []): MfaManager
     {
         return new MfaManager(
-            ProfileRegistryFactory::single(TestUser::class, ['mfa' => ['enabled' => true] + $mfa]),
+            ProfileRegistryFactory::single(TestUser::class, ['mfa' => ['enabled' => true, 'hash_secret' => 'look-alike-test-key'] + $mfa]),
             new MfaStore(new SingleManagerRegistry($em)),
             new MfaOwnerResolver(),
             new MockClock('2026-11-13 10:00:00'),

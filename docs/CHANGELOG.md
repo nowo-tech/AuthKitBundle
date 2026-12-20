@@ -143,6 +143,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Rector findings on `QrLoginApproveController`, `PhoneVerificationController` and `PhoneVerificationClearedEvent`
+  (explicit `instanceof` checks, a redundant docblock and a default argument); no behaviour change.
+
+### Fixed
+
+- **Env values without a default no longer fail the container build on more keys.** As for `webauthn` in 2.14.2, the
+  format checks of `mfa.required_roles` entries, `phone_verification.hash_secret`, `invitations.roles` entries and
+  `invitations.registration_role`, `password_reset.token_field` / `token_expires_field` / `password_field`, the
+  `http_client` deadlines (max_duration not below timeout) and `oidc.allowed_algorithms` moved from the configuration
+  tree to the extension and skip a value that is or contains an env placeholder: the tree checked the empty fixture
+  Symfony validates env values with (or the `env()` default only). Literal and `%parameter%` values are checked as
+  before, with the same messages and paths. An env `http_client.timeout` / `max_duration` is no longer cast to `0.0`
+  at build time. At run time the deadlines stay clamped, the OIDC allow-list is still refused unless it is a non-empty
+  subset of the supported algorithms, and a `password_reset.token_field` that is not a property name is refused
+  before it reaches DQL.
+
+### Security
+
+- **An empty `mfa.hash_secret` or `multi_account.hash_secret` is refused** (audit ZNL-I4). A literal empty value fails
+  the build (as for `webauthn` and `phone_verification`); an env value is accepted at build time and, when it
+  resolves to an empty string, refused at run time with an error log: MFA enrolment and new recovery codes are
+  refused ("mfa.flash.unavailable"), recovery codes are not accepted and no browser is trusted (the authenticator code
+  keeps working, so the second step stays required); the account switcher is off for the profile. An empty HMAC key
+  would make the stored recovery-code, device and vault token hashes computable. A literal value that is not a string
+  (a YAML integer) also fails the build.
+- **The vault clean-up keeps running while an empty `multi_account.hash_secret` turns the switcher off** (audit
+  ZNP-L1). A sign-out ends every account of the browser (whatever `logout_scope`), revoked or deleted sessions remove
+  the user from every switcher, the personal-data eraser erases the vault rows and a failed social sign-in leaves the
+  browser's switcher; only the switcher and parking are off. New `ProfileSettings::multiAccountConfigured()` (the raw
+  `enabled` flag).
+- **An env `mfa.required_roles` entry that is not a role name is logged** (audit ZNP-L2). An entry that resolves to
+  `""` or to a name that is not `ROLE_*` is skipped with an error log naming the profile and the value; the other
+  entries and the `mfa.policy` service still apply. It is not turned into "MFA for everyone", which would force every
+  user to enrol and lock them out after the grace period because of one wrong variable.
+
 ## [2.14.2] - 2026-12-20
 
 ### Fixed

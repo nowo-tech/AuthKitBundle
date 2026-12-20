@@ -14,8 +14,10 @@ use Nowo\AuthKitBundle\Enum\QrLoginDesktopBinding;
 use Nowo\AuthKitBundle\Enum\QrLoginMode;
 use Nowo\AuthKitBundle\Enum\RegistrationMode;
 use Nowo\AuthKitBundle\Enum\SocialLoginMode;
+use Nowo\AuthKitBundle\PasswordReset\PasswordResetTokenManager;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Nowo\AuthKitBundle\Routing\AbsoluteUrlGenerator;
+use Nowo\AuthKitBundle\Settings\AuthKitConfig;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcOptions;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\PostLogoutRedirectUri;
@@ -26,8 +28,10 @@ use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function array_diff;
+use function array_filter;
 use function array_intersect;
 use function array_key_exists;
 use function array_keys;
@@ -311,12 +315,6 @@ final class Configuration implements ConfigurationInterface
                             ->min(0.1)
                         ->end()
                     ->end()
-                    ->validate()
-                        ->ifTrue(static fn (array $http): bool => $http['max_duration'] < $http['timeout'])
-                        ->then(static function (array $http): never {
-                            throw new InvalidArgumentException(sprintf('Invalid "nowo_auth_kit.http_client": max_duration (%s) must be greater than or equal to timeout (%s).', $http['max_duration'], $http['timeout']));
-                        })
-                    ->end()
                 ->end()
                 ->arrayNode('runtime_settings')
                     ->info('2.11 (REQ-RUNTIME-004): where the runtime settings come from (AuthKitConfigProviderInterface). Env-only: security controls never come from the database.')
@@ -337,12 +335,6 @@ final class Configuration implements ConfigurationInterface
                             ->info('ID token signature algorithms accepted. A non-empty subset of RS256, RS384, RS512, ES256, ES384, ES512; "none" and HS* are never accepted.')
                             ->scalarPrototype()->end()
                             ->defaultValue(OidcOptions::SUPPORTED_ALGORITHMS)
-                            ->validate()
-                                ->ifTrue(static fn (array $algorithms): bool => $algorithms === [] || array_diff($algorithms, OidcOptions::SUPPORTED_ALGORITHMS) !== [])
-                                ->then(static function (array $algorithms): never {
-                                    throw new InvalidArgumentException(sprintf('Invalid "nowo_auth_kit.oidc.allowed_algorithms": a non-empty subset of %s ("none" and HS* are never accepted); got [%s].', implode(', ', OidcOptions::SUPPORTED_ALGORITHMS), implode(', ', array_map('strval', $algorithms))));
-                                })
-                            ->end()
                         ->end()
                         ->integerNode('clock_skew')
                             ->info('Leeway in seconds for exp / iat / nbf.')
@@ -1091,8 +1083,64 @@ final class Configuration implements ConfigurationInterface
         return $profile;
     }
 
-    /** Entity property / embeddable path safe to put in DQL (`passwordResetToken`, `security.resetToken`). */
-    private static function isPropertyPath(mixed $value): bool
+    /**
+     * The format checks of the root keys a host may read from the environment: `http_client` (max_duration not below
+     * timeout) and `oidc.allowed_algorithms` (on the processed configuration, from the extension's `load()`).
+     *
+     * 2.14.3: a value that is or contains an `%env()%` placeholder is only known at run time, so it is not checked here
+     * (the tree checked the env fixture or the placeholder itself and failed the build). At run time the deadlines are
+     * kept in range (max_duration never below timeout, {@see AuthKitConfig}) and the OIDC
+     * allow-list is refused unless it is a non-empty subset of the supported algorithms ({@see OidcOptions}). Literal
+     * and `%parameter%` values are checked as before, with the same messages.
+     *
+     * @param array<string, mixed> $config the processed `nowo_auth_kit` configuration
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertValues(ContainerBuilder $container, array $config): void
+    {
+        /** @var array{timeout: float|int|string, max_duration: float|int|string} $http */
+        $http = $config['http_client'];
+        if (!EnvValues::isEnv($container, $http['timeout']) && !EnvValues::isEnv($container, $http['max_duration']) && (float) $http['max_duration'] < (float) $http['timeout']) {
+            EnvValues::invalid('nowo_auth_kit.http_client', sprintf('Invalid "nowo_auth_kit.http_client": max_duration (%s) must be greater than or equal to timeout (%s).', (float) $http['max_duration'], (float) $http['timeout']));
+        }
+        /** @var array{allowed_algorithms: list<mixed>} $oidc */
+        $oidc   = $config['oidc'];
+        $listed = array_values(array_filter($oidc['allowed_algorithms'], static fn (mixed $algorithm): bool => !EnvValues::isEnv($container, $algorithm)));
+        if ($oidc['allowed_algorithms'] === [] || array_diff($listed, OidcOptions::SUPPORTED_ALGORITHMS) !== []) {
+            EnvValues::invalid('nowo_auth_kit.oidc.allowed_algorithms', sprintf('Invalid "nowo_auth_kit.oidc.allowed_algorithms": a non-empty subset of %s ("none" and HS* are never accepted); got [%s].', implode(', ', OidcOptions::SUPPORTED_ALGORITHMS), implode(', ', array_map('strval', $oidc['allowed_algorithms']))));
+        }
+    }
+
+    /**
+     * The format checks of the profile keys a host may read from the environment that are not in a feature block of
+     * their own: `password_reset.token_field`, `token_expires_field` and `password_field` (2.14.3: moved from the tree to
+     * the processed configuration, from the extension's `load()`). An `%env()%` value is only known at run time, so it
+     * is not checked here; at run time the reset refuses a `token_field` that is not a property path before it reaches
+     * DQL ({@see PasswordResetTokenManager}); `token_expires_field` and `password_field` are used as resolved (the
+     * conditional UPDATE names a field only when the entity maps it). Literal and `%parameter%` values are checked as
+     * before, with the same messages.
+     *
+     * @param array<string, mixed> $profile the processed `profiles.<name>` block
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertProfileValues(ContainerBuilder $container, string $name, array $profile): void
+    {
+        /** @var array<string, mixed> $reset */
+        $reset = $profile['password_reset'];
+        foreach (['token_field', 'token_expires_field', 'password_field'] as $key) {
+            if (!EnvValues::isEnv($container, $reset[$key]) && !self::isPropertyPath($reset[$key])) {
+                EnvValues::invalid('nowo_auth_kit.profiles.' . $name . '.password_reset.' . $key, sprintf('Invalid "password_reset.%s" %s: use a property name (letters, digits, "_"; "." for embeddables).', $key, json_encode($reset[$key])));
+            }
+        }
+    }
+
+    /**
+     * Entity property / embeddable path safe to put in DQL (`passwordResetToken`, `security.resetToken`). 2.14.3: public,
+     * the password reset checks an env value with it at run time.
+     */
+    public static function isPropertyPath(mixed $value): bool
     {
         return is_string($value) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/', $value) === 1;
     }
@@ -1263,28 +1311,14 @@ final class Configuration implements ConfigurationInterface
                 ->end()
                 ->scalarNode('token_field')
                     ->info('User entity property storing the hashed reset credential.')
-                    ->validate()
-                        // token_field is concatenated into DQL (PasswordResetTokenManager::findUserByStoredToken()).
-                        ->ifTrue(static fn (mixed $value): bool => !self::isPropertyPath($value))
-                        ->thenInvalid('Invalid "password_reset.token_field" %s: use a property name (letters, digits, "_"; "." for embeddables).')
-                    ->end()
                     ->defaultValue('passwordResetToken')
                 ->end()
                 ->scalarNode('token_expires_field')
                     ->info('User entity property storing credential expiry.')
-                    ->validate()
-                        // token_field is concatenated into DQL (PasswordResetTokenManager::findUserByStoredToken()).
-                        ->ifTrue(static fn (mixed $value): bool => !self::isPropertyPath($value))
-                        ->thenInvalid('Invalid "password_reset.token_expires_field" %s: use a property name (letters, digits, "_"; "." for embeddables).')
-                    ->end()
                     ->defaultValue('passwordResetExpiresAt')
                 ->end()
                 ->scalarNode('password_field')
                     ->info('1.41: user property holding the password hash. A change of it (or of user_identifier_field) in a Doctrine flush clears a pending reset credential (SEC-004 L6). Outside Doctrine, dispatch User\\Event\\CredentialsChangedEvent.')
-                    ->validate()
-                        ->ifTrue(static fn (mixed $value): bool => !self::isPropertyPath($value))
-                        ->thenInvalid('Invalid "password_reset.password_field" %s: use a property name (letters, digits, "_"; "." for embeddables).')
-                    ->end()
                     ->defaultValue('password')
                 ->end()
                 ->scalarNode('after_request_route')

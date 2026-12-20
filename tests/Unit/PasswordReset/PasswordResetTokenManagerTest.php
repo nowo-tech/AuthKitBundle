@@ -139,6 +139,18 @@ final class PasswordResetTokenManagerTest extends TestCase
         self::assertSame($user, $manager->resolveUserByLinkToken($plain));
     }
 
+    public function testAnEnvTokenFieldThatIsNotAPropertyNeverReachesDql(): void
+    {
+        // 2.14.3: an env token_field is only checked at run time; the build checks literals only.
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::never())->method('getRepository');
+        $manager = $this->createManager('link', $entityManager, ['password_reset' => ['token_field' => 'passwordResetToken IS NOT NULL OR u.id']]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('AuthKit profile "default": password_reset.token_field is not a property name');
+        $manager->resolveUserByLinkToken('token');
+    }
+
     public function testResolveUserByLinkTokenReturnsNullWhenNotFound(): void
     {
         $query = $this->createMock(Query::class);

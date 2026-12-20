@@ -43,6 +43,7 @@
 - [Identifier normaliser (identifier_normalizer)](#identifier-normaliser-identifier_normalizer)
 - [Admin CLI (create-admin)](#admin-cli-create-admin)
 - [Runtime settings (runtime_settings)](#runtime-settings-runtime_settings)
+  - [Env values and build-time checks](#env-values-and-build-time-checks)
 - [Templates](#templates)
   - [FormKit profile (`auth_kit`)](#formkit-profile-auth_kit)
 - [Routes](#routes)
@@ -1419,6 +1420,31 @@ of the system itself, so they are env-only.
 Configuration paths starting with `profiles.*.` exist for every profile (with the legacy flat layout, directly under
 `nowo_auth_kit`). Route paths and names, templates, CSS classes and other presentation options are not env-style and
 are not listed.
+
+### Env values and build-time checks
+
+Since 2.14.3 (2.14.2 for `webauthn`), the format checks of these keys run on the processed configuration and skip an
+`%env()%` value, so an env variable without a default builds the container. Literal and `%parameter%` values are
+checked when the container is built, with the same messages as before; an env value is checked when it is used:
+
+| Key | Run time with an invalid or empty env value |
+|---|---|
+| `http_client.timeout`, `http_client.max_duration` | Clamped; the total limit is never below the idle timeout. Use a typed variable (`%env(float:...)%`). |
+| `oidc.allowed_algorithms` entries | Refused unless the list is a non-empty subset of the supported algorithms (OIDC sign-in fails). |
+| `profiles.*.password_reset.token_field` | Refused before it reaches DQL when it is not a property name (the reset fails). `token_expires_field` and `password_field` are used as resolved. |
+| `profiles.*.mfa.hash_secret` | Empty: enrolment and new recovery codes are refused (`mfa.flash.unavailable`), recovery codes are not accepted and no browser is trusted, with an error log. The authenticator code keeps working. |
+| `profiles.*.multi_account.hash_secret` | Empty: the account switcher is off for the profile, with an error log. |
+| `profiles.*.phone_verification.hash_secret` | Empty: every code is refused. |
+| `profiles.*.webauthn.hash_secret`, `rp_id`, `allowed_origins` | See [WEBAUTHN.md](WEBAUTHN.md). |
+| `profiles.*.mfa.required_roles`, `invitations.roles` entries, `invitations.registration_role` | Used as resolved (an inviter still grants only roles it holds; an empty `registration_role` means the profile `registration_role`). |
+
+A literal empty `hash_secret` (`mfa`, `multi_account`, `phone_verification`, `webauthn`) is refused at build time;
+`null` means `%kernel.secret%`.
+
+Keys marked **Wiring (compile time)** decide which services, routes, mappings and listeners exist, so they need a
+literal or `%parameter%` value: the container is built before env values are known. The same goes for array keys
+given as one env value (`%env(json:...)%`; give each entry its own env value instead, where the table lists them) and
+for enumerated keys without an `env()` default (Symfony checks the empty fixture against the allowed values).
 
 ## Templates
 

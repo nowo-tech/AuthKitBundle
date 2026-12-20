@@ -198,8 +198,16 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $profiles = $config['profiles'];
         $this->assertUniqueUserClasses($profiles);
         $this->assertUniqueRouteNames($profiles);
+        // 2.14.2 (webauthn) / 2.14.3: format checks of the keys a host may read from the environment, on the processed
+        // configuration (an env value is checked at run time; see EnvValues).
+        Configuration::assertValues($container, $config);
         foreach ($profiles as $name => $profile) {
+            Configuration::assertProfileValues($container, (string) $name, $profile);
             WebauthnConfiguration::assertValues($container, (string) $name, $profile['webauthn']);
+            MfaConfiguration::assertValues($container, (string) $name, $profile['mfa']);
+            MultiAccountConfiguration::assertValues($container, (string) $name, $profile['multi_account']);
+            PhoneVerificationConfiguration::assertValues($container, (string) $name, $profile['phone_verification']);
+            InvitationsConfiguration::assertValues($container, (string) $name, $profile['invitations']);
         }
         $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : null;
         /* @var array<string, string>|null $bundles */
@@ -284,8 +292,11 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $container->setParameter('nowo_auth_kit.create_admin.min_password_length', $config['create_admin']['min_password_length']);
         $container->setParameter('nowo_auth_kit.create_admin.roles', array_values($config['create_admin']['roles']));
         $container->setParameter('nowo_auth_kit.absolute_url.base_uri', $config['absolute_url']['base_uri']);
-        $container->setParameter('nowo_auth_kit.http_client.timeout', (float) $config['http_client']['timeout']);
-        $container->setParameter('nowo_auth_kit.http_client.max_duration', (float) $config['http_client']['max_duration']);
+        // 2.14.3: an env value (`%env(float:...)%`) is kept as written and resolves at run time; a cast made it 0.0.
+        foreach (['timeout', 'max_duration'] as $httpKey) {
+            $httpValue = $config['http_client'][$httpKey];
+            $container->setParameter('nowo_auth_kit.http_client.' . $httpKey, EnvValues::isEnv($container, $httpValue) ? $httpValue : (float) $httpValue);
+        }
         foreach (['allowed_algorithms', 'clock_skew', 'max_id_token_age', 'metadata_cache_ttl', 'jwks_cache_ttl', 'jwks_refresh_interval', 'max_response_bytes', 'discovery_failure_ttl'] as $oidcKey) {
             $container->setParameter('nowo_auth_kit.oidc.' . $oidcKey, $oidcKey === 'allowed_algorithms' ? array_values($config['oidc'][$oidcKey]) : $config['oidc'][$oidcKey]);
         }

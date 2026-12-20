@@ -6,11 +6,13 @@ namespace Nowo\AuthKitBundle\Tests\Unit\DependencyInjection;
 
 use InvalidArgumentException;
 use Nowo\AuthKitBundle\DependencyInjection\Configuration;
+use Nowo\AuthKitBundle\DependencyInjection\NowoAuthKitExtension;
 use Nowo\AuthKitBundle\Tests\Stub\TestUser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function array_slice;
 use function sprintf;
@@ -638,11 +640,16 @@ final class ConfigurationTest extends TestCase
             $this->expectExceptionMessage('password_reset.' . $key);
         }
 
-        $config = (new Processor())->processConfiguration(new Configuration(), [[
+        // 2.14.3: checked on the processed configuration, in the extension's load().
+        $container = new ContainerBuilder();
+        $container->setParameter('kernel.debug', false);
+        (new NowoAuthKitExtension())->load([[
             'profiles' => ['default' => ['user_class' => TestUser::class, 'password_reset' => [$key => $value]]],
-        ]]);
+        ]], $container);
+        /** @var array<string, array<string, array<string, mixed>>> $profiles */
+        $profiles = $container->getParameter('nowo_auth_kit.profiles');
 
-        self::assertSame($value, $config['profiles']['default']['password_reset'][$key]);
+        self::assertSame($value, $profiles['default']['password_reset'][$key]);
     }
 
     public function testOidcDefaultsAndAlgorithmAllowList(): void
@@ -657,7 +664,10 @@ final class ConfigurationTest extends TestCase
 
         foreach ([['none'], ['HS256'], []] as $algorithms) {
             try {
-                (new Processor())->processConfiguration(new Configuration(), [['profiles' => ['default' => ['user_class' => TestUser::class]], 'oidc' => ['allowed_algorithms' => $algorithms]]]);
+                // 2.14.3: checked on the processed configuration, in the extension's load().
+                $container = new ContainerBuilder();
+                $container->setParameter('kernel.debug', false);
+                (new NowoAuthKitExtension())->load([['profiles' => ['default' => ['user_class' => TestUser::class]], 'oidc' => ['allowed_algorithms' => $algorithms]]], $container);
                 self::fail('Expected the configuration to be refused.');
             } catch (InvalidConfigurationException $e) {
                 self::assertStringContainsString('allowed_algorithms', $e->getMessage());

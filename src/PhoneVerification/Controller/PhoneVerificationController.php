@@ -219,7 +219,7 @@ final class PhoneVerificationController
             throw new AccessDeniedException('Sign in again to verify your phone number.');
         }
         $profile = $this->profiles->resolveForObject($user);
-        if ($profile === null || !$profile->phoneVerificationEnabled() || !$this->manager->isAvailable()) {
+        if (!$profile instanceof ProfileSettings || !$profile->phoneVerificationEnabled() || !$this->manager->isAvailable()) {
             throw new NotFoundHttpException('Phone verification is not available.');
         }
 
@@ -275,8 +275,6 @@ final class PhoneVerificationController
      * @param FormInterface<mixed> $form
      *
      * @throws AccessDeniedHttpException when the form has no CSRF protection (fail closed, audit ZKN-L-3)
-     *
-     * @return FormInterface<mixed>|null
      */
     private function submitted(Request $request, FormInterface $form): ?FormInterface
     {

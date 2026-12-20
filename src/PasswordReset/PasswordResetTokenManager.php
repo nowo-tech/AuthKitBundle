@@ -12,6 +12,7 @@ use Doctrine\ORM\Mapping\MappingException as ORMMappingException;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\Mapping\MappingException as PersistenceMappingException;
 use LogicException;
+use Nowo\AuthKitBundle\DependencyInjection\Configuration;
 use Nowo\AuthKitBundle\Doctrine\EntityManagerRecovery;
 use Nowo\AuthKitBundle\Enum\PasswordResetDeliveryMode;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
@@ -250,6 +251,10 @@ final class PasswordResetTokenManager implements PasswordResetTokenManagerInterf
     private function findUserByStoredToken(ProfileSettings $profile, string $hash): ?object
     {
         $tokenField = $profile->passwordReset['token_field'];
+        // 2.14.3: an env token_field is only known at run time (the build checks literals), and it goes into DQL.
+        if (!Configuration::isPropertyPath($tokenField)) {
+            throw new LogicException(sprintf('AuthKit profile "%s": password_reset.token_field is not a property name (letters, digits, "_"; "." for embeddables).', $profile->name));
+        }
         $repository = $this->entityManager->getRepository($profile->userClass);
 
         /** @var object|null $user */

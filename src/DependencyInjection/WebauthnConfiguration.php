@@ -148,43 +148,26 @@ final class WebauthnConfiguration
     {
         $path = 'nowo_auth_kit.profiles.' . $profile . '.webauthn.';
         $rpId = $webauthn['rp_id'] ?? null;
-        if ($rpId !== null && !self::isEnv($container, $rpId)
+        if ($rpId !== null && !EnvValues::isEnv($container, $rpId)
             && (!is_string($rpId) || preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/', $rpId) !== 1)) {
-            self::invalid($path . 'rp_id', sprintf('Invalid webauthn.rp_id %s: use a lowercase host name without scheme or port.', json_encode($rpId)));
+            EnvValues::invalid($path . 'rp_id', sprintf('Invalid webauthn.rp_id %s: use a lowercase host name without scheme or port.', json_encode($rpId)));
         }
         /** @var array<int, mixed> $origins */
         $origins = $webauthn['allowed_origins'] ?? [];
         foreach ($origins as $key => $origin) {
-            if (!self::isEnv($container, $origin)
+            if (!EnvValues::isEnv($container, $origin)
                 && (!is_string($origin) || preg_match('#^(https://[^/?\#@\s]+|http://(localhost|127\.0\.0\.1)(:\d+)?)$#', $origin) !== 1 || parse_url($origin) === false)) {
-                self::invalid($path . 'allowed_origins.' . $key, sprintf('Invalid webauthn.allowed_origins entry %s: use https://host[:port] without path (http:// only for localhost).', json_encode($origin)));
+                EnvValues::invalid($path . 'allowed_origins.' . $key, sprintf('Invalid webauthn.allowed_origins entry %s: use https://host[:port] without path (http:// only for localhost).', json_encode($origin)));
             }
         }
         $secret = $webauthn['hash_secret'] ?? null;
-        if ($secret !== null && !self::isEnv($container, $secret) && (!is_string($secret) || $secret === '')) {
-            self::invalid($path . 'hash_secret', sprintf('webauthn.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.', json_encode($secret)));
+        if ($secret !== null && !EnvValues::isEnv($container, $secret) && (!is_string($secret) || $secret === '')) {
+            EnvValues::invalid($path . 'hash_secret', sprintf('webauthn.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.', json_encode($secret)));
         }
         $dialog = $webauthn['rename_dialog']['dialog_id'] ?? self::RENAME_DIALOG_ID;
-        if (!self::isEnv($container, $dialog) && (!is_string($dialog) || preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/', $dialog) !== 1)) {
-            self::invalid($path . 'rename_dialog.dialog_id', sprintf('Invalid webauthn.rename_dialog.dialog_id %s: use a letter followed by letters, digits, "-" or "_" (at most 64 characters).', json_encode($dialog)));
+        if (!EnvValues::isEnv($container, $dialog) && (!is_string($dialog) || preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/', $dialog) !== 1)) {
+            EnvValues::invalid($path . 'rename_dialog.dialog_id', sprintf('Invalid webauthn.rename_dialog.dialog_id %s: use a letter followed by letters, digits, "-" or "_" (at most 64 characters).', json_encode($dialog)));
         }
-    }
-
-    /**
-     * Whether the value is or contains an env placeholder of the container (Symfony's own detection: the placeholder
-     * renders back as `%env(NAME)%`).
-     */
-    private static function isEnv(ContainerBuilder $container, mixed $value): bool
-    {
-        return is_string($value) && $container->resolveEnvPlaceholders($value) !== $value;
-    }
-
-    private static function invalid(string $path, string $message): never
-    {
-        $exception = new InvalidConfigurationException(sprintf('Invalid configuration for path "%s": %s', $path, $message));
-        $exception->setPath($path);
-
-        throw $exception;
     }
 
     private static function limitNode(string $name, int $limit, int $window): ArrayNodeDefinition

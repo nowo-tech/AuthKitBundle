@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.14.3](#to-2143)
 - [To 2.14.2](#to-2142)
 - [To 2.14.1](#to-2141)
 - [To 2.14.0](#to-2140)
@@ -205,6 +206,27 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.14.3
+
+From **2.14.2** (or **2.14.1**, **2.14.0**):
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema change. An `%env()%` value without a default on `mfa.required_roles` entries,
+`phone_verification.hash_secret`, `invitations.roles` entries, `invitations.registration_role`, the three
+`password_reset` property names, `http_client.timeout` / `max_duration` (use `%env(float:...)%`) or an
+`oidc.allowed_algorithms` entry builds the container again; such a value is checked when it is used, so make sure the
+variable holds a valid value. See [CONFIGURATION.md](CONFIGURATION.md#env-values-and-build-time-checks).
+
+`mfa.hash_secret` and `multi_account.hash_secret` must be a non-empty string or `null` (for `%kernel.secret%`): a
+literal `''`, and a literal value that is not a string (a YAML integer such as `hash_secret: 12345`), now fails the
+build; quote such a value. An env value that resolves to `''` refuses MFA enrolment, recovery codes and trusted
+devices, and turns the account switcher off (its sign-out, session and erasure clean-up keeps running), with an error
+in the log. An env `mfa.required_roles` entry that resolves to `''` or to a name that is not `ROLE_*` is ignored with
+an error in the log.
 
 ## To 2.14.2
 
