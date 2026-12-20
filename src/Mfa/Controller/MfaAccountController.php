@@ -129,9 +129,18 @@ final class MfaAccountController
     {
         [$user, $profile] = $this->context();
         if ($this->stepUp($request, $user, $profile, 'recovery_codes')) {
+            try {
+                // @igor-ignore - Stateless service call (database write), not a mutation of worker state.
+                $codes = $this->manager->regenerateRecoveryCodes($user);
+            } catch (MfaUnavailableException) {
+                // 2.14.3 (audit ZNL-I4): mfa.hash_secret is empty; the current codes are kept.
+                $this->flash->flash($request, 'error', 'mfa.flash.unavailable');
+
+                return $this->back($profile);
+            }
             $this->flash->flash($request, 'success', 'mfa.flash.codes_regenerated');
 
-            return $this->codesPage($profile, $this->manager->regenerateRecoveryCodes($user));
+            return $this->codesPage($profile, $codes);
         }
 
         return $this->back($profile);

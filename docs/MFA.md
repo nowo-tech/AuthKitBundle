@@ -98,7 +98,7 @@ nowo_auth_kit:
 | `mfa.trusted_devices.lifetime` / `max` | `2592000` / `5` | "Trust this device" duration (0 = off) and maximum (UserKit's `maxTrustedDevices` wins) |
 | `mfa.trusted_devices.password_field` | `password` | Mapped user field holding the password hash; a change forgets the trusted devices |
 | `mfa.allowed_routes` | `[]` | Extra routes reachable while pending (locale switch…) |
-| `mfa.hash_secret` | `null` → `%kernel.secret%` | HMAC key of recovery codes and device tokens |
+| `mfa.hash_secret` | `null` → `%kernel.secret%` | HMAC key of recovery codes and device tokens. Non-empty; an env value that resolves to `""` refuses enrolment, new and used recovery codes and trusted devices (2.14.3, error log); the authenticator code keeps working |
 | `mfa.admin.routes` / `access_roles` | `false` / `[ROLE_ADMIN]` | Optional administrator reset page |
 | `mfa.routes.<key>.path` / `.name` | see below | Paths and names (unique across profiles) |
 

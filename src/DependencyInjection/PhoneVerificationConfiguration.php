@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\DependencyInjection;
 
+use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager;
 use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationNotifierInterface;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function is_string;
+use function json_encode;
 use function preg_match;
+use function sprintf;
 use function str_starts_with;
 
 /**
@@ -30,6 +35,25 @@ final class PhoneVerificationConfiguration
 
     /** Named Symfony rate limiters the host may add (consumed on every send). */
     public const LIMITERS = ['per_user', 'per_number', 'per_ip'];
+
+    /**
+     * The format check of `hash_secret` (2.14.3: moved from the tree to the processed configuration, from the
+     * extension's `load()`). A value that is or contains an `%env()%` placeholder is only known at run time, so it is not
+     * checked here (the tree checked the empty fixture Symfony validates env values with, and failed the build); at run
+     * time an empty key refuses every code ({@see PhoneVerificationManager::secret()}).
+     * Literal and `%parameter%` values are checked as before, with the same message.
+     *
+     * @param array<array-key, mixed> $verification the processed `profiles.<name>.phone_verification` block
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertValues(ContainerBuilder $container, string $profile, array $verification): void
+    {
+        $secret = $verification['hash_secret'] ?? null;
+        if ($secret !== null && !EnvValues::isEnv($container, $secret) && (!is_string($secret) || $secret === '')) {
+            EnvValues::invalid('nowo_auth_kit.profiles.' . $profile . '.phone_verification.hash_secret', sprintf('phone_verification.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.', json_encode($secret)));
+        }
+    }
 
     public static function createNode(): ArrayNodeDefinition
     {
@@ -79,10 +103,6 @@ final class PhoneVerificationConfiguration
                 ->scalarNode('hash_secret')
                     ->info('HMAC key of the stored code, number and session fingerprints (null: %kernel.secret% when enabled). Rotating it voids the live codes only.')
                     ->defaultNull()
-                    ->validate()
-                        ->ifTrue(static fn (mixed $secret): bool => $secret !== null && (!is_string($secret) || $secret === ''))
-                        ->thenInvalid('phone_verification.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.')
-                    ->end()
                 ->end()
                 ->scalarNode('cache_pool')
                     ->info('PSR-6 pool of the live codes (shared by every host of the instance, never an array pool in production).')

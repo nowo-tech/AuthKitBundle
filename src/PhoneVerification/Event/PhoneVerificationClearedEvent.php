@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\PhoneVerification\Event;
 
 use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationManager;
-use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationPurpose;
 use Nowo\AuthKitBundle\ValueObject\AuthUserRef;
 
 /**
@@ -26,6 +25,6 @@ final class PhoneVerificationClearedEvent extends PhoneVerificationEvent
         string $maskedNumber,
         public readonly string $reason = self::REASON_CLEARED,
     ) {
-        parent::__construct($profile, $user, $maskedNumber, PhoneVerificationPurpose::Verification);
+        parent::__construct($profile, $user, $maskedNumber);
     }
 }

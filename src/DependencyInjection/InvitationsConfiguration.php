@@ -6,14 +6,18 @@ namespace Nowo\AuthKitBundle\DependencyInjection;
 
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function array_filter;
 use function array_values;
 use function is_array;
 use function is_int;
 use function is_string;
+use function json_encode;
 use function ksort;
 use function preg_match;
+use function sprintf;
 use function str_ends_with;
 use function str_starts_with;
 use function trim;
@@ -69,6 +73,34 @@ final class InvitationsConfiguration
 
     public const MAIL_TEXT_TEMPLATE = '@NowoAuthKitBundle/email/invitation.txt.twig';
 
+    /**
+     * The format checks of `roles` entries and `registration_role` (2.14.3: moved from the tree to the processed
+     * configuration, from the extension's `load()`). A value that is or contains an `%env()%` placeholder is only known
+     * at run time, so it is not checked here (the tree checked the empty fixture Symfony validates env values with, and
+     * failed the build); at run time a role is used as resolved (an inviter still grants only the roles it holds, and an
+     * empty `registration_role` means the profile `registration_role`). Literal and `%parameter%` values are checked as
+     * before, with the same messages.
+     *
+     * @param array<array-key, mixed> $invitations the processed `profiles.<name>.invitations` block
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertValues(ContainerBuilder $container, string $profile, array $invitations): void
+    {
+        $path = 'nowo_auth_kit.profiles.' . $profile . '.invitations.';
+        /** @var array<int, mixed> $roles */
+        $roles = $invitations['roles'] ?? [];
+        foreach ($roles as $key => $role) {
+            if (!EnvValues::isEnv($container, $role) && !self::isRole($role)) {
+                EnvValues::invalid($path . 'roles.' . $key, sprintf('Invalid invitations.roles entry %s: use ROLE_* names.', json_encode($role)));
+            }
+        }
+        $role = $invitations['registration_role'] ?? null;
+        if ($role !== null && !EnvValues::isEnv($container, $role) && !self::isRole($role)) {
+            EnvValues::invalid($path . 'registration_role', sprintf('Invalid invitations.registration_role %s: use a ROLE_* name or null.', json_encode($role)));
+        }
+    }
+
     public static function createNode(): ArrayNodeDefinition
     {
         $node = (new TreeBuilder('invitations'))->getRootNode();
@@ -102,21 +134,12 @@ final class InvitationsConfiguration
                 ->end()
                 ->arrayNode('roles')
                     ->info('Roles an inviter may grant (each also needs the inviter to hold it). Empty: invitees get registration_role only. Re-checked on acceptance.')
-                    ->scalarPrototype()
-                        ->validate()
-                            ->ifTrue(static fn (mixed $role): bool => !is_string($role) || preg_match('/^ROLE_[A-Z0-9_]+$/', $role) !== 1)
-                            ->thenInvalid('Invalid invitations.roles entry %s: use ROLE_* names.')
-                        ->end()
-                    ->end()
+                    ->scalarPrototype()->end()
                     ->defaultValue([])
                 ->end()
                 ->scalarNode('registration_role')
                     ->info('Base role of an account created from an invitation (1.33), instead of the profile registration_role (e.g. when registration_role is ROLE_ADMIN for the first user). null: registration_role.')
                     ->defaultNull()
-                    ->validate()
-                        ->ifTrue(static fn (mixed $role): bool => $role !== null && (!is_string($role) || preg_match('/^ROLE_[A-Z0-9_]+$/', $role) !== 1))
-                        ->thenInvalid('Invalid invitations.registration_role %s: use a ROLE_* name or null.')
-                    ->end()
                 ->end()
                 ->scalarNode('merge_key')
                     ->info('Payload key that, with the e-mail, identifies the open invitation a re-invite updates (1.33), e.g. "organization": one open invitation per (e-mail, payload[merge_key]). null: one open invitation per e-mail.')
@@ -336,5 +359,10 @@ final class InvitationsConfiguration
         ksort($days);
 
         return array_values($days);
+    }
+
+    private static function isRole(mixed $role): bool
+    {
+        return is_string($role) && preg_match('/^ROLE_[A-Z0-9_]+$/', $role) === 1;
     }
 }

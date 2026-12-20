@@ -269,7 +269,9 @@ final readonly class MfaManager
         // 1.47.0 (REQ-SEC-006): a user without a usable owner id is refused with an exception the enrolment pages turn
         // into a message (1.46 threw a LogicException, an error page).
         $owner = $this->owners->resolve($user) ?? throw new MfaUnavailableException('This user cannot have MFA: its identifier is not a usable MFA owner id.');
-        $step  = $this->totp($profile)->verify($secret, $code, $this->now()->getTimestamp());
+        // 2.14.3 (audit ZNL-I4): no enrolment while the recovery codes have no key.
+        $key  = $this->hashSecret($profile) ?? throw new MfaUnavailableException('MFA cannot be set up now: mfa.hash_secret is empty.');
+        $step = $this->totp($profile)->verify($secret, $code, $this->now()->getTimestamp());
         if ($step === null) {
             return null;
         }
@@ -277,12 +279,12 @@ final readonly class MfaManager
         // 1.50.0 (Beacon spec 239): the secret, the recovery codes and the trusted devices change in one unit of work under
         // the credential's lock: a concurrent disabling or second enrolment runs before or after it, never in between.
         // @igor-ignore - A unit of work run at once and not kept (AuthKit's transaction runner).
-        $enrolment = $this->store->locked($credential, function (MfaCredential $locked) use ($profile, $secret, $step): array {
+        $enrolment = $this->store->locked($credential, function (MfaCredential $locked) use ($profile, $secret, $step, $key): array {
             $reEnrolled = $locked->isEnabled();
             // @igor-ignore - A Doctrine entity of this request, not a shared service.
             $locked->enable($secret, $step, $this->now());
 
-            return [$reEnrolled, $this->newRecoveryCodes($profile, $locked), $reEnrolled ? $this->store->deleteDevices($locked) : []];
+            return [$reEnrolled, $this->newRecoveryCodes($profile, $locked, $key), $reEnrolled ? $this->store->deleteDevices($locked) : []];
         }) ?? throw new MfaUnavailableException('The MFA credential was removed meanwhile; try again.');
         [$reEnrolled, $codes, $deviceIds] = $enrolment;
         if ($reEnrolled) {
@@ -381,6 +383,8 @@ final readonly class MfaManager
     /**
      * New recovery codes (the caller checked a current code), returned once in display form.
      *
+     * @throws MfaUnavailableException while `mfa.hash_secret` is empty (2.14.3); the current codes are kept
+     *
      * @return list<string>
      */
     public function regenerateRecoveryCodes(UserInterface $user): array
@@ -390,8 +394,9 @@ final readonly class MfaManager
         if (!$credential instanceof MfaCredential || !$credential->isEnabled()) {
             return [];
         }
+        $key = $this->hashSecret($profile) ?? throw new MfaUnavailableException('New recovery codes cannot be made now: mfa.hash_secret is empty.');
         // 1.50.0: under the credential's lock, and only while it is still enabled.
-        $codes = $this->store->locked($credential, fn (MfaCredential $locked): ?array => $locked->isEnabled() ? $this->newRecoveryCodes($profile, $locked) : null);
+        $codes = $this->store->locked($credential, fn (MfaCredential $locked): ?array => $locked->isEnabled() ? $this->newRecoveryCodes($profile, $locked, $key) : null);
         if ($codes === null) {
             return [];
         }
@@ -538,6 +543,24 @@ final readonly class MfaManager
         return new Totp((int) ($totp['digits'] ?? 6), (int) ($totp['period'] ?? 30), (int) ($totp['window'] ?? 1));
     }
 
+    /**
+     * The HMAC key of the recovery codes and trusted-device tokens of a profile (`mfa.hash_secret`), or null while it is
+     * empty (2.14.3, audit ZNL-I4: an env value that resolved to "", logged as an error). An empty HMAC key would make
+     * the stored hashes computable from a guessed code or token, so recovery codes and trusted devices are refused
+     * meanwhile: enrolment and new codes are refused ({@see MfaUnavailableException}), a recovery code is not accepted
+     * and no browser is trusted (the second step is asked). The authenticator code keeps working.
+     */
+    public function hashSecret(ProfileSettings $profile): ?string
+    {
+        $secret = (string) ($profile->mfa['hash_secret'] ?? '');
+        if ($secret !== '') {
+            return $secret;
+        }
+        $this->logger->error('Recovery codes and trusted devices are disabled: mfa.hash_secret is empty.', ['profile' => $profile->name]);
+
+        return null;
+    }
+
     public function now(): DateTimeImmutable
     {
         return DateTimeImmutable::createFromInterface($this->clock->now());
@@ -552,7 +575,9 @@ final readonly class MfaManager
 
     private function checkRecovery(ProfileSettings $profile, UserInterface $user, MfaCredential $credential, string $normalized): MfaCheck
     {
-        if (!$this->store->useRecoveryCode($credential, $this->recoveryCodes($profile)->hash($normalized), $this->now())) {
+        // 2.14.3 (audit ZNL-I4): no recovery code is accepted while the key is empty (an authenticator code still is).
+        $key = $this->hashSecret($profile);
+        if ($key === null || !$this->store->useRecoveryCode($credential, (new RecoveryCodes($key))->hash($normalized), $this->now())) {
             return MfaCheck::Invalid;
         }
         $this->dispatch(new MfaRecoveryCodeUsedEvent($profile->name, $user, $this->store->unusedRecoveryCodes($credential)));
@@ -563,9 +588,9 @@ final readonly class MfaManager
     /**
      * @return list<string>
      */
-    private function newRecoveryCodes(ProfileSettings $profile, MfaCredential $credential): array
+    private function newRecoveryCodes(ProfileSettings $profile, MfaCredential $credential, string $key): array
     {
-        $generator = $this->recoveryCodes($profile);
+        $generator = new RecoveryCodes($key);
         $codes     = $generator->generate((int) ($profile->mfa['recovery_codes']['count'] ?? 10));
         $hashes    = [];
         foreach ($codes as $code) {
@@ -654,11 +679,6 @@ final readonly class MfaManager
         $ends  = $since->modify(sprintf('+%d seconds', $grace));
 
         return $ends > $this->now() ? $ends : null;
-    }
-
-    private function recoveryCodes(ProfileSettings $profile): RecoveryCodes
-    {
-        return new RecoveryCodes((string) ($profile->mfa['hash_secret'] ?? ''));
     }
 
     /**

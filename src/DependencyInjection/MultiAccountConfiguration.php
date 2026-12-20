@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\DependencyInjection;
 
+use Nowo\AuthKitBundle\Profile\ProfileSettings;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function is_string;
+use function json_encode;
 use function preg_match;
+use function sprintf;
 use function str_starts_with;
 
 /**
@@ -32,6 +37,25 @@ final class MultiAccountConfiguration
         'sign_out'     => ['/accounts/{account}/sign-out', 'nowo_auth_kit_accounts_sign_out'],
         'sign_out_all' => ['/accounts/sign-out-all', 'nowo_auth_kit_accounts_sign_out_all'],
     ];
+
+    /**
+     * The format check of `hash_secret` (2.14.3, audit ZNL-I4; on the processed configuration, from the extension's
+     * `load()`). A value that is or contains an `%env()%` placeholder is only known at run time, so it is not checked
+     * here; at run time an empty key turns the account switcher off for the profile
+     * ({@see ProfileSettings::multiAccountEnabled()}). Literal and `%parameter%` values must
+     * be non-empty strings.
+     *
+     * @param array<array-key, mixed> $multiAccount the processed `profiles.<name>.multi_account` block
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertValues(ContainerBuilder $container, string $profile, array $multiAccount): void
+    {
+        $secret = $multiAccount['hash_secret'] ?? null;
+        if ($secret !== null && !EnvValues::isEnv($container, $secret) && (!is_string($secret) || $secret === '')) {
+            EnvValues::invalid('nowo_auth_kit.profiles.' . $profile . '.multi_account.hash_secret', sprintf('multi_account.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.', json_encode($secret)));
+        }
+    }
 
     public static function createNode(): ArrayNodeDefinition
     {
@@ -77,7 +101,7 @@ final class MultiAccountConfiguration
                     ->defaultValue(30)->min(0)->max(300)
                 ->end()
                 ->scalarNode('hash_secret')
-                    ->info('HMAC key of the vault tokens (null: %kernel.secret% when enabled).')
+                    ->info('HMAC key of the vault tokens (null: %kernel.secret% when enabled). Non-empty; an env value that resolves to "" turns the account switcher off at run time (2.14.3).')
                     ->defaultNull()
                 ->end()
                 ->arrayNode('cookie')

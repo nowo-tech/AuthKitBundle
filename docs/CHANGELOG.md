@@ -143,6 +143,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Rector findings on `QrLoginApproveController`, `PhoneVerificationController` and `PhoneVerificationClearedEvent`
+  (explicit `instanceof` checks, a redundant docblock and a default argument); no behaviour change.
+
+### Fixed
+
+- **Env values without a default no longer fail the container build on more keys.** As for `webauthn` in 2.14.2, the
+  format checks of `mfa.required_roles` entries, `phone_verification.hash_secret`, `invitations.roles` entries and
+  `invitations.registration_role`, `password_reset.token_field` / `token_expires_field` / `password_field`, the
+  `http_client` deadlines (max_duration not below timeout) and `oidc.allowed_algorithms` moved from the configuration
+  tree to the extension and skip a value that is or contains an env placeholder: the tree checked the empty fixture
+  Symfony validates env values with (or the `env()` default only). Literal and `%parameter%` values are checked as
+  before, with the same messages and paths. An env `http_client.timeout` / `max_duration` is no longer cast to `0.0`
+  at build time. At run time the deadlines stay clamped, the OIDC allow-list is still refused unless it is a non-empty
+  subset of the supported algorithms, and a `password_reset.token_field` that is not a property name is refused
+  before it reaches DQL.
+
+### Security
+
+- **An empty `mfa.hash_secret` or `multi_account.hash_secret` is refused** (audit ZNL-I4). A literal empty value fails
+  the build (as for `webauthn` and `phone_verification`); an env value is accepted at build time and, when it
+  resolves to an empty string, refused at run time with an error log: MFA enrolment and new recovery codes are
+  refused ("mfa.flash.unavailable"), recovery codes are not accepted and no browser is trusted (the authenticator code
+  keeps working, so the second step stays required); the account switcher is off for the profile. An empty HMAC key
+  would make the stored recovery-code, device and vault token hashes computable.
+
 ## [2.14.2] - 2026-12-20
 
 ### Fixed

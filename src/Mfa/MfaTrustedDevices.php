@@ -79,10 +79,15 @@ final readonly class MfaTrustedDevices
         if (!$profile instanceof ProfileSettings || !$credential instanceof MfaCredential || !$credential->isEnabled() || $this->lifetime($profile) === 0) {
             return false;
         }
+        // 2.14.3 (audit ZNL-I4): no browser is trusted while mfa.hash_secret is empty; the second step is asked.
+        $key = $this->manager->hashSecret($profile);
+        if ($key === null) {
+            return false;
+        }
         $tokens = $this->tokens($request);
         foreach ($tokens as $i => $token) {
             $fresh = $this->newToken();
-            if ($this->store->rotateDevice($credential, $this->hash($profile, $token), $this->hash($profile, $fresh), $this->manager->now())) {
+            if ($this->store->rotateDevice($credential, self::hash($key, $token), self::hash($key, $fresh), $this->manager->now())) {
                 $tokens[$i] = $fresh;
                 $this->queue($request, $tokens, $profile);
 
@@ -105,10 +110,15 @@ final readonly class MfaTrustedDevices
         if (!$profile instanceof ProfileSettings || !$credential instanceof MfaCredential || !$credential->isEnabled() || $lifetime === 0) {
             return null;
         }
+        // 2.14.3 (audit ZNL-I4): not remembered while mfa.hash_secret is empty.
+        $key = $this->manager->hashSecret($profile);
+        if ($key === null) {
+            return null;
+        }
         $now      = $this->manager->now();
         $token    = $this->newToken();
         $publicId = bin2hex(random_bytes(16));
-        if (!$this->store->insertDevice($credential, $publicId, $this->hash($profile, $token), self::label((string) $request->headers->get('User-Agent')), $this->clients?->deviceId($request), $now, $now->modify(sprintf('+%d seconds', $lifetime)))) {
+        if (!$this->store->insertDevice($credential, $publicId, self::hash($key, $token), self::label((string) $request->headers->get('User-Agent')), $this->clients?->deviceId($request), $now, $now->modify(sprintf('+%d seconds', $lifetime)))) {
             // 1.50.0 (audit QG-L3): the factor was disabled or enrolled again meanwhile; no row, so no cookie and no event.
             return null;
         }
@@ -216,9 +226,9 @@ final readonly class MfaTrustedDevices
         return (int) ($profile->mfa['trusted_devices']['lifetime'] ?? 0);
     }
 
-    private function hash(ProfileSettings $profile, string $token): string
+    private static function hash(string $key, string $token): string
     {
-        return hash_hmac('sha256', 'nowo-auth-kit-mfa-device|' . $token, (string) ($profile->mfa['hash_secret'] ?? ''));
+        return hash_hmac('sha256', 'nowo-auth-kit-mfa-device|' . $token, $key);
     }
 
     private function newToken(): string

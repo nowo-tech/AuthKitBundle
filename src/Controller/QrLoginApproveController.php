@@ -134,7 +134,7 @@ final class QrLoginApproveController
             );
         }
 
-        if ($sms !== null && $sms->isSubmitted()) {
+        if ($sms instanceof FormInterface && $sms->isSubmitted()) {
             // The "send me a code" form of the step-up (its own CSRF token).
             return $this->sendSmsCode($request, $user, $profile, $challenge, $token, $phoneResult['phone_hint'], $useSlide ? $slideProfile : null, $form, $sms);
         }

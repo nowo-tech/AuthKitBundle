@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\DependencyInjection;
 
+use Nowo\AuthKitBundle\Mfa\MfaManager;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 use function is_string;
+use function json_encode;
 use function preg_match;
+use function sprintf;
 use function str_starts_with;
 
 /**
@@ -53,6 +58,36 @@ final class MfaConfiguration
         'forget_device'  => ['/account/security/mfa/devices/{device}/forget', 'nowo_auth_kit_mfa_forget_device', false],
         'admin_reset'    => ['/admin/mfa/{user}', 'nowo_auth_kit_mfa_admin_reset', true],
     ];
+
+    /**
+     * The format checks of `required_roles` entries and `hash_secret` (2.14.3, on the processed configuration, from the
+     * extension's `load()`; audit ZNL-I4 added the `hash_secret` one).
+     *
+     * A value that is or contains an `%env()%` placeholder is only known at run time, so it is not checked here (the tree
+     * checked the empty fixture Symfony validates env values with, and failed the build). At run time an empty
+     * `hash_secret` refuses recovery codes and trusted devices ({@see MfaManager::hashSecret()})
+     * and an env role is used as resolved. Literal and `%parameter%` values are checked as before, with the same
+     * messages.
+     *
+     * @param array<array-key, mixed> $mfa the processed `profiles.<name>.mfa` block
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function assertValues(ContainerBuilder $container, string $profile, array $mfa): void
+    {
+        $path = 'nowo_auth_kit.profiles.' . $profile . '.mfa.';
+        /** @var array<int, mixed> $roles */
+        $roles = $mfa['required_roles'] ?? [];
+        foreach ($roles as $key => $role) {
+            if (!EnvValues::isEnv($container, $role) && (!is_string($role) || preg_match('/^ROLE_[A-Z0-9_]+$/', $role) !== 1)) {
+                EnvValues::invalid($path . 'required_roles.' . $key, sprintf('Invalid mfa.required_roles entry %s: use ROLE_* names.', json_encode($role)));
+            }
+        }
+        $secret = $mfa['hash_secret'] ?? null;
+        if ($secret !== null && !EnvValues::isEnv($container, $secret) && (!is_string($secret) || $secret === '')) {
+            EnvValues::invalid($path . 'hash_secret', sprintf('mfa.hash_secret must be a non-empty string (or null for %%kernel.secret%%), got %s.', json_encode($secret)));
+        }
+    }
 
     public static function createNode(): ArrayNodeDefinition
     {
@@ -106,12 +141,7 @@ final class MfaConfiguration
                 ->end()
                 ->arrayNode('required_roles')
                     ->info('Users holding one of these roles (role hierarchy aware) must have MFA (grace_period, then forced enrolment).')
-                    ->scalarPrototype()
-                        ->validate()
-                            ->ifTrue(static fn (mixed $role): bool => !is_string($role) || preg_match('/^ROLE_[A-Z0-9_]+$/', $role) !== 1)
-                            ->thenInvalid('Invalid mfa.required_roles entry %s: use ROLE_* names.')
-                        ->end()
-                    ->end()
+                    ->scalarPrototype()->end()
                     ->defaultValue([])
                 ->end()
                 ->scalarNode('policy')
@@ -171,7 +201,7 @@ final class MfaConfiguration
                     ->defaultValue([])
                 ->end()
                 ->scalarNode('hash_secret')
-                    ->info('HMAC key of recovery codes and trusted-device tokens (null: %kernel.secret% when enabled).')
+                    ->info('HMAC key of recovery codes and trusted-device tokens (null: %kernel.secret% when enabled). Non-empty; an env value that resolves to "" refuses recovery codes and trusted devices at run time (2.14.3).')
                     ->defaultNull()
                 ->end()
                 ->arrayNode('admin')

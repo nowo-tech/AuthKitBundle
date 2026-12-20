@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.14.3](#to-2143)
 - [To 2.14.2](#to-2142)
 - [To 2.14.1](#to-2141)
 - [To 2.14.0](#to-2140)
@@ -205,6 +206,24 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.14.3
+
+From **2.14.2** (or **2.14.1**, **2.14.0**):
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema change. An `%env()%` value without a default on `mfa.required_roles` entries,
+`phone_verification.hash_secret`, `invitations.roles` entries, `invitations.registration_role`, the three
+`password_reset` property names, `http_client.timeout` / `max_duration` (use `%env(float:...)%`) or an
+`oidc.allowed_algorithms` entry builds the container again; such a value is checked when it is used, so make sure the
+variable holds a valid value. See [CONFIGURATION.md](CONFIGURATION.md#env-values-and-build-time-checks).
+
+`mfa.hash_secret` and `multi_account.hash_secret` must not be empty: a literal `''` now fails the build (use `null` for
+`%kernel.secret%`). An env value that resolves to `''` refuses MFA enrolment, recovery codes and trusted devices, and
+turns the account switcher off, with an error in the log.
 
 ## To 2.14.2
 

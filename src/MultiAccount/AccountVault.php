@@ -113,6 +113,10 @@ final readonly class AccountVault
     public function profile(string $name): ?ProfileSettings
     {
         $profile = array_key_exists($name, $this->profiles->all()) ? $this->profiles->getByName($name) : null;
+        if ($profile instanceof ProfileSettings && ($profile->multiAccount['enabled'] ?? false) === true && !$profile->multiAccountKeyed()) {
+            // 2.14.3 (audit ZNL-I4): the switcher is off while the vault has no key.
+            $this->logger->error('The account switcher is disabled: multi_account.hash_secret is empty.', ['profile' => $profile->name]);
+        }
 
         return $profile?->multiAccountEnabled() === true ? $profile : null;
     }

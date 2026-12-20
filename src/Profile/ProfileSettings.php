@@ -144,11 +144,25 @@ final readonly class ProfileSettings
     }
 
     /**
-     * Whether `multi_account.enabled` is true (1.34).
+     * Whether `multi_account.enabled` is true (1.34) and the vault has a key.
+     *
+     * 2.14.3 (audit ZNL-I4): an empty `multi_account.hash_secret` (an env value that resolved to "") turns the account
+     * switcher off: with an empty HMAC key anyone could compute the stored token hashes and open the sealed sessions.
+     * The account vault logs it.
      */
     public function multiAccountEnabled(): bool
     {
-        return ($this->multiAccount['enabled'] ?? false) === true;
+        return ($this->multiAccount['enabled'] ?? false) === true && $this->multiAccountKeyed();
+    }
+
+    /**
+     * Whether `multi_account.hash_secret` is a non-empty string (2.14.3).
+     */
+    public function multiAccountKeyed(): bool
+    {
+        $secret = $this->multiAccount['hash_secret'] ?? null;
+
+        return is_string($secret) && $secret !== '';
     }
 
     /**
