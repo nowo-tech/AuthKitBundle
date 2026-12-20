@@ -168,7 +168,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolves to an empty string, refused at run time with an error log: MFA enrolment and new recovery codes are
   refused ("mfa.flash.unavailable"), recovery codes are not accepted and no browser is trusted (the authenticator code
   keeps working, so the second step stays required); the account switcher is off for the profile. An empty HMAC key
-  would make the stored recovery-code, device and vault token hashes computable.
+  would make the stored recovery-code, device and vault token hashes computable. A literal value that is not a string
+  (a YAML integer) also fails the build.
+- **The vault clean-up keeps running while an empty `multi_account.hash_secret` turns the switcher off** (audit
+  ZNP-L1). A sign-out ends every account of the browser (whatever `logout_scope`), revoked or deleted sessions remove
+  the user from every switcher, the personal-data eraser erases the vault rows and a failed social sign-in leaves the
+  browser's switcher; only the switcher and parking are off. New `ProfileSettings::multiAccountConfigured()` (the raw
+  `enabled` flag).
+- **An env `mfa.required_roles` entry that is not a role name is logged** (audit ZNP-L2). An entry that resolves to
+  `""` or to a name that is not `ROLE_*` is skipped with an error log naming the profile and the value; the other
+  entries and the `mfa.policy` service still apply. It is not turned into "MFA for everyone", which would force every
+  user to enrol and lock them out after the grace period because of one wrong variable.
 
 ## [2.14.2] - 2026-12-20
 

@@ -36,10 +36,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-use function array_filter;
 use function array_intersect;
 use function array_map;
-use function array_values;
 use function count;
 use function get_debug_type;
 use function in_array;
@@ -47,6 +45,7 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function method_exists;
+use function preg_match;
 use function sprintf;
 
 /**
@@ -150,7 +149,7 @@ final readonly class MfaManager
         if (!$profile instanceof ProfileSettings) {
             return MfaRequirement::Optional;
         }
-        $required = array_values(array_filter(is_array($profile->mfa['required_roles'] ?? null) ? $profile->mfa['required_roles'] : [], is_string(...)));
+        $required = $this->requiredRoles($profile);
         if ($required !== []) {
             $roles = $this->roleHierarchy?->getReachableRoleNames($user->getRoles()) ?? $user->getRoles();
             if (array_intersect($required, $roles) !== []) {
@@ -171,6 +170,29 @@ final readonly class MfaManager
         }
 
         return MfaRequirement::Optional;
+    }
+
+    /**
+     * The `mfa.required_roles` of a profile. 2.14.3 (audit ZNP-L2): an env entry is only checked at run time; one that
+     * resolved to "" or to a name that is not `ROLE_*` is skipped with an error log (it matches no user, so the role it
+     * was meant to be no longer requires MFA until the variable is fixed). Not "everyone": that would force every user
+     * to enrol, and lock out after the grace period, on a typo.
+     *
+     * @return list<string>
+     */
+    private function requiredRoles(ProfileSettings $profile): array
+    {
+        $required = [];
+        foreach (is_array($profile->mfa['required_roles'] ?? null) ? $profile->mfa['required_roles'] : [] as $role) {
+            if (is_string($role) && preg_match('/^ROLE_[A-Z0-9_]+$/', $role) === 1) {
+                $required[] = $role;
+
+                continue;
+            }
+            $this->logger->error('An mfa.required_roles entry is not a ROLE_* name and is ignored; fix the variable it comes from.', ['profile' => $profile->name, 'role' => is_string($role) ? $role : get_debug_type($role)]);
+        }
+
+        return $required;
     }
 
     /**

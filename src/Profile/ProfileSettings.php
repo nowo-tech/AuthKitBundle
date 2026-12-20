@@ -156,6 +156,16 @@ final readonly class ProfileSettings
     }
 
     /**
+     * Whether `multi_account.enabled` is true, with or without a vault key (2.14.3, audit ZNP-L1): the clean-up of the
+     * vault (sign-out of every account, revoked or deleted sessions, erasure, a failed sign-in) keeps running while an
+     * empty key turns the switcher off ({@see self::multiAccountEnabled()}).
+     */
+    public function multiAccountConfigured(): bool
+    {
+        return ($this->multiAccount['enabled'] ?? false) === true;
+    }
+
+    /**
      * Whether `multi_account.hash_secret` is a non-empty string (2.14.3).
      */
     public function multiAccountKeyed(): bool

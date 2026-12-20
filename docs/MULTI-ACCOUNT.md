@@ -81,7 +81,7 @@ switcher routes), keep form CSRF on, and the PHP `sodium` extension.
 | `revive_with_remember_me` | `true` | An expired parked account comes back through its own remember-me cookie (until the registry purge removes its row) |
 | `after_switch` | `null` | Route after a switch (default: the profile `login_success_route`); a same-origin `_target_path` wins |
 | `rotation_grace` | `30` | Seconds a rotated token is still accepted from the browser that rotated it (concurrent tabs); later it counts as reuse |
-| `hash_secret` | `null` → `%kernel.secret%` | HMAC key of the tokens. Non-empty; an env value that resolves to `""` turns the switcher off (2.14.3, error log) |
+| `hash_secret` | `null` → `%kernel.secret%` | HMAC key of the tokens. Non-empty; an env value that resolves to `""` turns the switcher off (2.14.3, error log); sign-out, revoked or deleted sessions and erasure still clean the vault |
 | `cookie.name` / `lifetime` / `samesite` | `nowo_auth_kit_accounts` / `null` / `lax` | `lifetime: null` = browser-session cookie; seconds = persistent; `strict` allowed |
 | `cookie.secure` | `auto` | `auto`: `Secure` and `__Host-` on HTTPS requests; `true`: always (TLS terminated by a proxy without `trusted_proxies`); `false`: never (local HTTP; refused when `kernel.debug` is false) |
 | `chooser.on_login_page` | `true` | List the browser's accounts above the sign-in form |

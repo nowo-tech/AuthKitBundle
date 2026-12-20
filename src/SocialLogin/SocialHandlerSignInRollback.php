@@ -187,7 +187,8 @@ final readonly class SocialHandlerSignInRollback
             return;
         }
         $profile = $this->profiles->resolveForObject($user);
-        if ($profile instanceof ProfileSettings && $profile->multiAccountEnabled()) {
+        // 2.14.3 (audit ZNP-L1): clean-up, so also while an empty key turns the switcher off.
+        if ($profile instanceof ProfileSettings && $profile->multiAccountConfigured()) {
             $this->vault->forgetInBrowser($request, $profile, $user->getUserIdentifier());
         }
     }

@@ -64,6 +64,7 @@ final readonly class AccountSwitcherPersonalDataEraser implements PersonalDataEr
     {
         $profile = $this->profiles->resolveForObject($user);
 
-        return $profile?->multiAccountEnabled() === true ? $profile : null;
+        // 2.14.3 (audit ZNP-L1): erased even while an empty key turns the switcher off.
+        return $profile?->multiAccountConfigured() === true ? $profile : null;
     }
 }

@@ -97,12 +97,14 @@ final readonly class MultiAccountSubscriber
     {
         $request = $event->getRequest();
         $user    = $event->getToken()?->getUser();
-        $profile = $user instanceof UserInterface ? $this->profileOf($user) : null;
+        $profile = $user instanceof UserInterface ? $this->profileOf($user, true) : null;
         if (!$profile instanceof ProfileSettings || !$request->hasSession()) {
             return;
         }
         $scope = $request->attributes->get(self::SCOPE_ATTRIBUTE, $profile->multiAccount['logout_scope'] ?? 'all');
-        if ($scope === 'all') {
+        // 2.14.3 (audit ZNP-L1): while an empty key turns the switcher off, a sign-out ends every account of the
+        // browser (there is no chooser to go back to).
+        if ($scope === 'all' || !$profile->multiAccountEnabled()) {
             $this->vault->endAll($request, $profile, AccountRemovalReason::Logout);
 
             return;
@@ -144,7 +146,7 @@ final readonly class MultiAccountSubscriber
     public function onSessionsRevoked(UserSessionsRevokedEvent $event): void
     {
         $user    = $event->user;
-        $profile = $user instanceof UserInterface ? $this->profileOf($user) : null;
+        $profile = $user instanceof UserInterface ? $this->profileOf($user, true) : null;
         if ($user instanceof UserInterface && $profile instanceof ProfileSettings && in_array($event->reason->value, self::FORGET_REASONS, true)) {
             foreach ($this->identifiers($user, $event->context) as $identifier) {
                 $request = $event->reason->value === 'password_changed' ? $this->requestThatEnrolled($profile, $identifier) : null;
@@ -163,7 +165,7 @@ final readonly class MultiAccountSubscriber
     public function onSessionsDeleted(UserSessionsDeletedEvent $event): void
     {
         $user    = $event->user;
-        $profile = $user instanceof UserInterface ? $this->profileOf($user) : null;
+        $profile = $user instanceof UserInterface ? $this->profileOf($user, true) : null;
         if ($user instanceof UserInterface && $profile instanceof ProfileSettings) {
             $this->vault->forgetUser($profile, $user->getUserIdentifier());
         }
@@ -215,10 +217,15 @@ final readonly class MultiAccountSubscriber
         return is_string($original) && $original !== '' && $original !== $current ? [$original, $current] : [$current];
     }
 
-    private function profileOf(UserInterface $user): ?ProfileSettings
+    /**
+     * @param bool $cleanUp true for the clean-up of the vault, which keeps running while an empty key turns the switcher
+     *                      off (2.14.3, audit ZNP-L1); false for joining the switcher
+     */
+    private function profileOf(UserInterface $user, bool $cleanUp = false): ?ProfileSettings
     {
         $profile = $this->profiles->resolveForObject($user);
+        $active  = $cleanUp ? $profile?->multiAccountConfigured() : $profile?->multiAccountEnabled();
 
-        return $profile?->multiAccountEnabled() === true ? $profile : null;
+        return $active === true ? $profile : null;
     }
 }

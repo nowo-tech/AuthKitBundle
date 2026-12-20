@@ -1116,9 +1116,10 @@ final class Configuration implements ConfigurationInterface
      * The format checks of the profile keys a host may read from the environment that are not in a feature block of
      * their own: `password_reset.token_field`, `token_expires_field` and `password_field` (2.14.3: moved from the tree to
      * the processed configuration, from the extension's `load()`). An `%env()%` value is only known at run time, so it
-     * is not checked here; at run time the reset refuses a `token_field` or `token_expires_field` that is not a property
-     * path before it reaches DQL ({@see PasswordResetTokenManager}). Literal and
-     * `%parameter%` values are checked as before, with the same messages.
+     * is not checked here; at run time the reset refuses a `token_field` that is not a property path before it reaches
+     * DQL ({@see PasswordResetTokenManager}); `token_expires_field` and `password_field` are used as resolved (the
+     * conditional UPDATE names a field only when the entity maps it). Literal and `%parameter%` values are checked as
+     * before, with the same messages.
      *
      * @param array<string, mixed> $profile the processed `profiles.<name>` block
      *

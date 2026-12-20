@@ -86,7 +86,7 @@ nowo_auth_kit:
 | `mfa.require_encryption` | `true` | Refuse to compile without DoctrineEncryptBundle |
 | `mfa.totp.digits` / `period` / `window` | `6` / `30` / `1` | RFC 6238 parameters; `window` = accepted clock skew in steps (0–2) |
 | `mfa.recovery_codes.count` / `low_warning` | `10` / `3` | Codes per set; the account page warns at or below `low_warning` |
-| `mfa.required_roles` | `[]` | Roles (hierarchy aware) that must have MFA |
+| `mfa.required_roles` | `[]` | Roles (hierarchy aware) that must have MFA. An env entry that resolves to `""` or to a name that is not `ROLE_*` is ignored with an error log (2.14.3) |
 | `mfa.policy` | `null` | Service id of an `Mfa\MfaRequirementPolicyInterface` (host rules; 2.0: the only interface) |
 | `mfa.grace_period` | `604800` | Seconds a required user may still sign in without MFA; `0` = enrol at the next sign-in |
 | `mfa.pending_lifetime` | `300` | Seconds a sign-in may wait for its code |
@@ -98,7 +98,7 @@ nowo_auth_kit:
 | `mfa.trusted_devices.lifetime` / `max` | `2592000` / `5` | "Trust this device" duration (0 = off) and maximum (UserKit's `maxTrustedDevices` wins) |
 | `mfa.trusted_devices.password_field` | `password` | Mapped user field holding the password hash; a change forgets the trusted devices |
 | `mfa.allowed_routes` | `[]` | Extra routes reachable while pending (locale switch…) |
-| `mfa.hash_secret` | `null` → `%kernel.secret%` | HMAC key of recovery codes and device tokens. Non-empty; an env value that resolves to `""` refuses enrolment, new and used recovery codes and trusted devices (2.14.3, error log); the authenticator code keeps working |
+| `mfa.hash_secret` | `null` → `%kernel.secret%` | HMAC key of recovery codes and device tokens. Non-empty; an env value that resolves to `""` refuses enrolment, new and used recovery codes and trusted devices (2.14.3, error log); the authenticator code keeps working. With an empty key an error is logged on each MFA sign-in, and users who must enrol after the grace period are locked out until the key is set |
 | `mfa.admin.routes` / `access_roles` | `false` / `[ROLE_ADMIN]` | Optional administrator reset page |
 | `mfa.routes.<key>.path` / `.name` | see below | Paths and names (unique across profiles) |
 

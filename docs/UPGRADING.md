@@ -221,9 +221,12 @@ No schema change. An `%env()%` value without a default on `mfa.required_roles` e
 `oidc.allowed_algorithms` entry builds the container again; such a value is checked when it is used, so make sure the
 variable holds a valid value. See [CONFIGURATION.md](CONFIGURATION.md#env-values-and-build-time-checks).
 
-`mfa.hash_secret` and `multi_account.hash_secret` must not be empty: a literal `''` now fails the build (use `null` for
-`%kernel.secret%`). An env value that resolves to `''` refuses MFA enrolment, recovery codes and trusted devices, and
-turns the account switcher off, with an error in the log.
+`mfa.hash_secret` and `multi_account.hash_secret` must be a non-empty string or `null` (for `%kernel.secret%`): a
+literal `''`, and a literal value that is not a string (a YAML integer such as `hash_secret: 12345`), now fails the
+build; quote such a value. An env value that resolves to `''` refuses MFA enrolment, recovery codes and trusted
+devices, and turns the account switcher off (its sign-out, session and erasure clean-up keeps running), with an error
+in the log. An env `mfa.required_roles` entry that resolves to `''` or to a name that is not `ROLE_*` is ignored with
+an error in the log.
 
 ## To 2.14.2
 
