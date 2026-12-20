@@ -122,6 +122,7 @@ use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
@@ -144,8 +145,11 @@ use function is_array;
 use function is_bool;
 use function is_string;
 use function sprintf;
+use function str_contains;
 use function str_starts_with;
 use function trim;
+
+use const ARRAY_FILTER_USE_KEY;
 
 /**
  * Loads bundle configuration and registers services.
@@ -194,6 +198,9 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $profiles = $config['profiles'];
         $this->assertUniqueUserClasses($profiles);
         $this->assertUniqueRouteNames($profiles);
+        foreach ($profiles as $name => $profile) {
+            WebauthnConfiguration::assertValues($container, (string) $name, $profile['webauthn']);
+        }
         $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : null;
         /* @var array<string, string>|null $bundles */
         $this->normalizeProfiles($profiles, is_array($bundles) ? $bundles : null);
@@ -956,9 +963,10 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
      * blocks (the configuration is not processed yet; a later block wins, invalid values are reported when it is). The
      * host's own entry for the route replaces this one, `false` unmarks it.
      *
-     * 2.14.1 (audit ZNH-I3): `%parameter%` placeholders in those blocks are resolved first. `%env()%` values are only
+     * 2.14.1 (audit ZNH-I3): `%parameter%` placeholders in those keys are resolved first. `%env()%` values are only
      * known at run time, so `mode`, `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the two route names must
-     * be literals or parameters for the entry to be added (documented in WEBAUTHN.md).
+     * be literals or parameters for the entry to be added (documented in WEBAUTHN.md). 2.14.2: only those keys are
+     * read, and never through the container's parameter bag ({@see self::buildTimeValue()}).
      */
     private function prependRenameDialogDirectGet(ContainerBuilder $container): void
     {
@@ -967,12 +975,12 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         }
         $routes = [];
         foreach (self::rawWebauthnProfiles($container->getExtensionConfig(Configuration::ALIAS)) as $webauthn) {
-            $webauthn = self::resolvedParameters($container, $webauthn);
-            $dialog   = $webauthn['rename_dialog']['dialog_id'] ?? WebauthnConfiguration::RENAME_DIALOG_ID;
-            $rename   = $webauthn['routes']['rename']['name'] ?? WebauthnConfiguration::ROUTES['rename'][1];
-            $account  = $webauthn['routes']['account']['name'] ?? WebauthnConfiguration::ROUTES['account'][1];
-            if (($webauthn['mode'] ?? null) !== WebauthnConfiguration::MODE_ENABLED || ($webauthn['rename_dialog']['direct_get'] ?? false) !== true
-                || !is_string($dialog) || !is_string($rename) || !is_string($account)) {
+            $mode    = self::buildTimeValue($container, $webauthn['mode'] ?? null);
+            $direct  = self::buildTimeValue($container, $webauthn['rename_dialog']['direct_get'] ?? false);
+            $dialog  = self::buildTimeValue($container, $webauthn['rename_dialog']['dialog_id'] ?? WebauthnConfiguration::RENAME_DIALOG_ID);
+            $rename  = self::buildTimeValue($container, $webauthn['routes']['rename']['name'] ?? WebauthnConfiguration::ROUTES['rename'][1]);
+            $account = self::buildTimeValue($container, $webauthn['routes']['account']['name'] ?? WebauthnConfiguration::ROUTES['account'][1]);
+            if ($mode !== WebauthnConfiguration::MODE_ENABLED || $direct !== true || !is_string($dialog) || !is_string($rename) || !is_string($account)) {
                 continue;
             }
             $routes[$rename] = ['page' => $account, 'dialog' => $dialog];
@@ -983,22 +991,30 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
     }
 
     /**
-     * The block with its `%parameter%` placeholders resolved; unchanged when one names an unknown parameter (the
-     * processed configuration reports it). `%env()%` placeholders stay unresolved strings.
+     * One raw value as the build knows it: `%parameter%` placeholders resolved (2.14.1, audit ZNH-I3), `null` when it
+     * is only known at run time (2.14.2).
      *
-     * @param array<array-key, mixed> $webauthn
-     *
-     * @return array<array-key, mixed>
+     * Resolved against a plain copy of the container parameters without the `env()` ones, never through the
+     * container's own bag: resolving `%env()%` there registers an env placeholder at prepend time, which the
+     * processed configuration then does not recognise (2.14.1 regression: an env `webauthn.rp_id` failed the build
+     * with "Invalid webauthn.rp_id" or "Incompatible use of dynamic environment variables"). So a value that is,
+     * contains or resolves to an `%env()%` value, or names an unknown parameter (the processed configuration reports
+     * it), is `null` and adds no mark. Only the keys the mark reads go through here; the rest of the block is never
+     * resolved.
      */
-    private static function resolvedParameters(ContainerBuilder $container, array $webauthn): array
+    private static function buildTimeValue(ContainerBuilder $container, mixed $value): mixed
     {
+        if (!is_string($value) || !str_contains($value, '%')) {
+            return $value;
+        }
+        $parameters = array_filter($container->getParameterBag()->all(), static fn (string $name): bool => !str_starts_with($name, 'env('), ARRAY_FILTER_USE_KEY);
         try {
-            $resolved = $container->getParameterBag()->resolveValue($webauthn);
+            $resolved = (new ParameterBag($parameters))->resolveValue($value);
         } catch (ParameterNotFoundException|ParameterCircularReferenceException) {
-            return $webauthn;
+            return null;
         }
 
-        return is_array($resolved) ? $resolved : $webauthn;
+        return is_string($resolved) && $container->resolveEnvPlaceholders($resolved) !== $resolved ? null : $resolved;
     }
 
     /**

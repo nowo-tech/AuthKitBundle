@@ -101,6 +101,13 @@ nowo_auth_kit:
   for `localhost` only, and since 2.6.0 only in development (`kernel.debug`, or `allow_http_localhost: true`); the
   build still accepts `http://127.0.0.1`, but no ceremony runs on it (an IP is never a valid RP id). Configure
   `framework.trusted_hosts` as well.
+- Env values (2.14.2): `rp_id`, the `allowed_origins` entries, `hash_secret` and `rename_dialog.dialog_id` may come
+  from `%env()%`. Their format is checked when the container is built only for literal and `%parameter%` values; an
+  env value is checked at run time instead. An invalid RP id, including an env value that resolves to an empty
+  string, disables passkeys: every ceremony is refused and an error is logged. Only `null` (unset) means the request
+  host. An invalid origin is ignored (logged as a warning). An empty `hash_secret` refuses passkey registration (the
+  options and the finish step) with an error logged; signing in with a registered passkey keeps working, because each
+  passkey keeps its own user handle.
 - 2.6.0: both values are what the default relying party provider answers; a host can keep them elsewhere (see
   [Relying party at runtime](#relying-party-at-runtime-260)).
 - `attestation: none` accepts whatever statement the browser returns and verifies it (a security key may keep a
@@ -358,8 +365,10 @@ With `locale.in_path: both`, add the unprefixed twin route yourself.
 
 The mark is added while the container is built, from the raw `nowo_auth_kit` blocks. `%parameter%` placeholders in
 `mode`, `rename_dialog.direct_get`, `rename_dialog.dialog_id` and the `rename` / `account` route names are resolved
-(2.14.1), but `%env()%` values are only known at run time: with an env value there, no mark is added. Use a literal or
-a parameter, or add the `nowo_ui_kit.remote_dialog.direct_get` entry yourself.
+(2.14.1), but `%env()%` values are only known at run time: with an env value there (or a parameter whose value is
+one), no mark is added and the value is kept as written. Use a literal or a parameter, or add the
+`nowo_ui_kit.remote_dialog.direct_get` entry yourself. Only those keys are read for the mark (2.14.2): env values in
+the rest of the block, such as `rp_id`, are never resolved while the container is built.
 
 Every answer of the rename route is `private, no-store`: the form (200 / 422), the redirect back to the account page
 (204 / 303) and the refusals (403 / 404; 2.14.1). The impersonation `403` and the "passkeys not enabled" `404`

@@ -132,7 +132,7 @@ final readonly class WebauthnManager
     /**
      * Creation options for a new passkey of the signed-in user (JSON for `navigator.credentials.create()`).
      *
-     * @throws WebauthnFailure `limit`, `rate_limited` or `user`
+     * @throws WebauthnFailure `limit`, `rate_limited`, `user`, or `relying_party` (an empty `hash_secret`, 2.14.2)
      */
     public function registrationOptions(UserInterface $user, Request $request): string
     {
@@ -149,7 +149,7 @@ final readonly class WebauthnManager
         return $this->ceremonies->creationOptions(
             $profile,
             $request,
-            $this->userHandle($profile, $owner),
+            $this->registrationHandle($profile, $owner),
             $user->getUserIdentifier(),
             $user->getUserIdentifier(),
             array_map(static fn (WebauthnCredentialRecord $record): string => (string) Base64Url::decode($record->credentialId), $records),
@@ -164,12 +164,12 @@ final readonly class WebauthnManager
     public function register(UserInterface $user, Request $request, string $json, string $label): WebauthnPasskey
     {
         [$profile, $owner] = $this->context($user);
+        $handle            = $this->registrationHandle($profile, $owner);
         try {
             [$credential, $rpId] = $this->ceremonies->verifyCreation($profile, $request, $json);
         } catch (WebauthnFailure $failure) {
             throw $this->failed($failure, $profile, 'register', $owner);
         }
-        $handle = $this->userHandle($profile, $owner);
         if ($credential->userHandle !== $handle) {
             // The options of this session were built for another owner (a session that changed user in between).
             throw $this->failed(new WebauthnFailure(WebauthnFailure::INVALID, 'The registration belongs to another account.'), $profile, 'register', $owner);
@@ -462,6 +462,25 @@ final readonly class WebauthnManager
         $owner   = $this->owners->resolve($user) ?? throw new WebauthnFailure(WebauthnFailure::USER, 'This user cannot have passkeys: its identifier is not a usable owner id.');
 
         return [$profile, $owner];
+    }
+
+    /**
+     * The user handle of a new passkey (2.14.2, audit ZNL-L1): refused (`relying_party`, logged as an error) while
+     * `webauthn.hash_secret` is empty. An env key is only checked at run time, and an empty HMAC key would make the
+     * handles of new passkeys predictable. Signing in with a registered passkey does not need the key (each row keeps
+     * its handle), so it keeps working.
+     *
+     * @throws WebauthnFailure `relying_party`
+     */
+    private function registrationHandle(ProfileSettings $profile, MfaOwner $owner): string
+    {
+        if ((string) ($profile->webauthn['hash_secret'] ?? '') === '') {
+            $this->logger->error('Passkey registration is disabled: webauthn.hash_secret is empty.', ['profile' => $profile->name]);
+
+            throw $this->failed(new WebauthnFailure(WebauthnFailure::RELYING_PARTY, 'webauthn.hash_secret is empty.'), $profile, 'register', $owner);
+        }
+
+        return $this->userHandle($profile, $owner);
     }
 
     /**

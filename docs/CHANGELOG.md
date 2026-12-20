@@ -142,6 +142,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **2.14.1 regression: env placeholders in webauthn config broke container build.** The build-time rename-dialog mark
+  (2.14.1, audit ZNH-I3) resolved the whole raw `webauthn` block through the container's parameter bag, which
+  registered its `%env()%` placeholders at prepend time; the processed configuration then did not recognise them. A
+  host with `webauthn.rp_id: '%env(WEBAUTHN_RP_ID)%'` got `Invalid webauthn.rp_id "%env(WEBAUTHN_RP_ID)%"` (debug) or
+  "Incompatible use of dynamic environment variables" (non-debug). Only `mode`, `rename_dialog.direct_get`,
+  `rename_dialog.dialog_id` and the `rename` / `account` route names are now resolved, on a copy of the parameters
+  without the `env()` ones; a value that is, contains or resolves to an `%env()%` value adds no mark and is kept as
+  written. The rest of the block is never touched.
+- **Env values of `webauthn.rp_id`, `allowed_origins`, `hash_secret` and `rename_dialog.dialog_id` are no longer
+  checked at build time.** Their format checks moved from the configuration tree to the extension and skip a value
+  that is or contains an env placeholder: Symfony validates env values with an empty fixture (or the `env()` default),
+  so an env value without a default failed the build. Literal and `%parameter%` values are checked as before, with
+  the same messages. At run time the relying party resolver still refuses an invalid RP id and ignores an invalid
+  origin.
+- **An env `webauthn.hash_secret` that resolves to an empty string refuses passkey registration** (audit ZNL-L1). An
+  empty HMAC key would make the user handles of new passkeys predictable. The registration options and the finish
+  step answer like the other configuration refusals ("Passkeys are not available right now", reason
+  `relying_party`), and an error is logged. Signing in with a registered passkey keeps working.
+- **An env `webauthn.rp_id` that resolves to an empty string disables passkeys** (audit ZNL-L2). It no longer falls
+  back to the request host: every ceremony is refused (`relying_party`) and an error is logged, like an invalid RP id.
+  `null` (unset) still means the request host.
+
 ## [2.14.1] - 2026-12-19
 
 ### Fixed
