@@ -146,12 +146,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **The QR approve page shows the code of the computer, the time of its request and, when the host knows it, the
-  place.** Both pages show the same short code (`K7M-P4X`, no look-alike characters) and the phone asks "Is this the
-  code on your computer?". New template variables `public_code`, `requested_at`, `requested_seconds_ago` and
-  `desktop_place`; the place comes from the new port `QrLogin\ChallengePlaceResolverInterface` (default: none, the line
-  is left out). Translated in the seven shipped locales.
-- `qr_login.approve_recent_sign_in` (seconds, default `0` = off): an older sign-in signs in again before approving.
+- **The QR approve page shows the code of the computer, the time of its request, the account that approves and, when
+  the host knows it, the place.** Both pages show the same short code (`K7M-P4X`, no look-alike characters) and the
+  phone asks "Is this the code on your computer?". New template variables `public_code`, `requested_at`,
+  `requested_seconds_ago` and `desktop_place`; the place comes from the new port
+  `QrLogin\ChallengePlaceResolverInterface` (default: none, the line is left out). Translated in the seven shipped
+  locales.
+- `qr_login.approve_recent_sign_in` (seconds, default `0` = off): the maximum age of the sign-in that approves.
 - `qr_login.sms_step_up.mode_provider` (service id, default none): the port
   `QrLogin\QrLoginSmsStepUpModeProviderInterface` answers when an approval asks for the SMS code (`always`,
   `untrusted_device`, `never`) from a setting of the running instance; it is read again when the approval is submitted.
@@ -161,17 +162,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Approving a QR sign-in needs a full sign-in.** Showing the approve page, asking for an SMS code and approving need
-  `IS_AUTHENTICATED_FULLY`: a remember-me session goes to the sign-in page and comes back to the approve page; a session
-  waiting for its second step or impersonating a user gets 403. Denying needs any signed-in session, as before.
+- **The QR approve page needs `IS_AUTHENTICATED_FULLY`**, for the page, the SMS code and the approval. The sign-in page
+  returns to it. Denying needs a signed-in session.
+- **`IS_AUTHENTICATED_FULLY` and `IS_AUTHENTICATED_REMEMBERED` mean a sign-in with its second step done**, on
+  `mfa.allowed_routes` too ([MFA.md](MFA.md#security-checks-while-the-second-step-is-pending)).
+- **A recent sign-in is one with a password, passkey, link, provider or second step.** A QR sign-in asks for one of them
+  before the pages with a `recent_sign_in` limit let it change something.
+- The approve address of a QR sign-in works only in the profile that created it.
 - **SMS send limits stop at the first refusal**, in the order account, address, number, and the QR sign-in codes have
   their own counters, apart from the phone verification.
 - **`qr_login.sms_step_up.max_attempts` counts the wrong codes of the whole sign-in request**, over every code sent for
-  it, instead of each code's own.
-- `qr_login.approve_rate_limit` counts submissions of the approve page and requests with a wrong approve token; showing
-  the page no longer counts.
+  it.
+- `qr_login.approve_rate_limit` counts submissions of the approve page, not page views.
 - The public code of a QR challenge is `XXX-XXX` instead of eight hexadecimal digits (same column, no schema change), and
   the computer page asks to compare it instead of to enter it.
+
+### Fixed
+
+- "Sign in again" on the phone page opens the sign-in form for a session that is already signed in, and the password
+  reset is reachable from there.
+- `docs/QR-LOGIN.md` named the wrong default of `qr_login.approve_requires`: it is `session`.
 
 ## [2.14.3] - 2026-12-20
 

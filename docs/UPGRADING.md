@@ -218,10 +218,14 @@ custom mappings are not affected. Challenges created before the upgrade show the
 
 **QR sign-in**, only with `qr_login.mode: enabled`:
 
-- Approving needs a full sign-in. A phone signed in through remember-me goes to the sign-in page first and returns to the
-  approve page. A session with a pending second step (also when `mfa.allowed_routes` holds the approve route) and an
-  impersonated session get 403. Functional tests that approve with a remembered session must sign in first.
-- Showing the approve page no longer spends `approve_rate_limit`; submissions and wrong approve tokens do.
+- The approve page needs a full sign-in ([who may approve](QR-LOGIN.md#who-may-approve)); the sign-in page returns to it.
+  Functional tests that approve must sign in fully.
+- With several profiles, approve and deny at the address of the profile that shows the QR code. The links of the bundle
+  do; a host that builds the address itself must use that profile's route.
+- A computer signed in with a QR code confirms its password, or signs in again, before the phone, passkey and two-factor
+  pages let it change something. An account that has none of the other ways to sign in needs one:
+  [which ones count](QR-LOGIN.md#recent-sign-in).
+- `approve_rate_limit` counts the submissions of the approve page, not its views.
 - `sms_step_up.max_attempts` is the maximum for the sign-in request, whatever the number of codes sent.
 - An overridden `security/qr_login_approve.html.twig` that prints `approve_details` shows the new lines (code, time,
   place) without a change. One that prints its own details should add `public_code` and the question
@@ -230,9 +234,17 @@ custom mappings are not affected. Challenges created before the upgrade show the
   to *compare* it: no page accepts it.
 - Code that reads the public code must accept `XXX-XXX` as well as eight hexadecimal digits.
 
-**Phone verification**: the QR sign-in codes no longer use the send counters of the verification. A number can therefore
-receive up to the sum of both limits; lower `rate_limit.step_up_*` when that is too much. The named `limiters` are asked
-with other keys for the QR sign-in codes.
+**Two-factor authentication**, only with routes in `mfa.allowed_routes`: `IS_AUTHENTICATED_FULLY` and
+`IS_AUTHENTICATED_REMEMBERED` refuse a sign-in that waits for its second step, in `access_control`, `#[IsGranted]`,
+expressions and `isGranted()`. Such a request goes to the challenge (JSON: `401 {"error":"mfa_required"}`). An allowed
+route that must work before the second step needs `PUBLIC_ACCESS`, `IS_AUTHENTICATED` or `IS_MFA_IN_PROGRESS` instead.
+`IS_AUTHENTICATED`, role checks and hosts without MFA are not affected. A host decorator of
+`security.authentication.trust_resolver` keeps working; AuthKit's is the outermost one (priority -1024).
+
+**Phone verification**: the QR sign-in codes have their own send counters, so that neither purpose uses up the other's
+sends. A number that nobody has verified still gets 5 codes an hour at most. A verified one can get 5 more for approvals
+of its own account; lower `rate_limit.step_up_per_number` when that is too much. The named `limiters` are asked with
+other keys for the QR sign-in codes.
 
 **Optional**: `qr_login.approve_recent_sign_in`, `qr_login.sms_step_up.mode_provider` and the place port
 ([QR-LOGIN.md](QR-LOGIN.md#who-may-approve)). Without them nothing else changes.

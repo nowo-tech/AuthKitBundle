@@ -8,3 +8,4 @@
 - [x] T006 Mode provider port and its wiring
 - [x] T007 Tests: unit, kernel, parallel processes
 - [x] T008 Docs: QR-LOGIN, CONFIGURATION, TEMPLATES, SECURITY, CONCURRENCY, worker audit, CHANGELOG, UPGRADING
+- [x] T009 Trust resolver, recent sign-in, sign in again, one profile per approve token

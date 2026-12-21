@@ -138,7 +138,7 @@ Blocks: `nowo_auth_kit_qr_attributes` (extra root attributes), `nowo_auth_kit_qr
 
 ## QR approve page
 
-Variables added in 2.15.0. `approve_details` already holds the code, the time and the place as its lines, so a template
+Variables added in 2.15.0. `approve_details` already holds the code, the time, the account and the place as its lines, so a template
 that prints it needs no change.
 
 | Variable | Contents |

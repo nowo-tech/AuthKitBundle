@@ -30,6 +30,7 @@ Passwordless sign-in where the **desktop** shows a QR challenge and the **phone*
   - [Desktop — challenge page (`qr_login_show`)](#desktop--challenge-page-qr_login_show)
   - [Phone — approve page](#phone--approve-page)
   - [Who may approve](#who-may-approve)
+  - [Recent sign-in](#recent-sign-in)
   - [Place of the computer](#place-of-the-computer)
   - [Accessibility](#accessibility)
 - [Login template variables](#login-template-variables)
@@ -84,7 +85,7 @@ nowo_auth_kit:
                 challenge_ttl: 90             # seconds (max recommended 180)
                 poll_interval_ms: 1500        # hint for Twig/JS
                 # How the phone proves the user (see Security)
-                approve_requires: session_step_up  # session_step_up | session | sms_code (2.12.0)
+                approve_requires: session     # session (default) | session_step_up | sms_code (2.12.0)
                 # Desktop must present the same browser cookie + optional IP/UA match on complete
                 desktop_binding: strict       # off | soft | strict
                 rate_limit:
@@ -120,7 +121,7 @@ nowo_auth_kit:
 | Key | Meaning |
 |-----|---------|
 | `approve_recent_sign_in` | 2.15.0. Maximum age in seconds of the full sign-in of the approving phone; an older one signs in again first. `0` (default) = any full sign-in ([who may approve](#who-may-approve)) |
-| `approve_requires` | **`session_step_up` (default recommended):** phone already logged in **and** local unlock via `QrLoginStepUpPolicyInterface` (PIN / biometrics / WebAuthn). `session` = logged-in phone only. `sms_code` (2.12.0) = logged-in phone **and** a code sent by SMS to the verified number ([below](#sms-step-up-on-the-approve-page)) |
+| `approve_requires` | `session` (default) = logged-in phone only. **`session_step_up` (recommended with a step-up policy):** phone already logged in **and** local unlock via `QrLoginStepUpPolicyInterface` (PIN / biometrics / WebAuthn). `sms_code` (2.12.0) = logged-in phone **and** a code sent by SMS to the verified number ([below](#sms-step-up-on-the-approve-page)) |
 | `desktop_binding` | `strict` (default): `complete` / `status` require desktop challenge cookie **and** matching IP+UA hashes. `soft`: cookie required; IP/UA mismatch → allow + `QrLoginBindingMismatchEvent`. `off`: cookie only |
 | `challenge_ttl` | Hard expiry for QR + approve secret (default **90s**, clamp 30–180) |
 | `rate_limit.*` | Symfony RateLimiter policies (bundle ships defaults; apps may override) |
@@ -268,10 +269,17 @@ These four controls are **product requirements**, not optional tips.
 | Single-use login | `complete` transitions `approved` → `consumed` once; replay → login page |
 | Desktop challenge cookie | On `start`, set HttpOnly `Secure` cookie `ak_qr_desk` (random 32+ bytes). Store only `desktop_cookie_hash`. `status` and `complete` **require** this cookie — a photo of the QR does **not** let another browser finish login |
 | Desktop IP/UA binding | Persist `desktop_ip_hash` + `desktop_ua_hash` at create. On `complete`: `strict` → mismatch fails; `soft` → allow + event; `off` → skip IP/UA (cookie still required) |
+| One profile (2.15.0) | The approve token is stored hashed together with the profile that created the challenge: another profile's address, with its own `approve_requires`, neither approves nor denies it |
 | Full sign-in (2.15.0) | Showing the approve page, asking for a code and approving need `IS_AUTHENTICATED_FULLY` ([who may approve](#who-may-approve)) |
 | Phone confirmation UI | Approve page shows the code of the computer page, `desktop_ua_label`, the time of the request and, with a [resolver](#place-of-the-computer), its place, so the user can **Deny** an unexpected device |
 
 **Evil QR** (attacker shows their QR, victim scans): cookie binds login to **attacker** desktop by design of the flow — mitigated by step-up (below) + clear device label + short TTL + Deny.
+
+**What the code does not do.** Comparing the code helps a person who scanned the wrong screen. It does not stop a relayed
+QR code: a page that shows somebody else's QR code can show its code next to it, so both match. The SMS code does not stop
+it either, because the person types it. What helps then is the line with the place, the browser, the time, and the person's
+attention: connect a [place resolver](#place-of-the-computer), and tell people to approve only a sign-in they started
+themselves on this site's own page. Passkeys are bound to the site's address and do not have this limit.
 
 ### 2. SIM swap / stolen phone
 
@@ -281,8 +289,8 @@ These four controls are **product requirements**, not optional tips.
 
 | Mode | When to use |
 |------|-------------|
-| `session_step_up` (**default**) | Phone has an existing AuthKit/app session **and** `QrLoginStepUpPolicyInterface::isUnlocked($request, $user)` returns true (app PIN, biometric prompt, or WebAuthn). SMS is **not** enough |
-| `session` | Logged-in phone without step-up (lower assurance demos only) |
+| `session_step_up` (recommended; needs your policy) | Phone has an existing AuthKit/app session **and** `QrLoginStepUpPolicyInterface::isUnlocked($request, $user)` returns true (app PIN, biometric prompt, or WebAuthn). SMS is **not** enough |
+| `session` (**default**) | Fully signed-in phone without step-up (lower assurance) |
 | `sms_code` (2.12.0) | Logged-in phone **and** a code sent by SMS to its verified number (SIM swap alone is not enough: the session is still needed) |
 
 The earlier plan of `phone_otp` / `either` (an SMS code instead of a session) was never implemented; those values are
@@ -326,7 +334,7 @@ Stolen-phone residual with step-up: attacker needs biometrics/PIN knowledge — 
 | Create challenge per client IP | `5 / 10 minutes` | 429 + Twig error on start |
 | Status poll per IP | `120 / 1 minute` | 429 JSON |
 | Approve/deny POST per IP | `20 / 10 minutes` | 429 |
-| Approval attempts per challenge id (`approve_rate_limit`) | `5 / challenge`: submissions of the approve page and requests with a wrong approve token; showing the page does not count (2.15.0) | 429 until the challenge expires |
+| Approval attempts per challenge id (`approve_rate_limit`) | `5 / challenge`: submissions of the approve page. Showing it does not count (2.15.0), nor does a wrong approve token (256 random bits) | 429 until the challenge expires |
 | OTP send per phone (HMAC hash) | `3 / 10 minutes` | skip send + generic flash |
 
 Implementation: `symfony/rate-limiter` (add to `require` when feature ships) with storage `cache.rate_limiter` / framework default. Policies configurable under `qr_login.rate_limit`.
@@ -385,11 +393,12 @@ No cards-in-hero marketing; one job: approve this device.
 │  Code:   K7M-P4X                    │  ← the code on the computer (2.15.0)
 │  Device: Chrome · Windows           │  ← desktop_ua_label (deny if unexpected)
 │  Asked:  10:42 UTC (12 s ago)       │  ← 2.15.0
+│  Your account: ana@example.com      │  ← the account that approves (2.15.0)
 │  Place:  Madrid, Spain              │  ← only with a resolver (2.15.0)
 │  Phone:  +34 *** ** 78              │  ← masked hint after identity known
 │  Is this the code on your computer? │
 │                                     │
-│  [ Unlock with biometrics / PIN ]   │  ← session_step_up (default)
+│  [ Unlock with biometrics / PIN ]   │  ← only with session_step_up
 │  [ Enter SMS code ______ ]          │  ← only with sms_code (2.12.0)
 │                                     │
 │  [ Approve ]     [ Deny ]           │  ← optional swipe replaces Approve
@@ -429,6 +438,21 @@ lifetime meanwhile.
 password confirmation on the phone page. Sessions opened before the option was turned on have no recorded sign-in time
 and sign in once more.
 
+### Recent sign-in
+
+A sign-in with a QR code is not a recent one (2.15.0): it shows that somebody approved it in a session of any age. The
+pages that ask for a recent sign-in (`phone_verification.recent_sign_in`, `mfa.recent_sign_in`,
+`webauthn.recent_sign_in`, `approve_recent_sign_in`) then ask for one of these:
+
+- the password, on the phone page itself (accounts without a second factor);
+- a new sign-in with a password, passkey, magic link, provider or SAML. "Sign in again" opens the sign-in page;
+- a second step, also after a QR sign-in with `mfa.first_factors.qr: required`;
+- the password reset, for an account without a password: it is reachable from that sign-in page and sets one.
+
+An account that only signs in with QR codes gets through with the password reset, which needs `password_reset.mode:
+enabled`. A host that offers neither that nor another way sets `phone_verification.reauth_route` to its own page for the
+phone page, or signs the person in itself (`Security::login()`), which counts as a sign-in.
+
 ### Place of the computer
 
 The approve page shows an approximate place when the host provides it (2.15.0). Alias the port:
@@ -451,8 +475,8 @@ services:
 ```
 
 It is asked once, when the computer starts the sign-in. The answer (one line, 80 characters at most) stays in `cache.app`
-until the challenge ends; the address is never stored, and an answer with an IP address in it is dropped. Null, an
-exception or a lost cache entry leave the line out. The address is `Request::getClientIp()`: keep
+until the challenge ends; the address is never stored, and an answer with an IP address in one of the usual notations is
+dropped. Null, an exception or a lost cache entry leave the line out. The address is `Request::getClientIp()`: keep
 `framework.trusted_proxies` right.
 
 ### Accessibility

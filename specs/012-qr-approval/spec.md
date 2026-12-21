@@ -31,10 +31,16 @@ last.
   have separate counters and optional `rate_limit.step_up_*` limits.
 - **FR-006** `sms_step_up.max_attempts` wrong codes deny the challenge, over every code sent for it, also under parallel
   submissions.
-- **FR-007** `approve_rate_limit` counts submissions and wrong approve tokens, not page views.
+- **FR-007** `approve_rate_limit` counts submissions, not page views nor wrong approve tokens: the id alone never blocks
+  the person with the token.
 - **FR-008** `sms_step_up.mode_provider` answers `always`, `untrusted_device`, `never` or `null` (configuration) on every
   request; an unknown answer or an exception means `always`.
 - **FR-009** Overridden templates keep working; new variables are documented; the texts exist in the seven locales.
+- **FR-010** With MFA, `IS_AUTHENTICATED_FULLY` and `IS_AUTHENTICATED_REMEMBERED` refuse a pending second step on every
+  route; `IS_AUTHENTICATED` stays true; a host decorator of the trust resolver keeps its rules for other tokens.
+- **FR-011** A QR sign-in is not a recent sign-in. "Sign in again" opens the sign-in form for a signed-in session, and the
+  password reset is reachable from there.
+- **FR-012** The approve token works only at the address of the profile that created the challenge.
 
 ## Success criteria
 
@@ -42,4 +48,4 @@ last.
   approved.
 - **SC-002** One wrong code, a new code and two more wrong codes deny a challenge with `max_attempts: 3`.
 - **SC-003** Four parallel processes never pass a send limit or the maximum of a challenge.
-- **SC-004** Without the new options nothing changes but FR-001 and FR-003 to FR-007.
+- **SC-004** Without the new options nothing changes but FR-001, FR-003 to FR-007 and FR-010 to FR-012.
