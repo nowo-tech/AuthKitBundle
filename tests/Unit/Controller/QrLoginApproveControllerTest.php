@@ -208,22 +208,18 @@ final class QrLoginApproveControllerTest extends TestCase
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
-    public function testTooManyApproveAttempts(): void
+    public function testAWrongTokenSpendsNoAttempt(): void
     {
         $manager = $this->createMock(QrLoginChallengeManager::class);
         $manager->method('find')->willReturn($this->challenge());
-        $manager->method('isExpiredOrInvalid')->willReturn(false);
         $manager->method('verifyApproveToken')->willReturn(false);
-
         $limiter    = new QrLoginRateLimiter(new AuthKitAttemptLimiter(new ArrayAdapter()));
-        $overrides  = $this->overrides(['approve_rate_limit' => 1]);
-        $controller = $this->controller($manager, $overrides, null, null, null, $limiter);
+        $controller = $this->controller($manager, $this->overrides(['approve_rate_limit' => 1]), null, null, null, $limiter);
 
-        $request = Request::create('/approve', 'GET', ['t' => 'other-token']);
-        self::assertSame(Response::HTTP_FORBIDDEN, $controller->approve($request, 'approve-id')->getStatusCode());
-        $response = $controller->approve($request, 'approve-id');
-
-        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame(Response::HTTP_FORBIDDEN, $controller->approve(Request::create('/approve', 'POST', ['t' => 'other-token']), 'approve-id')->getStatusCode());
+        }
+        self::assertTrue($limiter->approveAllowed('approve-id', 1));
     }
 
     public function testUnauthorizedWithoutUser(): void

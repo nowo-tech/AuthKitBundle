@@ -97,26 +97,24 @@ final class QrApprovalFullSignInKernelTest extends QrApprovalKernelTestCase
         self::assertResponseStatusCodeSame(401);
     }
 
-    public function testShowingThePageSpendsNoAttemptAndAWrongTokenDoes(): void
+    public function testShowingThePageAndAWrongTokenSpendNoAttempt(): void
     {
-        $this->signInMember();
         [$id, $url] = $this->computerAsks();
+        // Without a session, with only the id of the sign-in request.
+        for ($i = 0; $i < 8; ++$i) {
+            foreach (['GET', 'POST'] as $method) {
+                $this->client->request($method, '/login/qr/' . $id . '/approve?t=wrong');
+                self::assertResponseStatusCodeSame(403);
+            }
+        }
+        $this->signInMember();
         for ($i = 0; $i < 8; ++$i) {
             $this->client->request('GET', $url);
             self::assertResponseIsSuccessful('approve_rate_limit is 5');
         }
-
-        $guess = '/login/qr/' . $id . '/approve?t=wrong';
-        for ($i = 0; $i < 5; ++$i) {
-            $this->client->request('GET', $guess);
-            self::assertResponseStatusCodeSame(403);
-        }
-        $this->client->request('GET', $guess);
-        self::assertResponseStatusCodeSame(429);
-        $this->client->request('GET', $url);
-        self::assertResponseStatusCodeSame(429, 'The challenge accepts no more attempts.');
-        $this->client->request('POST', $url);
-        self::assertResponseStatusCodeSame(429);
+        $page = $this->submitSend($this->client->request('GET', $url));
+        $this->submitApproval($page, $this->notifier()->lastCode());
+        self::assertSame(QrLoginChallengeStatus::Approved, $this->challenge($id)->getStatus());
     }
 
     public function testEverySubmissionSpendsAnAttempt(): void
@@ -129,6 +127,8 @@ final class QrApprovalFullSignInKernelTest extends QrApprovalKernelTestCase
         }
         $this->client->request('POST', $url);
         self::assertResponseStatusCodeSame(429);
+        $this->client->request('GET', $url);
+        self::assertResponseStatusCodeSame(429, 'The request accepts no more attempts.');
     }
 
     public function testBothPagesShowTheSameCodeAndTwoRequestsHaveDifferentOnes(): void
@@ -154,6 +154,7 @@ final class QrApprovalFullSignInKernelTest extends QrApprovalKernelTestCase
             self::assertSame($codes[$i], $phone->filter('[data-testid="auth-kit-qr-public-code"]')->text());
             self::assertStringContainsString('Is this the code on your computer?', $phone->filter('[data-testid="auth-kit-qr-compare"]')->text());
             self::assertStringContainsString('s ago)', $phone->text());
+            self::assertStringContainsString(self::MEMBER, $phone->text(), 'The account that approves.');
             self::assertStringNotContainsString('Approximate place', $phone->text(), 'No resolver: the line is left out.');
         }
     }

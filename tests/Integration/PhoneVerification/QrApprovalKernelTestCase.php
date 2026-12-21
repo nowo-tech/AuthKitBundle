@@ -49,9 +49,9 @@ abstract class QrApprovalKernelTestCase extends PhoneVerificationKernelTestCase
     /**
      * @return array{0: string, 1: string} challenge id and approve URL
      */
-    protected function computerAsks(string $ip = '10.0.0.1'): array
+    protected function computerAsks(string $ip = '10.0.0.1', ?string $profile = null): array
     {
-        $created = $this->challenges()->create(Request::create('/login/qr', 'GET', server: ['REMOTE_ADDR' => $ip, 'HTTP_USER_AGENT' => 'Desktop browser']));
+        $created = $this->challenges()->create(Request::create('/login/qr', 'GET', server: ['REMOTE_ADDR' => $ip, 'HTTP_USER_AGENT' => 'Desktop browser']), $profile);
         $id      = $created['challenge']->getId();
 
         return [$id, '/login/qr/' . $id . '/approve?t=' . $created['approve_token']];

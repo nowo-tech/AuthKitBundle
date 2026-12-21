@@ -36,6 +36,7 @@ use function max;
 use function ord;
 use function random_bytes;
 use function random_int;
+use function str_contains;
 use function strlen;
 
 /**
@@ -92,7 +93,7 @@ class QrLoginChallengeManager
                 desktopIpHash: $this->hashHmac($request->getClientIp() ?? 'unknown'),
                 desktopUaHash: $this->hashHmac($request->headers->get('User-Agent') ?? ''),
                 desktopUaLabel: $this->buildUaLabel($request->headers->get('User-Agent') ?? ''),
-                approveTokenHash: $this->hashValue($approveToken),
+                approveTokenHash: $this->approveTokenHash($approveToken, $profile->name),
                 expiresAt: $this->now()->add(new DateInterval("PT{$ttl}S")),
                 createdAt: $this->now(),
             );
@@ -174,13 +175,27 @@ class QrLoginChallengeManager
         return true;
     }
 
-    public function verifyApproveToken(QrLoginChallenge $challenge, string $token): bool
+    /**
+     * Whether the token approves this challenge at the address of `$profileName` (null: the default profile). 2.15.0: only
+     * the profile that created the challenge approves or denies it, so its own `approve_requires` applies.
+     */
+    public function verifyApproveToken(QrLoginChallenge $challenge, string $token, ?string $profileName = null): bool
     {
         if ($challenge->getApproveTokenUsedAt() instanceof DateTimeImmutable) {
             return false;
         }
 
-        return hash_equals($challenge->getApproveTokenHash(), $this->hashValue($token));
+        // Challenges created before 2.15.0 (public code without a dash) live a few minutes with the hash of the token alone.
+        $hash = str_contains($challenge->getPublicCode(), '-')
+            ? $this->approveTokenHash($token, $this->resolveProfile($profileName)->name)
+            : $this->hashValue($token);
+
+        return hash_equals($challenge->getApproveTokenHash(), $hash);
+    }
+
+    private function approveTokenHash(string $token, string $profileName): string
+    {
+        return $this->hashValue($profileName . "\0" . $token);
     }
 
     /**

@@ -112,16 +112,10 @@ final class QrLoginApproveController
             return new Response('Challenge already resolved', Response::HTTP_CONFLICT);
         }
 
-        $token        = $this->approveToken($request);
-        $approveLimit = (int) ($profile->qrLogin['approve_rate_limit'] ?? 5);
-        if ($token === '') {
+        $token = $this->approveToken($request);
+        // A wrong token (256 random bits) spends no attempt: the id alone never blocks the person with the token.
+        if ($token === '' || !$this->challengeManager->verifyApproveToken($challenge, $token, $profile->name)) {
             return new Response('Invalid approve token', Response::HTTP_FORBIDDEN);
-        }
-        if (!$this->challengeManager->verifyApproveToken($challenge, $token)) {
-            // 2.15.0: a wrong token spends an attempt.
-            return $this->rateLimiter->allowApprove($challenge->getId(), $approveLimit)
-                ? new Response('Invalid approve token', Response::HTTP_FORBIDDEN)
-                : new Response('Too many attempts', Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         $user    = $this->tokenStorage->getToken()?->getUser();
@@ -131,7 +125,8 @@ final class QrLoginApproveController
         }
 
         // 2.15.0: showing the page spends no attempt, every submission does.
-        $allowed = $request->isMethod('POST')
+        $approveLimit = (int) ($profile->qrLogin['approve_rate_limit'] ?? 5);
+        $allowed      = $request->isMethod('POST')
             ? $this->rateLimiter->allowApprove($challenge->getId(), $approveLimit)
             : $this->rateLimiter->approveAllowed($challenge->getId(), $approveLimit);
         if (!$allowed) {
@@ -419,6 +414,11 @@ final class QrLoginApproveController
             new DetailItem(AuthPageFactory::label('qr_login.approve.device_label'), $challenge->getDesktopUaLabel()),
             new DetailItem(AuthPageFactory::label('qr_login.approve.requested_label'), new Label('qr_login.approve.requested_value', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%time%' => $challenge->getCreatedAt()->format('H:i T'), '%seconds%' => $age])),
         ];
+        // The account that approves: another person may have signed in on this phone meanwhile.
+        $account = $this->tokenStorage->getToken()?->getUserIdentifier() ?? '';
+        if ($account !== '') {
+            $details[] = new DetailItem(AuthPageFactory::label('qr_login.approve.account_label'), $account);
+        }
         if ($place !== null) {
             $details[] = new DetailItem(AuthPageFactory::label('qr_login.approve.place_label'), $place);
         }

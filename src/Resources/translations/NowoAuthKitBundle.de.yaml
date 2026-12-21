@@ -46,6 +46,7 @@ qr_login:
         requested_label: "Angefordert"
         requested_value: "%time% (vor %seconds% s)"
         place_label: "Ungefährer Ort"
+        account_label: "Ihr Konto"
         phone_label: Telefon dieses Kontos
         warning: Nur freigeben, wenn Sie diese Anmeldung auf einem vertrauenswürdigen Computer gestartet haben.
         submit: Freigeben

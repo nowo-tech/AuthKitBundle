@@ -46,6 +46,7 @@ qr_login:
         requested_label: "Aangevraagd"
         requested_value: "%time% (%seconds% s geleden)"
         place_label: "Plaats bij benadering"
+        account_label: "Je account"
         phone_label: Telefoon van dit account
         warning: Keur alleen goed als je dit inloggen op een vertrouwde computer bent gestart.
         submit: Goedkeuren

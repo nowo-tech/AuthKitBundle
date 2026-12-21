@@ -91,6 +91,13 @@ final class QrLoginChallengeManagerTest extends TestCase
         self::assertMatchesRegularExpression('/^[34679ACDEFGHJKMNPQRTVWXY]{3}-[34679ACDEFGHJKMNPQRTVWXY]{3}$/', $result['challenge']->getPublicCode());
     }
 
+    public function testAChallengeCreatedBeforeTheUpgradeStillAcceptsItsToken(): void
+    {
+        $challenge = new QrLoginChallenge('old', 'ABCDEF12', 'c', 'i', 'u', 'l', hash('sha256', 'token'), new DateTimeImmutable('+90 seconds'));
+        self::assertTrue($this->manager->verifyApproveToken($challenge, 'token'));
+        self::assertFalse($this->manager->verifyApproveToken($challenge, 'other'));
+    }
+
     public function testTheAgeAndThePlaceOfAChallenge(): void
     {
         $clock    = new MockClock('2026-12-01 10:00:00');

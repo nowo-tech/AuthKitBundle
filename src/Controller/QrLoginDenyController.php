@@ -51,7 +51,7 @@ final class QrLoginDenyController
         }
 
         $token = (string) ($request->query->get('t') ?? $request->request->get('t') ?? '');
-        if ($token === '' || !$this->challengeManager->verifyApproveToken($challenge, $token)) {
+        if ($token === '' || !$this->challengeManager->verifyApproveToken($challenge, $token, $profile->name)) {
             return new Response('Invalid token', Response::HTTP_FORBIDDEN);
         }
 

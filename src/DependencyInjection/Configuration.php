@@ -1611,7 +1611,7 @@ final class Configuration implements ConfigurationInterface
                     ->min(60)
                 ->end()
                 ->integerNode('approve_rate_limit')
-                    ->info('Max approval attempts per challenge id: submissions of the approve page and requests with a wrong approve token (2.15.0: showing the page no longer counts). 0 = disabled.')
+                    ->info('Max submissions of the approve page per challenge id (2.15.0: showing the page no longer counts; a wrong approve token never does). 0 = disabled.')
                     ->defaultValue(5)
                     ->min(0)
                 ->end()

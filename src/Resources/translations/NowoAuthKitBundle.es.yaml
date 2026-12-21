@@ -46,6 +46,7 @@ qr_login:
         requested_label: "Solicitado"
         requested_value: "%time% (hace %seconds% s)"
         place_label: "Lugar aproximado"
+        account_label: "Tu cuenta"
         phone_label: Teléfono de esta cuenta
         warning: Aprueba solo si iniciaste este acceso en un ordenador de confianza.
         submit: Aprobar
