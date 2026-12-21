@@ -34,6 +34,9 @@ final class QrLoginChallengePlacesTest extends TestCase
         yield 'the address' => ['near 10.0.0.1', null];
         yield 'another IPv4' => ['203.0.113.7', null];
         yield 'an IPv6' => ['2001:db8::1', null];
+        yield 'a short IPv6' => ['near ::1', null];
+        yield 'an IPv4 with dashes' => ['host-10-0-0-1.example', null];
+        yield 'a place with numbers' => ['Paris 75001-75020, 10 km', 'Paris 75001-75020, 10 km'];
         yield 'not UTF-8' => ["\xB1\x31", null];
     }
 

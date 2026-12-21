@@ -71,7 +71,7 @@ final readonly class QrLoginChallengePlaces
     private static function clean(?string $place, string $ip): ?string
     {
         $place = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $place ?? ''));
-        if ($place === '' || str_contains($place, $ip) || preg_match('/\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{1,4}:[0-9a-f:]*:/i', $place) === 1) {
+        if ($place === '' || str_contains($place, $ip) || preg_match('/\d{1,3}(?:[.-]\d{1,3}){3}|::|[0-9a-f]{1,4}:[0-9a-f:]*:/i', $place) === 1) {
             return null;
         }
 
