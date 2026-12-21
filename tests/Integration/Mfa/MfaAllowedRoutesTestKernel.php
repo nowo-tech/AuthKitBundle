@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Integration\Mfa;
 
+use Composer\InstalledVersions;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -12,6 +13,8 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolverInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+use function version_compare;
 
 /**
  * Host routes that may run while the second step is pending (`mfa.allowed_routes`): one open, one behind
@@ -53,7 +56,9 @@ class MfaAllowedRoutesTestKernel extends MfaTestKernel
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
     {
         parent::configureContainer($container, $loader);
-        $container->loadFromExtension('framework', ['profiler' => ['enabled' => true, 'collect' => false]]);
+        // Symfony 7.4 asks for the serializer option; since 8.1 setting it is deprecated.
+        $serializer = version_compare((string) InstalledVersions::getVersion('symfony/framework-bundle'), '8.0', '<') ? ['collect_serializer_data' => true] : [];
+        $container->loadFromExtension('framework', ['profiler' => ['enabled' => true, 'collect' => false] + $serializer]);
         $container->loadFromExtension('nowo_auth_kit', ['session_expired' => ['enabled' => true]]);
     }
 
