@@ -27,6 +27,9 @@ class MfaTestKernel extends AuthKitTestKernel
     /** @var array<string, mixed> extra `mfa` keys */
     protected const MFA = [];
 
+    /** @var list<array<string, string>> extra `access_control` rules (the key cannot be set twice) */
+    protected const ACCESS_CONTROL = [];
+
     public function getCacheDir(): string
     {
         return sys_get_temp_dir() . '/nowo-auth-kit-tests/' . static::NAME . '-' . $this->environment . '/cache';
@@ -87,6 +90,7 @@ class MfaTestKernel extends AuthKitTestKernel
                 'switch_user' => true,
             ]],
             'access_control' => [
+                ...static::ACCESS_CONTROL,
                 ['path' => '^/(en/)?(login|logout)', 'roles' => 'PUBLIC_ACCESS'],
                 ['path' => '^/mfa-home', 'roles' => 'ROLE_USER'],
             ],

@@ -9,6 +9,7 @@ Since 2.4.0 a passkey is a second factor too ([WEBAUTHN.md](WEBAUTHN.md)); e-mai
 ## Table of contents
 
 - [How it works](#how-it-works)
+  - [Security checks while the second step is pending](#security-checks-while-the-second-step-is-pending)
 - [Enable](#enable)
 - [Configuration reference](#configuration-reference)
 - [First factors](#first-factors)
@@ -37,8 +38,8 @@ Since 2.4.0 a passkey is a second factor too ([WEBAUTHN.md](WEBAUTHN.md)); e-mai
 2. The pending token has **no roles** and wraps the first factor's token. Every request is sent to
    `/login/mfa` (HTML: redirect, the GET target is kept; JSON / XHR: `401 {"error":"mfa_required"}`), except the
    challenge, the enrolment page, logout and `mfa.allowed_routes`. `access_control` and voters refuse it anyway.
-   Note: `MfaPendingToken::getUser()` returns the real user, so on those routes (and in kernel listeners) test roles
-   or `IS_AUTHENTICATED_FULLY`, not `app.user` / `getUser() !== null`, to know whether the sign-in is complete.
+   `MfaPendingToken::getUser()` returns the real user: `app.user` / `getUser() !== null` do not tell whether the sign-in
+   is complete ([what does](#security-checks-while-the-second-step-is-pending)).
 3. A valid code restores the first factor's token, migrates the session id, issues the remember-me cookie the user
    asked for, dispatches `MfaChallengePassedEvent` + `MfaLoginCompletedEvent` and redirects to the original target.
 4. A pending sign-in expires after `pending_lifetime` (300 s) and ends after `max_attempts` (5) wrong codes.
@@ -56,6 +57,24 @@ sequenceDiagram
     B->>M: POST /login/mfa (code)
     M-->>B: 303 /mfa-home (final token, new session id, remember-me if asked)
 ```
+
+### Security checks while the second step is pending
+
+On `mfa.allowed_routes`, and in kernel listeners, these checks answer for a sign-in that waits for its second step (or for
+a forced enrolment):
+
+| Check | Pending | Why |
+| --- | --- | --- |
+| a role (`ROLE_USER`) | refused | the token has no roles; works with every version of the bundle |
+| `IS_AUTHENTICATED_FULLY` | refused (needs 2.15.0) | not a full sign-in yet |
+| `IS_AUTHENTICATED_REMEMBERED` | refused (needs 2.15.0) | neither a full sign-in nor a remember-me one |
+| `IS_MFA_IN_PROGRESS` | granted | the only check that is true just for this state |
+| `IS_AUTHENTICATED` | granted | there is a user, whose first factor passed: never use it to protect data |
+| `PUBLIC_ACCESS` | granted | |
+
+`access_control`, `#[IsGranted]`, `is_fully_authenticated()` in expressions and `isGranted()` all ask Symfony's trust
+resolver, which AuthKit decorates (`Mfa\Security\MfaTrustResolver`, only with `mfa.enabled`). It is the outermost
+decorator: a host's own one keeps its rules for every other token. A refused request goes to the challenge.
 
 ## Enable
 
@@ -91,13 +110,13 @@ nowo_auth_kit:
 | `mfa.grace_period` | `604800` | Seconds a required user may still sign in without MFA; `0` = enrol at the next sign-in |
 | `mfa.pending_lifetime` | `300` | Seconds a sign-in may wait for its code |
 | `mfa.max_attempts` | `5` | Wrong codes per pending sign-in |
-| `mfa.recent_sign_in` | `900` | Seconds after a full sign-in during which the account page may set up the second factor; later the user signs in again first |
+| `mfa.recent_sign_in` | `900` | Seconds after a full sign-in (not a QR one, 2.15.0) during which the account page may set up the second factor; later the user signs in again first |
 | `mfa.rate_limit.account` / `ip` | `10`/`900`, `30`/`900` | Failures per account / client IP and window (valid codes give their IP slot back); at the account limit codes are refused (lockout) |
 | `mfa.first_factors.*` | see [First factors](#first-factors) | `required` or `exempt` per first factor |
 | `mfa.remember_me` | `trusted` | `trusted` or `challenge` (see [Remember-me](#remember-me)) |
 | `mfa.trusted_devices.lifetime` / `max` | `2592000` / `5` | "Trust this device" duration (0 = off) and maximum (UserKit's `maxTrustedDevices` wins) |
 | `mfa.trusted_devices.password_field` | `password` | Mapped user field holding the password hash; a change forgets the trusted devices |
-| `mfa.allowed_routes` | `[]` | Extra routes reachable while pending (locale switch…) |
+| `mfa.allowed_routes` | `[]` | Extra routes reachable while pending (locale switch…); protect them with a role or `IS_AUTHENTICATED_FULLY` when they show data |
 | `mfa.hash_secret` | `null` → `%kernel.secret%` | HMAC key of recovery codes and device tokens. Non-empty; an env value that resolves to `""` refuses enrolment, new and used recovery codes and trusted devices (2.14.3, error log); the authenticator code keeps working. With an empty key an error is logged on each MFA sign-in, and users who must enrol after the grace period are locked out until the key is set |
 | `mfa.admin.routes` / `access_roles` | `false` / `[ROLE_ADMIN]` | Optional administrator reset page |
 | `mfa.routes.<key>.path` / `.name` | see below | Paths and names (unique across profiles) |

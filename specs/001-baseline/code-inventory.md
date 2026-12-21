@@ -506,6 +506,7 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | `Mfa/RecoveryCodes.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Security/MfaPendingToken.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Security/MfaVoter.php` | production | FR-MFA-001 | Mapped |
+| `Mfa/Security/MfaTrustResolver.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Totp/Base32.php` | production | FR-MFA-007 | Mapped |
 | `Mfa/Totp/Totp.php` | production | FR-MFA-007 | Mapped |
 | `Mfa/Twig/MfaExtension.php` | production | FR-MFA-001 | Mapped |
