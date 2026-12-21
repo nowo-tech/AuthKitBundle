@@ -46,7 +46,7 @@ final class MagicLoginRequestController
         $profile = $this->profileResolver->resolve($request);
 
         // 2.7.1: a remember-me session may confirm its identity with a link; only a full sign-in is sent away.
-        if (Reauthentication::isFullySignedIn($this->tokenStorage->getToken())) {
+        if (Reauthentication::isSettled($request, $this->tokenStorage->getToken())) {
             $target = $profile->loginSuccessRoute ?? $profile->routes['login']['name'];
 
             return new Response('', Response::HTTP_FOUND, [

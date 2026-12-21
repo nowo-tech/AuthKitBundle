@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Tests\Unit\QrLogin;
 
 use Nowo\AuthKitBundle\DependencyInjection\Configuration;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
 
 final class QrLoginConfigurationTest extends TestCase
@@ -105,6 +106,35 @@ final class QrLoginConfigurationTest extends TestCase
         ]);
 
         self::assertSame('soft', $processed['profiles']['default']['qr_login']['desktop_binding']);
+    }
+
+    public function testTheApprovalOptionsAreOffByDefault(): void
+    {
+        $profile = $this->process(['profiles' => ['default' => ['user_class' => 'App\\Entity\\User']]])['profiles']['default'];
+        self::assertSame(0, $profile['qr_login']['approve_recent_sign_in']);
+        self::assertNull($profile['qr_login']['sms_step_up']['mode_provider']);
+        foreach (['step_up_per_user', 'step_up_per_number', 'step_up_per_ip'] as $window) {
+            self::assertArrayNotHasKey($window, $profile['phone_verification']['rate_limit'], 'Unset: the verification limit applies.');
+        }
+    }
+
+    public function testTheApprovalOptions(): void
+    {
+        $profile = $this->process(['profiles' => ['default' => [
+            'user_class'         => 'App\\Entity\\User',
+            'qr_login'           => ['approve_recent_sign_in' => 900, 'sms_step_up' => ['mode_provider' => 'app.qr_mode']],
+            'phone_verification' => ['rate_limit' => ['step_up_per_user' => ['limit' => 7, 'window' => 600]]],
+        ]]])['profiles']['default'];
+        self::assertSame(900, $profile['qr_login']['approve_recent_sign_in']);
+        self::assertSame('app.qr_mode', $profile['qr_login']['sms_step_up']['mode_provider']);
+        self::assertSame(['limit' => 7, 'window' => 600], $profile['phone_verification']['rate_limit']['step_up_per_user']);
+    }
+
+    public function testAnEmptyModeProviderIsRefused(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('qr_login.sms_step_up.mode_provider must be null or a service id');
+        $this->process(['profiles' => ['default' => ['user_class' => 'App\\Entity\\User', 'qr_login' => ['sms_step_up' => ['mode_provider' => ' ']]]]]);
     }
 
     /**

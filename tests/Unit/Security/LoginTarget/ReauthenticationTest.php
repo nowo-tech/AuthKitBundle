@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Unit\Security\LoginTarget;
 
+use Nowo\AuthKitBundle\Mfa\MfaEnrolment;
 use Nowo\AuthKitBundle\Security\LoginTarget\LoginTargetPolicy;
 use Nowo\AuthKitBundle\Security\LoginTarget\Reauthentication;
 use Nowo\AuthKitBundle\Tests\Support\ArrayRouter;
@@ -99,6 +100,22 @@ final class ReauthenticationTest extends TestCase
         yield 'protocol relative' => ['?_target_path=%2F%2Fevil.example%2F'];
         yield 'relative' => ['?_target_path=account'];
         yield 'array' => ['?_target_path%5B%5D=%2Faccount'];
+    }
+
+    public function testAFullSessionIsSettledUntilAPageAsksForANewerSignIn(): void
+    {
+        $user    = new InMemoryUser('ana', null);
+        $token   = new UsernamePasswordToken($user, 'main');
+        $request = $this->request('/login');
+        self::assertTrue(Reauthentication::isSettled($request, $token));
+        self::assertFalse(Reauthentication::isSettled($request, null));
+        self::assertTrue(Reauthentication::isSettled(Request::create('/login'), $token), 'Without a session.');
+
+        $request->getSession()->set(MfaEnrolment::SIGNED_IN_AT, 100);
+        Reauthentication::request($request);
+        self::assertFalse(Reauthentication::isSettled($request, $token));
+        $request->getSession()->set(MfaEnrolment::SIGNED_IN_AT, 200);
+        self::assertTrue(Reauthentication::isSettled($request, $token), 'A new sign-in was recorded.');
     }
 
     public function testWithoutASessionNothingIsSaved(): void

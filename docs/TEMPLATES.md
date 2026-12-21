@@ -15,6 +15,7 @@ the host's own pages, not a page: it uses theme slots only (see [Widgets](#widge
 - [Pages](#pages)
 - [Context and data blocks](#context-and-data-blocks)
 - [QR challenge page](#qr-challenge-page)
+- [QR approve page](#qr-approve-page)
 - [Widgets](#widgets)
 - [Unique pages](#unique-pages)
 - [Per-page overrides](#per-page-overrides)
@@ -95,7 +96,7 @@ Login also gets `social_links` / `sso_links` (`list<View\ProviderLink>`, 1.48: `
 (`list<View\Link>`, the magic link / QR links when collapsed, else empty: they stay in `page.links`),
 `alternatives_open` (bool) and `last_method` (null or `{key, kind, link, forget_form}`), QR show `status_url`, `complete_url`, `start_url`,
 `expires_at`, `expires_in`, `poll_interval_ms`, `public_code`, `qr_data_uri`, `qr_payload`,
-`qr_stimulus_controller`, QR approve `approve_details` (`list<View\DetailItem>`), `deny_url`.
+`qr_stimulus_controller`, QR approve `approve_details` (`list<View\DetailItem>`), `deny_url` and the variables of [QR approve page](#qr-approve-page).
 
 Blocks of `_auth_page.html.twig` (besides the UiKit data blocks):
 
@@ -134,6 +135,19 @@ page still works: **Continue** (complete URL) after approving on the phone, **Ge
 
 Blocks: `nowo_auth_kit_qr_attributes` (extra root attributes), `nowo_auth_kit_qr_code`, `nowo_auth_kit_qr_status`,
 `nowo_auth_kit_qr_countdown`, `nowo_auth_kit_qr_continue`, `nowo_auth_kit_qr_retry`.
+
+## QR approve page
+
+Variables added in 2.15.0. `approve_details` already holds the code, the time and the place as its lines, so a template
+that prints it needs no change.
+
+| Variable | Contents |
+| --- | --- |
+| `public_code` | the code the computer shows (`K7M-P4X`), to compare by eye; ask `qr_login.approve.compare` next to it |
+| `requested_at` / `requested_seconds_ago` | when the computer asked (`DateTimeImmutable`), and the seconds since then |
+| `desktop_place` | approximate place of the computer, or `null` |
+| `sms_step_up_condition` | `always`, `untrusted_device` or `never`; `null` when the profile approves without SMS codes |
+| `sms_step_up_required` | whether this approval asks for a code |
 
 ## Widgets
 

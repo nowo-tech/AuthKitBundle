@@ -79,8 +79,9 @@ class QrLoginChallenge
         string $desktopUaLabel,
         string $approveTokenHash,
         DateTimeImmutable $expiresAt,
+        ?DateTimeImmutable $createdAt = null,
     ) {
-        $now = new DateTimeImmutable();
+        $now = $createdAt ?? new DateTimeImmutable();
 
         $this->id                = $id;
         $this->publicCode        = $publicCode;

@@ -18,6 +18,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Handles QR login denial from the phone.
+ *
+ * Denying is the safe direction, so it asks for less than approving (2.15.0): the approve token and any signed-in session,
+ * a remembered or impersonated one included. It never spends or checks `approve_rate_limit`.
  */
 final class QrLoginDenyController
 {

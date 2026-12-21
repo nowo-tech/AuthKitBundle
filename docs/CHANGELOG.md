@@ -144,6 +144,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The QR approve page shows the code of the computer, the time of its request and, when the host knows it, the
+  place.** Both pages show the same short code (`K7M-P4X`, no look-alike characters) and the phone asks "Is this the
+  code on your computer?". New template variables `public_code`, `requested_at`, `requested_seconds_ago` and
+  `desktop_place`; the place comes from the new port `QrLogin\ChallengePlaceResolverInterface` (default: none, the line
+  is left out). Translated in the seven shipped locales.
+- `qr_login.approve_recent_sign_in` (seconds, default `0` = off): an older sign-in signs in again before approving.
+- `qr_login.sms_step_up.mode_provider` (service id, default none): the port
+  `QrLogin\QrLoginSmsStepUpModeProviderInterface` answers when an approval asks for the SMS code (`always`,
+  `untrusted_device`, `never`) from a setting of the running instance; it is read again when the approval is submitted.
+  New template variables `sms_step_up_condition` and `sms_step_up_required`.
+- `phone_verification.rate_limit.step_up_per_user`, `step_up_per_number` and `step_up_per_ip`: limits of the QR sign-in
+  codes, the same as the verification's when unset.
+
+### Changed
+
+- **Approving a QR sign-in needs a full sign-in.** Showing the approve page, asking for an SMS code and approving need
+  `IS_AUTHENTICATED_FULLY`: a remember-me session goes to the sign-in page and comes back to the approve page; a session
+  waiting for its second step or impersonating a user gets 403. Denying needs any signed-in session, as before.
+- **SMS send limits stop at the first refusal**, in the order account, address, number, and the QR sign-in codes have
+  their own counters, apart from the phone verification.
+- **`qr_login.sms_step_up.max_attempts` counts the wrong codes of the whole sign-in request**, over every code sent for
+  it, instead of each code's own.
+- `qr_login.approve_rate_limit` counts submissions of the approve page and requests with a wrong approve token; showing
+  the page no longer counts.
+- The public code of a QR challenge is `XXX-XXX` instead of eight hexadecimal digits (same column, no schema change), and
+  the computer page asks to compare it instead of to enter it.
+
 ## [2.14.3] - 2026-12-20
 
 ### Changed

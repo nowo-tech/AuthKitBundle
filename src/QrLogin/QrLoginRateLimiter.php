@@ -38,6 +38,14 @@ final class QrLoginRateLimiter
         return $this->limiter->consume($key, $maxAttempts, 86400);
     }
 
+    /**
+     * 2.15.0: whether the challenge still accepts approval attempts, without spending one (showing the approve page).
+     */
+    public function approveAllowed(string $challengeId, int $maxAttempts): bool
+    {
+        return $this->limiter->isAllowed('qr_approve:' . $challengeId, $maxAttempts);
+    }
+
     public function resetApprove(string $challengeId): void
     {
         $this->limiter->reset('qr_approve:' . $challengeId);

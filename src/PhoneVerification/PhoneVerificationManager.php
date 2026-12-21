@@ -6,7 +6,6 @@ namespace Nowo\AuthKitBundle\PhoneVerification;
 
 use DateTimeImmutable;
 use LogicException;
-use Nowo\AuthKitBundle\Mfa\MfaEnrolment;
 use Nowo\AuthKitBundle\PhoneVerification\Event\PhoneVerificationClearedEvent;
 use Nowo\AuthKitBundle\PhoneVerification\Event\PhoneVerificationCodeSentEvent;
 use Nowo\AuthKitBundle\PhoneVerification\Event\PhoneVerificationFailedEvent;
@@ -15,6 +14,7 @@ use Nowo\AuthKitBundle\Port\AuthUserRefs;
 use Nowo\AuthKitBundle\Port\Internal\UserWriterInterface;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
+use Nowo\AuthKitBundle\Security\RecentSignIn;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -126,7 +126,7 @@ final readonly class PhoneVerificationManager
         if ($wait > 0) {
             return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::COOLDOWN, retryAfter: $wait);
         }
-        if (!$this->throttle->allowSend($profile, $secret, $subject, $number, $request->getClientIp())) {
+        if (!$this->throttle->allowSend($profile, $secret, $subject, $number, $request->getClientIp(), $purpose)) {
             $this->logger->notice('Phone verification code not sent: send limit reached.', $context);
 
             return new PhoneVerificationSendOutcome(PhoneVerificationSendOutcome::THROTTLED);
@@ -172,16 +172,21 @@ final readonly class PhoneVerificationManager
      * account; a dead code dispatches {@see PhoneVerificationFailedEvent}.
      *
      * @param array{remaining?: int} $details receives the attempts left after a wrong code
+     * @param int|null $challengeAttempts 2.15.0: wrong codes accepted for the QR challenge in all, whatever the number of
+     *                                    codes sent for it (null: each code counts its own, as before)
      */
-    public function confirm(Request $request, UserInterface $user, ProfileSettings $profile, PhoneVerificationPurpose $purpose, string $code, ?string $challengeId = null, array &$details = []): PhoneVerificationCheck
+    public function confirm(Request $request, UserInterface $user, ProfileSettings $profile, PhoneVerificationPurpose $purpose, string $code, ?string $challengeId = null, array &$details = [], ?int $challengeAttempts = null): PhoneVerificationCheck
     {
         $binding = $this->binding($request, $challengeId);
         $number  = $this->number($user, $profile);
         if ($binding === null || $number === null) {
             return PhoneVerificationCheck::Missing;
         }
-        $secret = $this->secret($profile);
-        $result = $this->codes->check($secret, $this->subject($user, $secret), $purpose, $number, $binding, $code, $details);
+        $secret  = $this->secret($profile);
+        $subject = $this->subject($user, $secret);
+        $result  = $challengeId !== null && $challengeAttempts !== null
+            ? $this->codes->checkForChallenge($secret, $subject, $purpose, $number, $binding, $code, $challengeId, max(1, $challengeAttempts), $details)
+            : $this->codes->check($secret, $subject, $purpose, $number, $binding, $code, $details);
         $masked = PhoneNumberMask::mask($number);
         $ref    = AuthUserRefs::fromUser($user);
 
@@ -254,14 +259,12 @@ final readonly class PhoneVerificationManager
         if (!$request->hasSession()) {
             return false;
         }
-        $session = $request->getSession();
-        $window  = $this->int($profile, 'recent_sign_in', 900);
-        $now     = $this->clock->now()->getTimestamp();
-        $signed  = $session->get(MfaEnrolment::SIGNED_IN_AT);
-        if (is_int($signed) && $now - $signed <= $window) {
+        $window = $this->int($profile, 'recent_sign_in', 900);
+        $now    = $this->clock->now()->getTimestamp();
+        if (RecentSignIn::within($request, $window, $now)) {
             return true;
         }
-        $reauth = $session->get(self::REAUTH_AT);
+        $reauth = $request->getSession()->get(self::REAUTH_AT);
 
         return is_array($reauth) && is_string($reauth['owner'] ?? null) && is_int($reauth['at'] ?? null)
             && hash_equals($reauth['owner'], $this->subject($user, $this->secret($profile)))

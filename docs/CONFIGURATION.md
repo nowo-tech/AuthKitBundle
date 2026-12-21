@@ -458,7 +458,9 @@ nowo_auth_kit:
         approve_requires: sms_code         # optional: QR approvals ask for an SMS code (see below)
         sms_step_up:
             condition: always              # always | untrusted_device (Device Intelligence trust)
-            max_attempts: 3
+            max_attempts: 3                # wrong codes per sign-in request, over every code sent for it
+            # mode_provider: App\Security\QrSmsMode   # 2.15.0: the condition as a run-time setting
+        # approve_recent_sign_in: 900      # 2.15.0: seconds; an older sign-in signs in again before approving
     phone_verification:
         enabled: true
 ```
@@ -474,8 +476,9 @@ nowo_auth_kit:
 | `hash_secret` | `null` | HMAC key of the stored code, number and session fingerprints (`null` = `%kernel.secret%`). Rotating it voids the live codes only. |
 | `cache_pool` | `cache.app` | PSR-6 pool of the live codes, the same in every profile. Use a shared pool (never an array pool) on several hosts. |
 | `rate_limit.per_user` / `per_number` / `per_ip` | `5`/`3600`, `5`/`3600`, `20`/`3600` | Built-in send windows (`limit`, `window` seconds). Every send that passes the resend cooldown counts, refused deliveries included; a click inside the cooldown does not. `per_number` is keyed on the canonical number. `per_ip` uses `Request::getClientIp()`: keep `framework.trusted_proxies` to your own proxies, or `X-Forwarded-For` rotates it freely (the per-account and per-number windows do not depend on it). |
+| `rate_limit.step_up_per_user` / `step_up_per_number` / `step_up_per_ip` | unset | Send windows of the QR sign-in codes (2.15.0; `limit` and `window`, both required once set). Unset: the limits of `per_user` / `per_number` / `per_ip`, always with separate counters. Both purposes ask the account first, then the address, then the number, and stop at the first refusal. |
 | `rate_limit.reauth` | `5`/`900` | Wrong password confirmations per account. |
-| `limiters.per_user` / `per_number` / `per_ip` | `null` | Names of Symfony rate limiters (`framework.rate_limiter.<name>`, needs `symfony/rate-limiter`) also consumed on every send, keyed by account, number fingerprint and client IP. |
+| `limiters.per_user` / `per_number` / `per_ip` | `null` | Names of Symfony rate limiters (`framework.rate_limiter.<name>`, needs `symfony/rate-limiter`) also consumed on every send, keyed by account, number fingerprint and client IP (other keys for the QR sign-in codes since 2.15.0). |
 | `routes.account` / `send` / `confirm` / `reauth` | `/account/phone`, `/account/phone/send`, `/account/phone/confirm`, `/account/phone/reauthenticate` | Paths and names (`nowo_auth_kit_phone_verification`, `…_send`, `…_confirm`, `…_reauth`). |
 
 The form CSRF protection is required (the container refuses to compile without it, and the page answers 403 for a
@@ -1339,6 +1342,8 @@ of the system itself, so they are env-only.
 | `profiles.*.qr_login.create_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
 | `profiles.*.qr_login.create_rate_window` | int | `600` | no | yes | Security control. Abuse limit. |
 | `profiles.*.qr_login.approve_rate_limit` | int | `5` | no | yes | Security control. Abuse limit. |
+| `profiles.*.qr_login.approve_recent_sign_in` | int | `0` | no | yes | Security control. |
+| `profiles.*.qr_login.sms_step_up.mode_provider` | string | `null` | no | yes | Wiring (compile time). Service id; its answer is read at run time. |
 | `profiles.*.qr_login.sms_step_up.condition` | string | `always` | no | yes | Security control. |
 | `profiles.*.qr_login.sms_step_up.max_attempts` | int | `3` | no | yes | Security control. Abuse limit. |
 | `profiles.*.phone_verification.enabled` | bool | `false` | no | yes | Wiring (compile time). Routes, services. |

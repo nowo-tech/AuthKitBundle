@@ -225,7 +225,8 @@ responder runs next (priority 2), then the firewall (1).
 ## Remember-me sessions and full sign-in pages
 
 Since 2.7.1. A session restored from the remember-me cookie is only `IS_AUTHENTICATED_REMEMBERED`. When it opens a
-page that needs `IS_AUTHENTICATED_FULLY` (a host page, the two-factor account page), the firewall saves the page as the
+page that needs `IS_AUTHENTICATED_FULLY` (a host page, the two-factor account page; since 2.15.0 the QR approve page does
+the same itself), the firewall saves the page as the
 target path and redirects to the login page (a background call gets the [expired-session 401](#expired-session-401)
 when enabled). The login page then:
 

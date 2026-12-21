@@ -207,6 +207,36 @@
 
 ## Unreleased
 
+From **2.14.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema change: the public code of a QR challenge keeps its column (`public_code`, 8 characters), so table prefixes and
+custom mappings are not affected. Challenges created before the upgrade show their old code on both pages.
+
+**QR sign-in**, only with `qr_login.mode: enabled`:
+
+- Approving needs a full sign-in. A phone signed in through remember-me goes to the sign-in page first and returns to the
+  approve page. A session with a pending second step (also when `mfa.allowed_routes` holds the approve route) and an
+  impersonated session get 403. Functional tests that approve with a remembered session must sign in first.
+- Showing the approve page no longer spends `approve_rate_limit`; submissions and wrong approve tokens do.
+- `sms_step_up.max_attempts` is the maximum for the sign-in request, whatever the number of codes sent.
+- An overridden `security/qr_login_approve.html.twig` that prints `approve_details` shows the new lines (code, time,
+  place) without a change. One that prints its own details should add `public_code` and the question
+  `qr_login.approve.compare`. All new variables: [TEMPLATES.md](TEMPLATES.md#qr-approve-page).
+- Overridden translations of `qr_login.show.code_label` and `qr_login.show.intro` that ask to *enter* the code should ask
+  to *compare* it: no page accepts it.
+- Code that reads the public code must accept `XXX-XXX` as well as eight hexadecimal digits.
+
+**Phone verification**: the QR sign-in codes no longer use the send counters of the verification. A number can therefore
+receive up to the sum of both limits; lower `rate_limit.step_up_*` when that is too much. The named `limiters` are asked
+with other keys for the QR sign-in codes.
+
+**Optional**: `qr_login.approve_recent_sign_in`, `qr_login.sms_step_up.mode_provider` and the place port
+([QR-LOGIN.md](QR-LOGIN.md#who-may-approve)). Without them nothing else changes.
+
 ## To 2.14.3
 
 From **2.14.2** (or **2.14.1**, **2.14.0**):

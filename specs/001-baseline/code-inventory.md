@@ -705,6 +705,13 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | Source file | Spec section | Requirement IDs | Status |
 | --- | --- | --- | --- |
 | `QrLogin/QrLoginStepUpPolicyInterface.php` | production | FR-QR-004 | Mapped |
+| `Enum/QrLoginSmsStepUpCondition.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/ChallengePlaceResolverInterface.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/NullChallengePlaceResolver.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginChallengePlaces.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginSmsStepUp.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginSmsStepUpModeProviderInterface.php` | production | FR-QR-001 | Mapped |
+| `Security/RecentSignIn.php` | production | FR-QR-001 | Mapped |
 
 ## XML mapping (DDD hosts)
 

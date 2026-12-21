@@ -16,6 +16,7 @@ use Nowo\AuthKitBundle\Enum\RegistrationMode;
 use Nowo\AuthKitBundle\Enum\SocialLoginMode;
 use Nowo\AuthKitBundle\PasswordReset\PasswordResetTokenManager;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
+use Nowo\AuthKitBundle\QrLogin\QrLoginSmsStepUpModeProviderInterface;
 use Nowo\AuthKitBundle\Routing\AbsoluteUrlGenerator;
 use Nowo\AuthKitBundle\Settings\AuthKitConfig;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
@@ -1555,6 +1556,12 @@ final class Configuration implements ConfigurationInterface
                     ->info('session: logged-in phone only. session_step_up: phone session + QrLoginStepUpPolicyInterface (alias it to your policy). sms_code (2.12.0): phone session + a code sent by SMS to the verified number (needs phone_verification.enabled; see sms_step_up).')
                     ->defaultValue(QrLoginApproveMode::Session->value)
                 ->end()
+                ->integerNode('approve_recent_sign_in')
+                    ->info('2.15.0. Maximum age in seconds of the full sign-in of the approving phone; an older one signs in again first. 0 = any full sign-in.')
+                    ->defaultValue(0)
+                    ->min(0)
+                    ->max(86400)
+                ->end()
                 ->arrayNode('sms_step_up')
                     ->info('2.12.0, approve_requires: sms_code. The approving phone asks for a code sent to its verified number; wrong codes beyond max_attempts deny the sign-in; without an available notifier the approval is refused (never skipped).')
                     ->addDefaultsIfNotSet()
@@ -1564,8 +1571,16 @@ final class Configuration implements ConfigurationInterface
                             ->values(['always', 'untrusted_device'])
                             ->defaultValue('always')
                         ->end()
+                        ->scalarNode('mode_provider')
+                            ->info('2.15.0. Id of a service implementing ' . QrLoginSmsStepUpModeProviderInterface::class . ': the condition (always, untrusted_device, never) read when the page is shown and again when the approval is submitted. null, or a null answer: the condition above; an unknown answer or an exception: always.')
+                            ->defaultNull()
+                            ->validate()
+                                ->ifTrue(static fn (mixed $id): bool => $id !== null && (!is_string($id) || trim($id) === ''))
+                                ->thenInvalid('qr_login.sms_step_up.mode_provider must be null or a service id, got %s.')
+                            ->end()
+                        ->end()
                         ->integerNode('max_attempts')
-                            ->info('Wrong codes before the code dies and the sign-in is denied.')
+                            ->info('Wrong codes accepted for one sign-in request, over every code sent for it (2.15.0); the last one denies it.')
                             ->defaultValue(3)->min(1)->max(5)
                         ->end()
                     ->end()
@@ -1596,7 +1611,7 @@ final class Configuration implements ConfigurationInterface
                     ->min(60)
                 ->end()
                 ->integerNode('approve_rate_limit')
-                    ->info('Max approve/deny attempts per challenge id (0 = disabled).')
+                    ->info('Max approval attempts per challenge id: submissions of the approve page and requests with a wrong approve token (2.15.0: showing the page no longer counts). 0 = disabled.')
                     ->defaultValue(5)
                     ->min(0)
                 ->end()

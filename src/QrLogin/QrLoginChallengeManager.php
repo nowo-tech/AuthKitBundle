@@ -35,8 +35,8 @@ use function is_string;
 use function max;
 use function ord;
 use function random_bytes;
-use function strtoupper;
-use function substr;
+use function random_int;
+use function strlen;
 
 /**
  * Creates, verifies, and transitions QR login challenges.
@@ -48,6 +48,9 @@ class QrLoginChallengeManager
     /** 1.50.0: public codes drawn for one challenge before giving up. */
     public const MAX_CODE_ATTEMPTS = 5;
 
+    /** 2.15.0: the letters and digits of a public code, without look-alikes (0/O, 1/I/L, 2/Z, 5/S, 8/B, U/V). */
+    private const CODE_ALPHABET = '34679ACDEFGHJKMNPQRTVWXY';
+
     // 1.50.0: the EntityManagerRecovery argument is kept for compatibility (closed managers are replaced at the boundary).
     // @phpstan-ignore constructor.unusedParameter
     public function __construct(
@@ -58,6 +61,7 @@ class QrLoginChallengeManager
         EntityManagerRecovery $entityManagerRecovery = new EntityManagerRecovery(),
         private readonly ?ClockInterface $clock = null,
         private readonly ?AuthKitConfigProviderInterface $settings = null,
+        private readonly ?QrLoginChallengePlaces $places = null,
     ) {
     }
 
@@ -74,7 +78,7 @@ class QrLoginChallengeManager
         $cookieValue  = bin2hex(random_bytes(32));
         $approveToken = bin2hex(random_bytes(32));
 
-        // 1.50.0 (Beacon spec 239): the public code is short (8 hex digits), so a taken one is drawn again (written in a
+        // 1.50.0 (Beacon spec 239): the public code is short, so a taken one is drawn again (written in a
         // savepoint: a taken code never closes the entity manager nor answers 500).
         $attempt = 0;
         do {
@@ -90,8 +94,11 @@ class QrLoginChallengeManager
                 desktopUaLabel: $this->buildUaLabel($request->headers->get('User-Agent') ?? ''),
                 approveTokenHash: $this->hashValue($approveToken),
                 expiresAt: $this->now()->add(new DateInterval("PT{$ttl}S")),
+                createdAt: $this->now(),
             );
         } while (!$this->repository->insertNew($challenge));
+        // 2.15.0: the approximate place, for the approve page (after the insert, outside its transaction).
+        $this->places?->remember($challenge->getId(), $request->getClientIp(), $ttl);
         // The managed row: later writes of the request go through the unit of work.
         $challenge = $this->repository->findFresh($challenge->getId()) ?? $challenge;
         $this->eventDispatcher->dispatch(new QrLoginChallengeCreatedEvent($challenge, $profile->name));
@@ -275,6 +282,22 @@ class QrLoginChallengeManager
         return max(0, $challenge->getExpiresAt()->getTimestamp() - $this->now()->getTimestamp());
     }
 
+    /**
+     * 2.15.0: seconds since the computer asked for this sign-in (never negative), measured on the injected clock.
+     */
+    public function age(QrLoginChallenge $challenge): int
+    {
+        return max(0, $this->now()->getTimestamp() - $challenge->getCreatedAt()->getTimestamp());
+    }
+
+    /**
+     * 2.15.0: the approximate place of the computer ({@see ChallengePlaceResolverInterface}), or null when unknown.
+     */
+    public function place(QrLoginChallenge $challenge): ?string
+    {
+        return $this->places?->of($challenge->getId());
+    }
+
     private function now(): DateTimeImmutable
     {
         return $this->clock?->now() ?? new DateTimeImmutable();
@@ -307,9 +330,19 @@ class QrLoginChallengeManager
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
     }
 
+    /**
+     * 2.15.0: two groups of three characters without look-alikes (`K7M-P4X`), random and unique among the stored
+     * challenges. The computer and the phone show it so the person can compare them; it is never a credential and no page
+     * accepts it as input. Before: eight hexadecimal digits (those challenges still show theirs).
+     */
     private function generatePublicCode(): string
     {
-        return strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+        $code = '';
+        for ($i = 0; $i < 6; ++$i) {
+            $code .= ($i === 3 ? '-' : '') . self::CODE_ALPHABET[random_int(0, strlen(self::CODE_ALPHABET) - 1)];
+        }
+
+        return $code;
     }
 
     private function hashValue(string $value): string

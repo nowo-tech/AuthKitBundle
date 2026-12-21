@@ -70,7 +70,7 @@ final class WebauthnLoginController
         $profile = $this->profile($request);
         $login   = $this->urls->generate($profile->routes['login']['name']);
         // 2.7.1: a remember-me session may confirm its identity with a passkey; only a full sign-in is sent back.
-        if (Reauthentication::isFullySignedIn($this->tokens->getToken())) {
+        if (Reauthentication::isSettled($request, $this->tokens->getToken())) {
             return new RedirectResponse($login, Response::HTTP_SEE_OTHER);
         }
         $form = self::form($this->forms, $profile, $this->urls);

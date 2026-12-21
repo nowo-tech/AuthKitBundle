@@ -24,11 +24,11 @@ qr_login:
         heading: Digitalize com o telemóvel
         qr_alt: Código QR para aprovar o início de sessão
         open_on_phone: Abrir ligação de aprovação no telemóvel
-        code_label: Ou introduza este código no telemóvel
+        code_label: "Verifique se o seu telefone mostra este código"
         waiting: A aguardar aprovação…
         expires_label: Expira em
         back_to_login: Voltar ao início de sessão
-        intro: 'Digitalize o código com a câmara do telemóvel (com sessão iniciada) ou introduza lá o código.'
+        intro: "Digitalize o código com a câmara do telefone (com a sessão iniciada nele) e verifique se os dois ecrãs mostram o mesmo código."
         continue: 'Já aprovei — continuar'
         retry: 'Gerar um novo código'
         state:
@@ -40,7 +40,12 @@ qr_login:
     approve:
         title: Aprovar início de sessão
         heading: Aprovar este início de sessão?
+        code_label: "Código no computador"
+        compare: "É este o código no seu computador? Se não for, negue o acesso."
         device_label: Dispositivo de secretária
+        requested_label: "Pedido"
+        requested_value: "%time% (há %seconds% s)"
+        place_label: "Local aproximado"
         phone_label: Telefone desta conta
         warning: Aprove apenas se iniciou este início de sessão num computador de confiança.
         submit: Aprovar

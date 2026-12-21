@@ -38,6 +38,10 @@ use const STR_PAD_LEFT;
  *   the same code (double submit) verify it once, and parallel wrong guesses never exceed `max_attempts`. Use a
  *   shared pool and lock store when several hosts serve the instance.
  *
+ * - 2.15.0: the wrong codes of a QR challenge are also counted per challenge, over every code sent for it and every
+ *   account that tries it, under the challenge's own lock (always taken before the account's): parallel submissions and
+ *   resends never give more than `max` tries.
+ *
  * Stateless service (FrankenPHP worker mode, kernel reset false): every value lives in the pool.
  */
 final readonly class PhoneVerificationCodes
@@ -48,6 +52,11 @@ final readonly class PhoneVerificationCodes
     private const KEY_PREFIX = 'nowo_auth_kit_phone_code_';
 
     private const LOCK_TTL = 10.0;
+
+    private const CHALLENGE_PREFIX = 'nowo_auth_kit_phone_challenge_';
+
+    /** Seconds the wrong codes of a challenge are remembered (a challenge lives 180 seconds at most). */
+    private const CHALLENGE_TTL = 3600;
 
     public function __construct(
         private CacheItemPoolInterface $cache,
@@ -135,6 +144,45 @@ final readonly class PhoneVerificationCodes
             $details['remaining'] = $live['max'] - $live['attempts'];
 
             return PhoneVerificationCheck::Invalid;
+        });
+    }
+
+    /**
+     * 2.15.0: {@see self::check()} for a QR challenge that accepts `$max` wrong codes in all, whatever the number of codes
+     * sent for it. The last wrong one, and every later try, answers {@see PhoneVerificationCheck::Exhausted}.
+     *
+     * @param string $challengeId the challenge the wrong codes are counted for
+     * @param int $max wrong codes accepted for the challenge
+     * @param array{remaining?: int} $details receives the attempts left after an {@see PhoneVerificationCheck::Invalid} answer
+     */
+    public function checkForChallenge(string $secret, string $subject, PhoneVerificationPurpose $purpose, string $number, string $binding, string $code, string $challengeId, int $max, array &$details = []): PhoneVerificationCheck
+    {
+        $key = self::CHALLENGE_PREFIX . $this->mac($secret, 'challenge', $challengeId);
+
+        return $this->locked($key, function () use ($secret, $subject, $purpose, $number, $binding, $code, $key, $max, &$details): PhoneVerificationCheck {
+            $item   = $this->cache->getItem($key);
+            $stored = $item->isHit() ? $item->get() : null;
+            $failed = is_int($stored) ? $stored : 0;
+            if ($failed >= $max) {
+                return PhoneVerificationCheck::Exhausted;
+            }
+            $result = $this->check($secret, $subject, $purpose, $number, $binding, $code, $details);
+            if ($result !== PhoneVerificationCheck::Invalid && $result !== PhoneVerificationCheck::Exhausted) {
+                return $result;
+            }
+            $item->set(++$failed);
+            $item->expiresAfter(self::CHALLENGE_TTL);
+            $this->cache->save($item);
+            if ($failed >= $max) {
+                unset($details['remaining']);
+
+                return PhoneVerificationCheck::Exhausted;
+            }
+            if ($result === PhoneVerificationCheck::Invalid) {
+                $details['remaining'] = min($details['remaining'] ?? $max, $max - $failed);
+            }
+
+            return $result;
         });
     }
 
