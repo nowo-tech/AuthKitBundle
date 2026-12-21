@@ -111,7 +111,7 @@ final class QrLoginCompleteController
             return $this->redirectToLogin($profile->routes['login']['name']);
         }
 
-        MfaFirstFactor::mark($request, 'qr');
+        MfaFirstFactor::mark($request, MfaFirstFactor::QR);
 
         try {
             $signIn = fn (): ?Response => $this->security->login($user, $this->loginAuthenticator->nameFor($profile->firewall), $profile->firewall);

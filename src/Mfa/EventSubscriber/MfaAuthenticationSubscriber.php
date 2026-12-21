@@ -87,7 +87,7 @@ final readonly class MfaAuthenticationSubscriber
         if (!$token instanceof MfaPendingToken) {
             if (!$token instanceof RememberMeToken) {
                 // DD-I1: a full sign-in without a second step (MFA off, not required yet, trusted device).
-                MfaEnrolment::signedIn($event->getRequest(), $this->manager->now()->getTimestamp());
+                MfaEnrolment::firstFactorSignedIn($event->getRequest(), $this->manager->now()->getTimestamp());
             }
 
             return;

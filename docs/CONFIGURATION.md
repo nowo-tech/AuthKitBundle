@@ -471,7 +471,7 @@ nowo_auth_kit:
 | `code_ttl` | `600` | Seconds a code is accepted (60..3600). A QR step-up code never outlives its challenge. |
 | `max_attempts` | `5` | Wrong codes accepted before the code dies (1..10). |
 | `resend_cooldown` | `60` | Seconds between two sends to the same account (0..3600). A new code replaces the live one. |
-| `recent_sign_in` | `900` | Seconds after a full sign-in (or a password confirmation on the page) during which the account may send and confirm codes; later it confirms its password first. A remember-me session signs in again, and so does an account with a second factor (MFA: TOTP or a passkey second factor), which never confirms with its password alone. |
+| `recent_sign_in` | `900` | Seconds after a full sign-in (not a QR one, 2.15.0; or a password confirmation on the page) during which the account may send and confirm codes; later it confirms its password first. A remember-me session signs in again, and so does an account with a second factor (MFA: TOTP or a passkey second factor), which never confirms with its password alone. |
 | `reauth_route` | `null` | Host route that re-authenticates the user (called with `_target_path` = the page) instead of the password form. Accounts without a password are sent to sign in again. |
 | `hash_secret` | `null` | HMAC key of the stored code, number and session fingerprints (`null` = `%kernel.secret%`). Rotating it voids the live codes only. |
 | `cache_pool` | `cache.app` | PSR-6 pool of the live codes, the same in every profile. Use a shared pool (never an array pool) on several hosts. |

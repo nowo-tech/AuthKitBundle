@@ -114,6 +114,8 @@ final class PhoneVerificationController
             } elseif ($this->canConfirmPassword($user)) {
                 $variables['phone_password_form'] = $this->passwordForm($profile)->createView();
             } else {
+                // 2.15.0: the sign-in page shows its form to this full session.
+                Reauthentication::request($request);
                 $variables['phone_sign_in_again_url'] = $this->urls->generate($profile->routes['login']['name'], [Reauthentication::TARGET_PARAMETER => $accountUrl]);
             }
         } elseif ($number !== null) {

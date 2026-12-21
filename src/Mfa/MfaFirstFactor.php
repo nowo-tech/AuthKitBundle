@@ -34,6 +34,9 @@ final class MfaFirstFactor
     /** 2.4.0: a passkey sign-in (`WebauthnLoginController`). */
     public const WEBAUTHN = 'webauthn';
 
+    /** 2.15.0: a sign-in approved with a QR code (`QrLoginCompleteController`). */
+    public const QR = 'qr';
+
     /**
      * Marks the request before an AuthKit controller calls `Security::login()`.
      */
