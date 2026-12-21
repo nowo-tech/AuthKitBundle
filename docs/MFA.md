@@ -76,6 +76,17 @@ a forced enrolment):
 resolver, which AuthKit decorates (`Mfa\Security\MfaTrustResolver`, only with `mfa.enabled`). It is the outermost
 decorator: a host's own one keeps its rules for every other token. A refused request goes to the challenge.
 
+So the challenge (`/login/mfa`) and the forced setup (`/login/mfa/setup`) need `PUBLIC_ACCESS` or `IS_AUTHENTICATED` in
+`access_control`, never `IS_AUTHENTICATED_REMEMBERED` or `IS_AUTHENTICATED_FULLY`: with those, the page sends the request
+to itself again (2.15.0). A catch-all rule needs the `^/login` line above it:
+
+```yaml
+security:
+    access_control:
+        - { path: ^/login, roles: PUBLIC_ACCESS }     # sign-in, second step (/login/mfa) and forced setup (/login/mfa/setup)
+        - { path: ^/, roles: IS_AUTHENTICATED_FULLY }
+```
+
 ## Enable
 
 ```yaml

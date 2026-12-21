@@ -241,6 +241,19 @@ route that must work before the second step needs `PUBLIC_ACCESS`, `IS_AUTHENTIC
 `IS_AUTHENTICATED`, role checks and hosts without MFA are not affected. A host decorator of
 `security.authentication.trust_resolver` keeps working; AuthKit's is the outermost one (priority -1024).
 
+The second-step pages themselves, `/login/mfa` and the forced setup `/login/mfa/setup` (or the paths set in
+`mfa.routes.challenge` / `mfa.routes.setup`), need `PUBLIC_ACCESS` or `IS_AUTHENTICATED` in `access_control`, never
+`IS_AUTHENTICATED_REMEMBERED` or `IS_AUTHENTICATED_FULLY`: with those, the page sends the request to itself again and
+nobody with a second factor can sign in. Check a catch-all rule (`^/`) that has no `^/login` line above it. The
+documented setup already has it:
+
+```yaml
+security:
+    access_control:
+        - { path: ^/login, roles: PUBLIC_ACCESS }     # sign-in, second step (/login/mfa) and forced setup (/login/mfa/setup)
+        - { path: ^/, roles: IS_AUTHENTICATED_FULLY }
+```
+
 **Phone verification**: the QR sign-in codes have their own send counters, so that neither purpose uses up the other's
 sends. A number that nobody has verified still gets 5 codes an hour at most. A verified one can get 5 more for approvals
 of its own account; lower `rate_limit.step_up_per_number` when that is too much. The named `limiters` are asked with
