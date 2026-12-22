@@ -68,6 +68,7 @@ a forced enrolment):
 | a role (`ROLE_USER`) | refused | the token has no roles; works with every version of the bundle |
 | `IS_AUTHENTICATED_FULLY` | refused (needs 2.15.0) | not a full sign-in yet |
 | `IS_AUTHENTICATED_REMEMBERED` | refused (needs 2.15.0) | neither a full sign-in nor a remember-me one |
+| `IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_VERY_RECENTLY` (Symfony 8.2) | refused | not a full sign-in yet (the resolver answers them from 2.15.1) |
 | `IS_MFA_IN_PROGRESS` | granted | the only check that is true just for this state |
 | `IS_AUTHENTICATED` | granted | there is a user, whose first factor passed: never use it to protect data |
 | `PUBLIC_ACCESS` | granted | |
@@ -75,6 +76,10 @@ a forced enrolment):
 `access_control`, `#[IsGranted]`, `is_fully_authenticated()` in expressions and `isGranted()` all ask Symfony's trust
 resolver, which AuthKit decorates (`Mfa\Security\MfaTrustResolver`, only with `mfa.enabled`). It is the outermost
 decorator: a host's own one keeps its rules for every other token. A refused request goes to the challenge.
+
+On Symfony 8.2 the resolver passes `isAuthenticatedRecently()` and `isAuthenticatedVeryRecently()` to the resolver it
+decorates (2.15.1). A decorated resolver without them (a host decorator written before 8.2) answers `false`, with the
+deprecation Symfony triggers for it: add both methods to it.
 
 So the challenge (`/login/mfa`) and the forced setup (`/login/mfa/setup`) need `PUBLIC_ACCESS` or `IS_AUTHENTICATED` in
 `access_control`, never `IS_AUTHENTICATED_REMEMBERED` or `IS_AUTHENTICATED_FULLY`: with those, the page sends the request

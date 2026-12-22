@@ -145,6 +145,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Symfony 8.2: `MfaTrustResolver` implements `isAuthenticatedRecently()` and `isAuthenticatedVeryRecently()`.** The
+  two methods Symfony 8.2 adds to `AuthenticationTrustResolverInterface` (as `@method`) were missing, so a host on 8.2
+  got two deprecations ("not implementing ... is deprecated") and `IS_AUTHENTICATED_RECENTLY` /
+  `IS_AUTHENTICATED_VERY_RECENTLY` were denied with a third. A sign-in that waits for its second step is never recent;
+  any other token is answered by the decorated resolver. A decorated resolver without the methods answers `false`, with
+  the same deprecation Symfony triggers for it.
+
 ## [2.15.0] - 2026-12-22
 
 ### Added

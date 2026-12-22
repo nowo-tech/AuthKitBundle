@@ -208,6 +208,17 @@
 
 ## Unreleased
 
+From **2.15.0**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema or configuration change. On Symfony 8.2 the two trust-resolver deprecations of `MfaTrustResolver` are gone
+and `IS_AUTHENTICATED_RECENTLY` / `IS_AUTHENTICATED_VERY_RECENTLY` work with `mfa.enabled`. If the host decorates
+`security.authentication.trust_resolver` itself, add `isAuthenticatedRecently()` and `isAuthenticatedVeryRecently()`
+to its decorator, or both checks are refused ([MFA.md](MFA.md#security-checks-while-the-second-step-is-pending)).
+
 ## To 2.15.0
 
 From **2.14.3**:
