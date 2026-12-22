@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.15.0](#to-2150)
 - [To 2.14.3](#to-2143)
 - [To 2.14.2](#to-2142)
 - [To 2.14.1](#to-2141)
@@ -206,6 +207,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.15.0
+
+From **2.14.3**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 From **2.14.x**:
 
