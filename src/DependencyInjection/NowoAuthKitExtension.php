@@ -75,6 +75,7 @@ use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationCodes;
 use Nowo\AuthKitBundle\PhoneVerification\PhoneVerificationThrottle;
 use Nowo\AuthKitBundle\Profile\ProfileRegistry;
 use Nowo\AuthKitBundle\Profile\ProfileSettings;
+use Nowo\AuthKitBundle\QrLogin\QrLoginSmsStepUp;
 use Nowo\AuthKitBundle\Repository\InvitationRepository;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
 use Nowo\AuthKitBundle\Repository\SocialLoginAccountRepository;
@@ -381,6 +382,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $this->registerWebauthn($container, $profiles, $loader);
         $this->registerSaml($profiles, $loader);
         $this->registerPhoneVerification($container, $profiles, $loader);
+        $this->registerQrLoginApproval($container, $profiles);
         $this->registerPersonalDataPorts($container, $config['personal_data']);
         $this->registerPersonalDataErasers($container, $registerMapping, $config['personal_data']['enabled'] === true);
         $container->registerForAutoconfiguration(SocialCallbackStepInterface::class)->addTag('nowo_auth_kit.social_callback_handler');
@@ -1504,6 +1506,39 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         if ($limiters !== []) {
             $container->getDefinition(PhoneVerificationThrottle::class)->setArgument('$limiters', ServiceLocatorTagPass::register($container, $limiters));
         }
+        $this->recordSignInTimes($container);
+    }
+
+    /**
+     * 2.15.0: the runtime SMS mode providers of the QR approval (`qr_login.sms_step_up.mode_provider`, a locator keyed by
+     * profile name), and the sign-in times `qr_login.approve_recent_sign_in` needs.
+     *
+     * @param array<string, array<string, mixed>> $profiles
+     */
+    private function registerQrLoginApproval(ContainerBuilder $container, array $profiles): void
+    {
+        $providers = [];
+        foreach ($profiles as $name => $profile) {
+            /** @var array{approve_recent_sign_in?: int, sms_step_up?: array{mode_provider?: string|null}} $qrLogin */
+            $qrLogin = is_array($profile['qr_login'] ?? null) ? $profile['qr_login'] : [];
+            $id      = $qrLogin['sms_step_up']['mode_provider'] ?? null;
+            if (is_string($id)) {
+                $providers[$name] = new Reference($id);
+            }
+            if (($qrLogin['approve_recent_sign_in'] ?? 0) !== 0) {
+                $this->recordSignInTimes($container);
+            }
+        }
+        if ($providers !== []) {
+            $container->getDefinition(QrLoginSmsStepUp::class)->setArgument('$providers', ServiceLocatorTagPass::register($container, $providers));
+        }
+    }
+
+    /**
+     * Registers {@see WebauthnSignedInSubscriber} (the time of each full sign-in) when passkeys did not.
+     */
+    private function recordSignInTimes(ContainerBuilder $container): void
+    {
         if (!$container->hasDefinition(WebauthnSignedInSubscriber::class)) {
             $container->register(WebauthnSignedInSubscriber::class)
                 ->setAutowired(true)

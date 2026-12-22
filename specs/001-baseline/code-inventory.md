@@ -506,6 +506,7 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | `Mfa/RecoveryCodes.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Security/MfaPendingToken.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Security/MfaVoter.php` | production | FR-MFA-001 | Mapped |
+| `Mfa/Security/MfaTrustResolver.php` | production | FR-MFA-001 | Mapped |
 | `Mfa/Totp/Base32.php` | production | FR-MFA-007 | Mapped |
 | `Mfa/Totp/Totp.php` | production | FR-MFA-007 | Mapped |
 | `Mfa/Twig/MfaExtension.php` | production | FR-MFA-001 | Mapped |
@@ -705,6 +706,13 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | Source file | Spec section | Requirement IDs | Status |
 | --- | --- | --- | --- |
 | `QrLogin/QrLoginStepUpPolicyInterface.php` | production | FR-QR-004 | Mapped |
+| `Enum/QrLoginSmsStepUpCondition.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/ChallengePlaceResolverInterface.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/NullChallengePlaceResolver.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginChallengePlaces.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginSmsStepUp.php` | production | FR-QR-001 | Mapped |
+| `QrLogin/QrLoginSmsStepUpModeProviderInterface.php` | production | FR-QR-001 | Mapped |
+| `Security/RecentSignIn.php` | production | FR-QR-001 | Mapped |
 
 ## XML mapping (DDD hosts)
 

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Security\LoginTarget;
 
+use Nowo\AuthKitBundle\Mfa\MfaEnrolment;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\RememberMeToken;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
+use function is_array;
 use function is_string;
 
 /**
@@ -26,6 +28,9 @@ final class Reauthentication
 {
     /** Query parameter of a re-authentication link (a same-origin path of this application). */
     public const TARGET_PARAMETER = '_target_path';
+
+    /** Session attribute of {@see self::request()}: the sign-in time the session had when a new one was asked for. */
+    private const REQUESTED = '_nowo_auth_kit_reauthentication';
 
     /**
      * @codeCoverageIgnore Static helper: never instantiated
@@ -51,6 +56,49 @@ final class Reauthentication
     }
 
     /**
+     * 2.15.0: the sign-in pages may send this session to the success route: it is fully signed in and no page asked it
+     * to sign in again ({@see self::request()}).
+     */
+    public static function isSettled(Request $request, ?TokenInterface $token): bool
+    {
+        return self::isFullySignedIn($token) && !self::isRequested($request);
+    }
+
+    /**
+     * 2.15.0: a page needs a newer sign-in than the one of this fully signed-in session. The sign-in pages show the
+     * form until a new sign-in is recorded ({@see MfaEnrolment::SIGNED_IN_AT} changes).
+     */
+    public static function request(Request $request): void
+    {
+        // @igor-ignore - The request's own session (not an injected service).
+        $session = $request->getSession();
+        $session->set(self::REQUESTED, ['signed_in_at' => $session->get(MfaEnrolment::SIGNED_IN_AT)]);
+    }
+
+    private static function isRequested(Request $request): bool
+    {
+        if (!$request->hasSession()) {
+            return false;
+        }
+        $requested = $request->getSession()->get(self::REQUESTED);
+
+        return is_array($requested) && ($requested['signed_in_at'] ?? null) === $request->getSession()->get(MfaEnrolment::SIGNED_IN_AT);
+    }
+
+    /**
+     * 2.15.0: saves a page of this application as the firewall's target path, in the session only, so nothing of the
+     * address (a QR approve token) goes into the sign-in URL, its logs or its referrers. Stored like
+     * {@see self::keepTarget()}; the post-login guard still checks it.
+     *
+     * @param string $path the path without the base URL
+     */
+    public static function saveTarget(Request $request, string $firewall, string $path, ?string $query = null): void
+    {
+        // @igor-ignore - The request's own session (not an injected service).
+        $request->getSession()->set('_security.' . $firewall . '.target_path', $request->getUriForPath($path) . ($query !== null ? '?' . $query : ''));
+    }
+
+    /**
      * Saves the `_target_path` query parameter of a re-authentication link as the firewall's target path, when it is
      * a same-origin path of this application ({@see LoginTargetPolicy::sameOriginParts()}) and, with a policy, a page
      * the post-login guard allows (audit ZDD-I1: a crafted link cannot choose an API or JSON route even with
@@ -67,6 +115,6 @@ final class Reauthentication
             return;
         }
         [$path, $query] = $parts;
-        $request->getSession()->set('_security.' . $firewall . '.target_path', $request->getUriForPath($path) . ($query !== null ? '?' . $query : ''));
+        self::saveTarget($request, $firewall, $path, $query);
     }
 }

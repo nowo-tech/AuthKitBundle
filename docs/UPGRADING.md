@@ -207,6 +207,61 @@
 
 ## Unreleased
 
+From **2.14.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No schema change: the public code of a QR challenge keeps its column (`public_code`, 8 characters), so table prefixes and
+custom mappings are not affected. Challenges created before the upgrade show their old code on both pages.
+
+**QR sign-in**, only with `qr_login.mode: enabled`:
+
+- The approve page needs a full sign-in ([who may approve](QR-LOGIN.md#who-may-approve)); the sign-in page returns to it.
+  Functional tests that approve must sign in fully.
+- With several profiles, approve and deny at the address of the profile that shows the QR code. The links of the bundle
+  do; a host that builds the address itself must use that profile's route.
+- A computer signed in with a QR code confirms its password, or signs in again, before the phone, passkey and two-factor
+  pages let it change something. An account that has none of the other ways to sign in needs one:
+  [which ones count](QR-LOGIN.md#recent-sign-in).
+- `approve_rate_limit` counts the submissions of the approve page, not its views.
+- `sms_step_up.max_attempts` is the maximum for the sign-in request, whatever the number of codes sent.
+- An overridden `security/qr_login_approve.html.twig` that prints `approve_details` shows the new lines (code, time,
+  place) without a change. One that prints its own details should add `public_code` and the question
+  `qr_login.approve.compare`. All new variables: [TEMPLATES.md](TEMPLATES.md#qr-approve-page).
+- Overridden translations of `qr_login.show.code_label` and `qr_login.show.intro` that ask to *enter* the code should ask
+  to *compare* it: no page accepts it.
+- Code that reads the public code must accept `XXX-XXX` as well as eight hexadecimal digits.
+
+**Two-factor authentication**, only with routes in `mfa.allowed_routes`: `IS_AUTHENTICATED_FULLY` and
+`IS_AUTHENTICATED_REMEMBERED` refuse a sign-in that waits for its second step, in `access_control`, `#[IsGranted]`,
+expressions and `isGranted()`. Such a request goes to the challenge (JSON: `401 {"error":"mfa_required"}`). An allowed
+route that must work before the second step needs `PUBLIC_ACCESS`, `IS_AUTHENTICATED` or `IS_MFA_IN_PROGRESS` instead.
+`IS_AUTHENTICATED`, role checks and hosts without MFA are not affected. A host decorator of
+`security.authentication.trust_resolver` keeps working; AuthKit's is the outermost one (priority -1024).
+
+The second-step pages themselves, `/login/mfa` and the forced setup `/login/mfa/setup` (or the paths set in
+`mfa.routes.challenge` / `mfa.routes.setup`), need `PUBLIC_ACCESS` or `IS_AUTHENTICATED` in `access_control`, never
+`IS_AUTHENTICATED_REMEMBERED` or `IS_AUTHENTICATED_FULLY`: with those, the page sends the request to itself again and
+nobody with a second factor can sign in. Check a catch-all rule (`^/`) that has no `^/login` line above it. The
+documented setup already has it:
+
+```yaml
+security:
+    access_control:
+        - { path: ^/login, roles: PUBLIC_ACCESS }     # sign-in, second step (/login/mfa) and forced setup (/login/mfa/setup)
+        - { path: ^/, roles: IS_AUTHENTICATED_FULLY }
+```
+
+**Phone verification**: the QR sign-in codes have their own send counters, so that neither purpose uses up the other's
+sends. A number that nobody has verified still gets 5 codes an hour at most. A verified one can get 5 more for approvals
+of its own account; lower `rate_limit.step_up_per_number` when that is too much. The named `limiters` are asked with
+other keys for the QR sign-in codes.
+
+**Optional**: `qr_login.approve_recent_sign_in`, `qr_login.sms_step_up.mode_provider` and the place port
+([QR-LOGIN.md](QR-LOGIN.md#who-may-approve)). Without them nothing else changes.
+
 ## To 2.14.3
 
 From **2.14.2** (or **2.14.1**, **2.14.0**):

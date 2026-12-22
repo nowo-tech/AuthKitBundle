@@ -59,6 +59,12 @@ services:
     Nowo\AuthKitBundle\Mfa\Security\MfaVoter:
         tags: [security.voter]
 
+    # 2.15.0: a pending second step is not a full sign-in. The lowest priority: outside the host's own decorators.
+    Nowo\AuthKitBundle\Mfa\Security\MfaTrustResolver:
+        decorates: security.authentication.trust_resolver
+        decoration_priority: -1024
+        arguments: ['@.inner']
+
     Nowo\AuthKitBundle\Mfa\Twig\MfaExtension:
         tags: [twig.extension]
 

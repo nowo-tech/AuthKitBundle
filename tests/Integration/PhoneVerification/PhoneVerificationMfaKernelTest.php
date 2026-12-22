@@ -35,6 +35,10 @@ final class PhoneVerificationMfaKernelTest extends PhoneVerificationKernelTestCa
         self::assertResponseIsSuccessful();
         self::assertCount(1, $page->filter('[data-testid="auth-kit-phone-sign-in-again-link"]'));
         self::assertCount(0, $page->filter('form[data-testid="auth-kit-phone-reauth"]'));
+        // 2.15.0: the link opens the sign-in form, although the session is fully signed in.
+        $login = $this->client->click($page->filter('[data-testid="auth-kit-phone-sign-in-again-link"]')->link());
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $login->filter('input[name="login_form[_password]"]'));
 
         $this->client->request('POST', '/account/phone/reauthenticate', ['phone_verification_reauth' => ['password' => 'member-password-123']]);
         self::assertResponseStatusCodeSame(404);

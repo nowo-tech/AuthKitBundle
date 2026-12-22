@@ -79,11 +79,16 @@ final class PhoneVerificationManagerTest extends TestCase
 
     public function testTheSendLimitRefusesTheNextSend(): void
     {
-        $manager = $this->manager();
+        $clock   = new MockClock('2026-12-15 10:00:00');
+        $manager = $this->manager($clock);
         $user    = $this->user('+34600111222');
         self::assertTrue($manager->send($this->request(), $user, $this->profile(), PhoneVerificationPurpose::Verification)->sent());
+        $clock->sleep(61);
+        self::assertSame(PhoneVerificationSendOutcome::THROTTLED, $manager->send($this->request(), $user, $this->profile(), PhoneVerificationPurpose::Verification)->status);
+        self::assertTrue($manager->send($this->request(), $user, $this->profile(), PhoneVerificationPurpose::StepUp, 'challenge')->sent(), 'The step-up has its own counters (2.15.0).');
+        $clock->sleep(61);
         self::assertSame(PhoneVerificationSendOutcome::THROTTLED, $manager->send($this->request(), $user, $this->profile(), PhoneVerificationPurpose::StepUp, 'challenge')->status);
-        self::assertCount(1, $this->notifier->sent);
+        self::assertCount(2, $this->notifier->sent);
     }
 
     public function testASendRefusedByTheCooldownKeepsTheSendWindows(): void

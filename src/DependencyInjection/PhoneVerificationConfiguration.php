@@ -110,17 +110,20 @@ final class PhoneVerificationConfiguration
                     ->cannotBeEmpty()
                 ->end()
                 ->arrayNode('rate_limit')
-                    ->info('Built-in send windows (AuthKitAttemptLimiter): per account, per number and per client IP. Every send counts.')
+                    ->info('Built-in send windows (AuthKitAttemptLimiter): asked in the order account, client IP, number; the first refusal ends the check (2.15.0). step_up_* (2.15.0): the separate counters of the QR sign-in codes; unset = the same limits as the verification.')
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->append(self::limitNode('per_user', 5, 3600))
                         ->append(self::limitNode('per_number', 5, 3600))
                         ->append(self::limitNode('per_ip', 20, 3600))
+                        ->append(self::stepUpLimitNode('step_up_per_user'))
+                        ->append(self::stepUpLimitNode('step_up_per_number'))
+                        ->append(self::stepUpLimitNode('step_up_per_ip'))
                         ->append(self::limitNode('reauth', 5, 900))
                     ->end()
                 ->end()
                 ->arrayNode('limiters')
-                    ->info('Names of Symfony rate limiters (framework.rate_limiter.<name>) also consumed on every send, keyed by account, number fingerprint and client IP. null = none.')
+                    ->info('Names of Symfony rate limiters (framework.rate_limiter.<name>) also consumed on every send, keyed by account, number fingerprint and client IP (the QR step-up uses its own keys since 2.15.0). null = none.')
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->scalarNode('per_user')->defaultNull()->end()
@@ -142,6 +145,22 @@ final class PhoneVerificationConfiguration
             ->children()
                 ->integerNode('limit')->defaultValue($limit)->min(1)->end()
                 ->integerNode('window')->defaultValue($window)->min(60)->end()
+            ->end();
+
+        return $node;
+    }
+
+    /**
+     * A window of the QR step-up (2.15.0): absent by default, then the verification window of the same name applies
+     * (with separate counters); both values are required once it is set.
+     */
+    private static function stepUpLimitNode(string $name): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder($name))->getRootNode();
+        $node
+            ->children()
+                ->integerNode('limit')->isRequired()->min(1)->end()
+                ->integerNode('window')->isRequired()->min(60)->end()
             ->end();
 
         return $node;

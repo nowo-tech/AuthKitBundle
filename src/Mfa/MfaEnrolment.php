@@ -68,6 +68,20 @@ final readonly class MfaEnrolment
     }
 
     /**
+     * Records the sign-in of a request that needs no second step. A QR sign-in (2.15.0) is not a recent one: it proves a
+     * click in a session of any age, not a password, passkey or second factor. The time an earlier sign-in left in the
+     * browser's session goes too.
+     */
+    public static function firstFactorSignedIn(Request $request, int $now): void
+    {
+        if (MfaFirstFactor::of($request) !== MfaFirstFactor::QR) {
+            self::signedIn($request, $now);
+        } elseif ($request->hasSession()) {
+            $request->getSession()->remove(self::SIGNED_IN_AT);
+        }
+    }
+
+    /**
      * Whether the session signed in within `mfa.recent_sign_in` seconds (DD-I1: setting up a second factor from a
      * long-lived session asks for a fresh sign-in, so a hijacked session cannot bind the attacker's authenticator).
      */

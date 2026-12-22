@@ -53,7 +53,7 @@ final class ResetPasswordRequestController
         $profile = $this->profileResolver->resolve($request);
 
         // 2.7.1 (audit ZDD-L2): a remember-me session that forgot its password may reset it; only a full sign-in is sent away.
-        if (Reauthentication::isFullySignedIn($this->tokenStorage->getToken())) {
+        if (Reauthentication::isSettled($request, $this->tokenStorage->getToken())) {
             $target = $profile->loginSuccessRoute ?? $profile->routes['login']['name'];
 
             return new Response('', Response::HTTP_FOUND, [

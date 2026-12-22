@@ -30,6 +30,7 @@ use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PropertyAccess\PropertyAccess;
+use Symfony\Component\Security\Core\Authentication\Token\RememberMeToken;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -207,22 +208,18 @@ final class QrLoginApproveControllerTest extends TestCase
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
-    public function testTooManyApproveAttempts(): void
+    public function testAWrongTokenSpendsNoAttempt(): void
     {
         $manager = $this->createMock(QrLoginChallengeManager::class);
         $manager->method('find')->willReturn($this->challenge());
-        $manager->method('isExpiredOrInvalid')->willReturn(false);
-        $manager->method('verifyApproveToken')->willReturn(true);
-
+        $manager->method('verifyApproveToken')->willReturn(false);
         $limiter    = new QrLoginRateLimiter(new AuthKitAttemptLimiter(new ArrayAdapter()));
-        $overrides  = $this->overrides(['approve_rate_limit' => 1]);
-        $controller = $this->controller($manager, $overrides, null, null, null, $limiter);
+        $controller = $this->controller($manager, $this->overrides(['approve_rate_limit' => 1]), null, null, null, $limiter);
 
-        $request = Request::create('/approve', 'GET', ['t' => 'good-token']);
-        $controller->approve($request, 'approve-id');
-        $response = $controller->approve($request, 'approve-id');
-
-        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame(Response::HTTP_FORBIDDEN, $controller->approve(Request::create('/approve', 'POST', ['t' => 'other-token']), 'approve-id')->getStatusCode());
+        }
+        self::assertTrue($limiter->approveAllowed('approve-id', 1));
     }
 
     public function testUnauthorizedWithoutUser(): void
@@ -237,6 +234,29 @@ final class QrLoginApproveControllerTest extends TestCase
             'approve-id',
         );
         self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
+    }
+
+    /**
+     * 2.15.0, a controller built by hand (no authorization checker, no session to come back with): a session that is not
+     * fully signed in, or not recently enough, is refused.
+     */
+    public function testWithoutASessionToComeBackWithTheApprovalIsRefused(): void
+    {
+        $user = new TestUser();
+        $user->setEmail('member@test.com');
+        $manager = $this->createMock(QrLoginChallengeManager::class);
+        $manager->method('find')->willReturn($this->challenge());
+        $manager->method('verifyApproveToken')->willReturn(true);
+        $storage = new TokenStorage();
+        $request = Request::create('/approve', 'GET', ['t' => 'good-token']);
+
+        $storage->setToken(new RememberMeToken($user, 'main'));
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->controller($manager, [], $storage)->approve($request, 'approve-id')->getStatusCode());
+
+        $storage->setToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
+        $response = $this->controller($manager, $this->overrides(['approve_recent_sign_in' => 300]), $storage)->approve($request, 'approve-id');
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame('A full sign-in is required', $response->getContent());
     }
 
     public function testForbiddenWhenPhoneNotVerified(): void

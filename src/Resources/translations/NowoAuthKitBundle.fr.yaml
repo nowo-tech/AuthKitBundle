@@ -24,11 +24,11 @@ qr_login:
         heading: Scannez avec votre téléphone
         qr_alt: QR code pour approuver la connexion
         open_on_phone: Ouvrir le lien d’approbation sur le téléphone
-        code_label: Ou saisissez ce code sur votre téléphone
+        code_label: "Vérifiez que votre téléphone affiche ce code"
         waiting: En attente d’approbation…
         expires_label: Expire dans
         back_to_login: Retour à la connexion
-        intro: 'Scannez le code avec l’appareil photo de votre téléphone (connecté), ou saisissez le code sur celui-ci.'
+        intro: "Scannez le code avec l’appareil photo de votre téléphone (connecté), puis vérifiez que les deux écrans affichent le même code."
         continue: 'J’ai approuvé — continuer'
         retry: 'Générer un nouveau code'
         state:
@@ -40,7 +40,13 @@ qr_login:
     approve:
         title: Approuver la connexion
         heading: Approuver cette connexion ?
+        code_label: "Code sur l’ordinateur"
+        compare: "Est-ce bien le code affiché sur votre ordinateur ? Sinon, refusez la connexion."
         device_label: Appareil de bureau
+        requested_label: "Demandé"
+        requested_value: "%time% (il y a %seconds% s)"
+        place_label: "Lieu approximatif"
+        account_label: "Votre compte"
         phone_label: Téléphone de ce compte
         warning: N’approuvez que si vous avez démarré cette connexion sur un ordinateur de confiance.
         submit: Approuver

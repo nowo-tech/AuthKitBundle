@@ -6,7 +6,10 @@
   (absent with the slide, which submits the form); the footer the separate Deny form (deny_form, QrLoginDenyType:
   POST to the deny route). 2.12.0, qr_login.approve_requires: sms_code: sms_step_up (null without the step-up) holds
   send_form (the "send me a code" form, posted to this page), code_sent, status (the last send / check outcome),
-  retry_after and remaining; the code field (sms_code) is part of the approve form.
+  retry_after and remaining; the code field (sms_code) is part of the approve form. 2.15.0: public_code (the code the
+  computer shows, to compare by eye; also the first of approve_details), requested_at / requested_seconds_ago,
+  desktop_place (null when unknown), sms_step_up_condition (always | untrusted_device | never, null without sms_code) and
+  sms_step_up_required.
 #}
 {% extends '@NowoAuthKitBundle/security/_auth_page.html.twig' %}
 
@@ -14,6 +17,9 @@
     {{ form_errors(form) }}
     {% if approve_details|default([]) is not empty %}
         {{ include(nowo_ui_partial('detail_list', page.bundle), {items: approve_details, bundle: page.bundle}) }}
+    {% endif %}
+    {% if public_code|default('') is not empty %}
+        <p class="nowo-auth-kit-qr-compare" data-testid="auth-kit-qr-compare">{{ 'qr_login.approve.compare'|trans({}, 'NowoAuthKitBundle') }}</p>
     {% endif %}
     {% if sms_step_up|default(null) is not null %}
         <p class="nowo-auth-kit-qr-sms" data-testid="auth-kit-qr-sms-intro">{{ (sms_step_up.code_sent ? 'qr_login.sms.code_sent' : 'qr_login.sms.intro')|trans({'%phone%': phone_hint|default('')}, 'NowoAuthKitBundle') }}</p>

@@ -456,6 +456,21 @@ services:
         arguments:
             $kernelSecret: '%kernel.secret%'
 
+    # 2.15.0: the approximate place of the computer on the approve page; alias the port to your resolver.
+    Nowo\AuthKitBundle\QrLogin\ChallengePlaceResolverInterface:
+        alias: Nowo\AuthKitBundle\QrLogin\NullChallengePlaceResolver
+
+    Nowo\AuthKitBundle\QrLogin\QrLoginChallengePlaces:
+        arguments:
+            $cache: '@cache.app'
+            $logger: '@?logger'
+
+    # 2.15.0: $providers is the locator of qr_login.sms_step_up.mode_provider (NowoAuthKitExtension).
+    Nowo\AuthKitBundle\QrLogin\QrLoginSmsStepUp:
+        arguments:
+            $providers: null
+            $logger: '@?logger'
+
     Nowo\AuthKitBundle\Flash\AuthKitFlashMessenger:
         arguments:
             $translator: '@?translator'

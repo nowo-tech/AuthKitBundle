@@ -24,11 +24,11 @@ qr_login:
         heading: Scan with your phone
         qr_alt: QR code to approve sign-in
         open_on_phone: Open approve link on your phone
-        code_label: Or enter this code on your phone
+        code_label: "Check that your phone shows this code"
         waiting: Waiting for approval…
         expires_label: Expires in
         back_to_login: Back to sign in
-        intro: 'Scan the code with your phone camera (signed in on the phone), or enter the code there.'
+        intro: "Scan the code with your phone camera (signed in on the phone), then check that both screens show the same code."
         continue: 'I approved it — continue'
         retry: 'Generate a new code'
         state:
@@ -40,7 +40,13 @@ qr_login:
     approve:
         title: Approve sign-in
         heading: Approve this sign-in?
+        code_label: "Code on the computer"
+        compare: "Is this the code on your computer? If it is not, deny the sign-in."
         device_label: Desktop device
+        requested_label: "Requested"
+        requested_value: "%time% (%seconds% s ago)"
+        place_label: "Approximate place"
+        account_label: "Your account"
         phone_label: Phone on this account
         warning: Only approve if you started this sign-in on a trusted computer.
         submit: Approve

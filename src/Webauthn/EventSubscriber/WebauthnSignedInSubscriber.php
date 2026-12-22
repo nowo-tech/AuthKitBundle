@@ -36,6 +36,6 @@ final readonly class WebauthnSignedInSubscriber implements EventSubscriberInterf
         if ($token instanceof MfaPendingToken || $token instanceof RememberMeToken) {
             return;
         }
-        MfaEnrolment::signedIn($event->getRequest(), $this->clock->now()->getTimestamp());
+        MfaEnrolment::firstFactorSignedIn($event->getRequest(), $this->clock->now()->getTimestamp());
     }
 }

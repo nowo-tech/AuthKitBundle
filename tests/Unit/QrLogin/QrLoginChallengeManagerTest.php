@@ -7,9 +7,11 @@ namespace Nowo\AuthKitBundle\Tests\Unit\QrLogin;
 use DateTimeImmutable;
 use Nowo\AuthKitBundle\Entity\QrLoginChallenge;
 use Nowo\AuthKitBundle\Enum\QrLoginChallengeStatus;
+use Nowo\AuthKitBundle\QrLogin\ChallengePlaceResolverInterface;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginApprovedEvent;
 use Nowo\AuthKitBundle\QrLogin\Event\QrLoginChallengeCreatedEvent;
 use Nowo\AuthKitBundle\QrLogin\QrLoginChallengeManager;
+use Nowo\AuthKitBundle\QrLogin\QrLoginChallengePlaces;
 use Nowo\AuthKitBundle\Repository\QrLoginChallengeRepository;
 use Nowo\AuthKitBundle\Settings\AuthKitConfig;
 use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
@@ -19,6 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -85,7 +88,38 @@ final class QrLoginChallengeManagerTest extends TestCase
         self::assertNotEmpty($result['cookie_value']);
         self::assertNotEmpty($result['approve_token']);
         self::assertSame(36, strlen($result['challenge']->getId()));
-        self::assertSame(8, strlen($result['challenge']->getPublicCode()));
+        self::assertMatchesRegularExpression('/^[34679ACDEFGHJKMNPQRTVWXY]{3}-[34679ACDEFGHJKMNPQRTVWXY]{3}$/', $result['challenge']->getPublicCode());
+    }
+
+    public function testAChallengeCreatedBeforeTheUpgradeStillAcceptsItsToken(): void
+    {
+        $challenge = new QrLoginChallenge('old', 'ABCDEF12', 'c', 'i', 'u', 'l', hash('sha256', 'token'), new DateTimeImmutable('+90 seconds'));
+        self::assertTrue($this->manager->verifyApproveToken($challenge, 'token'));
+        self::assertFalse($this->manager->verifyApproveToken($challenge, 'other'));
+    }
+
+    public function testTheAgeAndThePlaceOfAChallenge(): void
+    {
+        $clock    = new MockClock('2026-12-01 10:00:00');
+        $resolver = new class implements ChallengePlaceResolverInterface {
+            public function place(string $ip): string
+            {
+                return 'Madrid, Spain';
+            }
+        };
+        $registry = ProfileRegistryFactory::single(TestUser::class);
+        $this->repository->method('insertNew')->willReturn(true);
+        $this->dispatcher->method('dispatch');
+        $manager = new QrLoginChallengeManager($this->repository, $registry, $this->dispatcher, 'test_kernel_secret_for_hmac', clock: $clock, places: new QrLoginChallengePlaces(new ArrayAdapter(), $resolver));
+
+        $challenge = $manager->create(Request::create('/login/qr'))['challenge'];
+        self::assertSame('Madrid, Spain', $manager->place($challenge));
+        self::assertSame(0, $manager->age($challenge));
+        $clock->sleep(42);
+        self::assertSame(42, $manager->age($challenge));
+        $clock->modify('-2 minutes');
+        self::assertSame(0, $manager->age($challenge), 'Never negative.');
+        self::assertNull($this->manager->place($challenge), 'A manager built without the places knows none.');
     }
 
     public function testTheChallengeLifetimeComesFromTheSettingsPortOnEveryCreate(): void

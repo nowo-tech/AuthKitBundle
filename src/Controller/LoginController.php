@@ -43,6 +43,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 use Twig\Environment;
 
@@ -88,14 +89,15 @@ final class LoginController
         $token = $this->tokenStorage->getToken();
         // 2.7.1: only a fully authenticated user goes to the success route. A remember-me session sees the form to
         // confirm its identity, and the saved target path (the page that needed a full sign-in) is kept.
-        if (Reauthentication::isFullySignedIn($token)) {
+        if (Reauthentication::isSettled($request, $token)) {
             $target = $profile->loginSuccessRoute ?? 'homepage';
 
             return new Response('', Response::HTTP_FOUND, [
                 'Location' => $this->urlGenerator->generate($target),
             ]);
         }
-        $reauthenticate = Reauthentication::isRememberedOnly($token);
+        // 2.15.0: so does a full session a page asked to sign in again (qr_login.approve_recent_sign_in).
+        $reauthenticate = $token?->getUser() instanceof UserInterface;
         if ($reauthenticate) {
             Reauthentication::keepTarget($request, $profile->firewall, $this->targets);
         }

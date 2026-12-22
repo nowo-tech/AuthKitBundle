@@ -73,6 +73,25 @@ final class QrLoginSmsStepUpKernelTest extends PhoneVerificationKernelTestCase
         self::assertSame(PhoneVerificationPurpose::StepUp, $failed[0]->purpose);
     }
 
+    public function testWrongCodesCountForTheSignInOverSeveralCodes(): void
+    {
+        [$id, $url] = $this->verifiedMemberAndChallenge();
+        $page       = $this->client->request('GET', $url);
+        $page       = $this->client->submit($page->filter('form[data-testid="auth-kit-qr-sms-send"]')->form());
+        $page       = $this->approve($page, $this->notifier()->lastCode() === '000000' ? '111111' : '000000');
+        self::assertStringContainsString('2 attempt(s) left', $page->text());
+
+        $this->clock()->sleep(60);
+        $page = $this->client->submit($page->filter('form[data-testid="auth-kit-qr-sms-send"]')->form());
+        self::assertCount(2, $this->notifier()->sent);
+        $wrong = $this->notifier()->lastCode() === '000000' ? '111111' : '000000';
+        $page  = $this->approve($page, $wrong);
+        self::assertStringContainsString('1 attempt(s) left', $page->text());
+        $this->approve($page, $wrong);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(QrLoginChallengeStatus::Denied, $this->challenge($id)->getStatus());
+    }
+
     public function testASendErrorIsShownAndAForgedSendIsRefused(): void
     {
         [, $url]                  = $this->verifiedMemberAndChallenge();

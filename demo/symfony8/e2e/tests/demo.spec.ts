@@ -73,5 +73,7 @@ test.describe('AuthKit demo happy path', () => {
     await expect(challenge.locator('img.nowo-auth-kit-qr__image')).toBeVisible();
     await expect(page.locator('[data-nowo-auth-kit-qr-region="countdown"]')).toHaveText(/^\d+:\d{2}$/);
     await expect(page.locator('[data-nowo-auth-kit-qr-region="status"]')).toHaveText('Waiting for approval…');
+    // 2.15.0: the code to compare with the phone's approve page.
+    await expect(page.locator('[data-nowo-auth-kit-qr-region="code"]')).toHaveText(/^[34679ACDEFGHJKMNPQRTVWXY]{3}-[34679ACDEFGHJKMNPQRTVWXY]{3}$/);
   });
 });

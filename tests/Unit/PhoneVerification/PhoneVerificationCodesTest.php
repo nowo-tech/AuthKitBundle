@@ -92,6 +92,42 @@ final class PhoneVerificationCodesTest extends TestCase
         self::assertSame(0, $this->items());
     }
 
+    public function testTheWrongCodesOfAChallengeCountOverEveryCodeAndAccount(): void
+    {
+        $details = [];
+        self::assertSame(PhoneVerificationCheck::Missing, $this->checkFor('one', '000000', $details), 'No code sent: nothing is counted.');
+        $this->issue(ttl: 600, cooldown: 0);
+        self::assertSame(PhoneVerificationCheck::Invalid, $this->checkFor('one', 'wrong', $details));
+        self::assertSame(['remaining' => 2], $details);
+
+        // A new code, another challenge: that one starts at its own maximum, the first one keeps its count.
+        $code = $this->issue(ttl: 600, cooldown: 0);
+        self::assertSame(PhoneVerificationCheck::Invalid, $this->checkFor('two', 'wrong', $details));
+        self::assertSame(['remaining' => 2], $details);
+        self::assertSame(PhoneVerificationCheck::Invalid, $this->checkFor('one', 'wrong', $details));
+        self::assertSame(['remaining' => 1], $details);
+        $details = [];
+        self::assertSame(PhoneVerificationCheck::Exhausted, $this->checkFor('one', 'wrong', $details));
+        self::assertSame([], $details);
+        self::assertSame(PhoneVerificationCheck::Exhausted, $this->checkFor('one', $code, $details), 'The right code comes too late.');
+        self::assertSame(PhoneVerificationCheck::Verified, $this->checkFor('two', $code, $details));
+    }
+
+    public function testACodeThatDiesFirstEndsTheTry(): void
+    {
+        $this->codes->issue(self::SECRET, self::SUBJECT, PhoneVerificationPurpose::Verification, self::NUMBER, self::BINDING, 600, 1, 0);
+        $details = [];
+        self::assertSame(PhoneVerificationCheck::Exhausted, $this->checkFor('one', 'wrong', $details));
+    }
+
+    /**
+     * @param array{remaining?: int} $details
+     */
+    private function checkFor(string $challenge, string $code, array &$details): PhoneVerificationCheck
+    {
+        return $this->codes->checkForChallenge(self::SECRET, self::SUBJECT, PhoneVerificationPurpose::Verification, self::NUMBER, self::BINDING, $code, $challenge, 3, $details);
+    }
+
     private function issue(int $ttl, int $cooldown): string
     {
         $issue = $this->codes->issue(self::SECRET, self::SUBJECT, PhoneVerificationPurpose::Verification, self::NUMBER, self::BINDING, $ttl, 5, $cooldown);

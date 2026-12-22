@@ -24,11 +24,11 @@ qr_login:
         heading: Mit dem Telefon scannen
         qr_alt: QR-Code zur Anmeldebestätigung
         open_on_phone: Freigabelink auf dem Telefon öffnen
-        code_label: Oder diesen Code auf dem Telefon eingeben
+        code_label: "Prüfe, ob dein Telefon diesen Code anzeigt"
         waiting: Warte auf Freigabe…
         expires_label: Läuft ab in
         back_to_login: Zurück zur Anmeldung
-        intro: 'Scanne den Code mit der Kamera deines Telefons (dort angemeldet) oder gib den Code dort ein.'
+        intro: "Scanne den Code mit der Kamera deines Telefons (dort angemeldet) und prüfe, ob beide Bildschirme denselben Code anzeigen."
         continue: 'Freigegeben — weiter'
         retry: 'Neuen Code erzeugen'
         state:
@@ -40,7 +40,13 @@ qr_login:
     approve:
         title: Anmeldung freigeben
         heading: Diese Anmeldung freigeben?
+        code_label: "Code auf dem Computer"
+        compare: "Ist das der Code auf Ihrem Computer? Wenn nicht, lehnen Sie die Anmeldung ab."
         device_label: Desktop-Gerät
+        requested_label: "Angefordert"
+        requested_value: "%time% (vor %seconds% s)"
+        place_label: "Ungefährer Ort"
+        account_label: "Ihr Konto"
         phone_label: Telefon dieses Kontos
         warning: Nur freigeben, wenn Sie diese Anmeldung auf einem vertrauenswürdigen Computer gestartet haben.
         submit: Freigeben

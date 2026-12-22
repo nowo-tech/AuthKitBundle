@@ -24,11 +24,11 @@ qr_login:
         heading: Escanea con tu teléfono
         qr_alt: Código QR para aprobar el acceso
         open_on_phone: Abrir enlace de aprobación en el teléfono
-        code_label: O introduce este código en el teléfono
+        code_label: "Comprueba que tu teléfono muestra este código"
         waiting: Esperando aprobación…
         expires_label: Caduca en
         back_to_login: Volver al inicio de sesión
-        intro: 'Escanea el código con la cámara del teléfono (con la sesión iniciada en él) o introduce el código allí.'
+        intro: "Escanea el código con la cámara del teléfono (con la sesión iniciada en él) y comprueba que las dos pantallas muestran el mismo código."
         continue: 'Ya lo he aprobado — continuar'
         retry: 'Generar un código nuevo'
         state:
@@ -40,7 +40,13 @@ qr_login:
     approve:
         title: Aprobar acceso
         heading: ¿Aprobar este acceso?
+        code_label: "Código en el ordenador"
+        compare: "¿Es este el código que ves en tu ordenador? Si no lo es, deniega el acceso."
         device_label: Dispositivo de escritorio
+        requested_label: "Solicitado"
+        requested_value: "%time% (hace %seconds% s)"
+        place_label: "Lugar aproximado"
+        account_label: "Tu cuenta"
         phone_label: Teléfono de esta cuenta
         warning: Aprueba solo si iniciaste este acceso en un ordenador de confianza.
         submit: Aprobar

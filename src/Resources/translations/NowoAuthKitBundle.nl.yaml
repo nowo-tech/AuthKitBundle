@@ -24,11 +24,11 @@ qr_login:
         heading: Scan met je telefoon
         qr_alt: QR-code om inloggen goed te keuren
         open_on_phone: Open goedkeuringslink op je telefoon
-        code_label: Of voer deze code in op je telefoon
+        code_label: "Controleer of je telefoon deze code toont"
         waiting: Wachten op goedkeuring…
         expires_label: Verloopt over
         back_to_login: Terug naar inloggen
-        intro: 'Scan de code met de camera van je telefoon (daar ingelogd) of voer de code daar in.'
+        intro: "Scan de code met de camera van je telefoon (daar ingelogd) en controleer of beide schermen dezelfde code tonen."
         continue: 'Goedgekeurd — doorgaan'
         retry: 'Nieuwe code maken'
         state:
@@ -40,7 +40,13 @@ qr_login:
     approve:
         title: Inloggen goedkeuren
         heading: Dit inloggen goedkeuren?
+        code_label: "Code op de computer"
+        compare: "Is dit de code op je computer? Zo niet, weiger het inloggen."
         device_label: Desktopapparaat
+        requested_label: "Aangevraagd"
+        requested_value: "%time% (%seconds% s geleden)"
+        place_label: "Plaats bij benadering"
+        account_label: "Je account"
         phone_label: Telefoon van dit account
         warning: Keur alleen goed als je dit inloggen op een vertrouwde computer bent gestart.
         submit: Goedkeuren
