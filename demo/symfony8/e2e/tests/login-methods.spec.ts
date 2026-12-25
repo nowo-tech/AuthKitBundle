@@ -137,6 +137,9 @@ test.describe('AuthKit 2.13 sign-in methods', () => {
     for (const locale of ['en', 'es']) {
       await page.goto(`/${locale}/login`);
       await page.locator('details[data-testid="auth-kit-login-alternatives"] > summary').click();
+      // Wait until the disclosure has finished expanding (::details-content transition) before measuring.
+      await expect(page.locator('details[data-testid="auth-kit-login-alternatives"] [data-nowo-auth-kit-provider="gitlab"]')).toBeVisible();
+      await expect.poll(() => page.locator('details[data-testid="auth-kit-login-alternatives"]').evaluate((d) => d.getAnimations({ subtree: true }).length)).toBe(0);
       for (const theme of ['light', 'dark'] as Theme[]) {
         await setTheme(page, theme);
         const buttons = page.locator('.nowo-auth-kit-providers__button:visible');

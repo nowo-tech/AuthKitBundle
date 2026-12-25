@@ -221,7 +221,8 @@ From **2.15.1**: no configuration, schema or route change. The sign-in page mark
 - **Passkey button**: `webauthn/_ceremony.html.twig` renders the button with an icon and a label `<span>` only when
   the include passes `icon` (the login page passes `passkey`); MFA and registration keep the plain text button.
 - **"Forgot your password?"**: rendered by the new block `nowo_auth_kit_forgot_password` inside the form, right after
-  the first password field; `page.links` still contains the link. The login template overrides `nowo_ui_auth_fields`
+  the password field (the `_password` child, or the first child rendered by a `password` or `toggle_password` type,
+  so PasswordToggle is covered); `page.links` still contains the link. The login template overrides `nowo_ui_auth_fields`
   (form errors, then the child loop with that block) and `nowo_ui_auth_footer` (`nowo_auth_kit_footer_before`, the new
   block `nowo_auth_kit_footer_links`, `auth_footer_extra`). The footer leaves the link out only when the inline block
   actually printed it, so the link is always on the page exactly once with the bundle's blocks. What an override of

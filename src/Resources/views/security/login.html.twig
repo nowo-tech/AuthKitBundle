@@ -45,7 +45,9 @@
 {%- set nowo_auth_kit_forgot_password_placement = nowo_auth_kit_forgot_password_placement ?? 'inline' -%}
 {%- set nowo_auth_kit_rendered = nowo_auth_kit_render_marker() -%}
 {%- set nowo_auth_kit_forgot_link = page.links|filter(l => (l.label.key ?? null) == 'login.forgot_password_link')|first|default(null) -%}
-{%- set nowo_auth_kit_password_field = nowo_auth_kit_forgot_link and nowo_auth_kit_forgot_password_placement == 'inline' and page.form ? page.form.children|filter(c => 'password' in c.vars.block_prefixes)|keys|first|default(null) : null -%}
+{#- The password field: the login form's own `_password` child, or the first child rendered by a password type (Symfony
+    `password`, PasswordToggle `toggle_password`, which extends TextType). -#}
+{%- set nowo_auth_kit_password_field = nowo_auth_kit_forgot_link and nowo_auth_kit_forgot_password_placement == 'inline' and page.form ? page.form.children|filter((c, name) => name == '_password' or c.vars.block_prefixes|filter(p => p in ['password', 'toggle_password']) is not empty)|keys|first|default(null) : null -%}
 
 {% block nowo_ui_auth_fields %}
     {%- if nowo_auth_kit_password_field -%}

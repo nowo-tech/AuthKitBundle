@@ -240,6 +240,12 @@ final class PageContractTest extends PageContractTestCase
         self::assertCount(1, $footerBlock, 'footer override through nowo_auth_kit_footer_links: inline only');
         self::assertSame('auth-kit-forgot-password', $footerBlock->ancestors()->first()->attr('data-testid'));
 
+        // A PasswordToggle password field (TextType-based, block prefix toggle_password) is found too.
+        $toggle = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline', null, false, true)))->html);
+        self::assertContains('toggle_password', AuthPageFixtures::loginMethods('inline', null, false, true)['login_form']['_password']->vars['block_prefixes']);
+        self::assertCount(1, $toggle->filter('a[href="/reset-password"]'), 'PasswordToggle');
+        self::assertCount(1, $toggle->filter('[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a[href="/reset-password"]'), 'PasswordToggle: inline');
+
         // Placement footer as a render() variable: the link stays in the footer list.
         $variable = (new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', ['nowo_auth_kit_forgot_password_placement' => 'footer'] + AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
         self::assertCount(1, $variable);
