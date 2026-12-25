@@ -13,7 +13,7 @@ login:
         summary: "Weitere Anmeldemöglichkeiten"
     last_method:
         hint: "Zuletzt verwendet"
-        forget: "Andere Methode verwenden"
+        forget: "Nicht Sie? Andere Methode verwenden"
     field:
         identifier: E-Mail oder Benutzername
         password: Passwort
@@ -398,7 +398,7 @@ accounts:
         signed_out: 'Das Konto wurde abgemeldet.'
 webauthn:
     login:
-        button: "Mit einem Passkey anmelden"
+        button: "Passkey verwenden"
         state:
             cancelled: "Es wurde kein Passkey verwendet. Wenn dieses Gerät noch keinen Passkey für diese Website hat, melden Sie sich mit Ihrem Passwort an und fügen Sie in den Sicherheitseinstellungen Ihres Kontos einen hinzu. Ein Passkey, der auf einer anderen Website oder einem anderen Server erstellt wurde, funktioniert hier nicht."
     mfa:

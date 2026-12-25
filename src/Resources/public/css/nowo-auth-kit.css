@@ -60,18 +60,38 @@
   list-style: none;
 }
 
-.nowo-auth-kit-providers__list a {
-  display: flex;
-  justify-content: center;
-  width: 100%;
+/*
+ * 2.15.2: one anatomy for every sign-in button (social, SSO, passkey, e-mail link, last method; anchor and button
+ * alike). A three-column grid: the icon in a fixed-width leading slot, the label in the middle, and an empty trailing
+ * slot of the same width, so the label is centred on the whole button and lines up whatever the icon's width. The
+ * label stays on one line; the ellipsis is the last resort (the full text stays in the DOM and is the accessible
+ * name). 44px target. :is(a, button) outranks an unlayered host `.btn { display: inline-block }`.
+ */
+:is(a, button).nowo-auth-kit-providers__button {
+  --nowo-auth-kit-provider-slot: 1.5rem;
+  display: grid;
+  grid-template-columns: var(--nowo-auth-kit-provider-slot) minmax(0, 1fr) var(--nowo-auth-kit-provider-slot);
+  align-items: center;
+  column-gap: 0.5rem;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  text-align: center;
 }
 
-/* Mark + label side by side, with the clear space the brand guidelines ask for (anchor and POST-form button alike). */
-.nowo-auth-kit-providers__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
+.nowo-auth-kit-providers__button > .nowo-auth-kit-providers__mark {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: center;
+}
+
+.nowo-auth-kit-providers__label {
+  grid-row: 1;
+  grid-column: 2;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /*
@@ -80,9 +100,10 @@
  * clear space the brand guidelines ask for around the mark.
  */
 .nowo-auth-kit-providers__mark {
+  display: block;
   flex: 0 0 auto;
-  width: 1.125rem;
-  height: 1.125rem;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
   object-fit: contain;
 }
 
@@ -122,7 +143,7 @@
 }
 
 :root[data-theme='dark'] .nowo-auth-kit-providers__mark--dark {
-  display: inline-block;
+  display: block;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -131,8 +152,19 @@
   }
 
   :root:not([data-theme='light']) .nowo-auth-kit-providers__mark--dark {
-    display: inline-block;
+    display: block;
   }
+}
+
+/*
+ * 2.15.2: the reversed LinkedIn "in" bug is a filled square with a small knock-out, the reversed GitHub Invertocat a
+ * circle with a large one; at the same box the white square reads as a heavy tile next to the other marks. Both stay
+ * the owners' unmodified white artwork (their dark-background guideline); the bug is drawn at 0.875rem so the two
+ * carry the same visual weight. The slot and the label position do not change.
+ */
+[data-nowo-auth-kit-provider='linkedin'] .nowo-auth-kit-providers__mark--dark {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 
 /* 2.13.0: the method of this browser's last sign-in, first after the form (login.last_method). */
@@ -142,19 +174,65 @@
   margin: 1rem 0 0;
 }
 
-.nowo-auth-kit-last-method__hint {
+/* 2.15.2: section label, the UiKit style (aside / stat labels): small caps-case, semibold, tracked, muted. */
+.nowo-auth-kit-section-label {
   margin: 0;
-  font-size: 0.875rem;
+  color: var(--nowo-ui-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .nowo-auth-kit-last-method__button,
 .nowo-auth-kit-last-method .nowo-auth-kit-webauthn__button {
-  width: 100%;
+  inline-size: 100%;
 }
 
+/* 2.15.2: "Not you? Use another method", a quiet text link right under the remembered button (still a POST button). */
 .nowo-auth-kit-last-method__forget {
-  margin: 0;
+  margin: -0.25rem 0 0;
   text-align: center;
+}
+
+:is(button).nowo-auth-kit-last-method__forget-button {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-block: 0;
+  padding-inline: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--nowo-ui-muted);
+  font-size: 0.875rem;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+:is(button).nowo-auth-kit-last-method__forget-button:hover {
+  color: var(--nowo-ui-link, var(--nowo-ui-primary));
+}
+
+:is(button).nowo-auth-kit-last-method__forget-button:focus-visible {
+  outline: 2px solid var(--nowo-ui-focus, var(--nowo-ui-primary, #2563eb));
+  outline-offset: 2px;
+}
+
+/* 2.15.2: "Forgot your password?" under the password field, at the inline end, before "Remember me". */
+.nowo-auth-kit-forgot-password {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.25rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.nowo-auth-kit-forgot-password > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
 }
 
 /*

@@ -13,7 +13,7 @@ login:
         summary: "Mais formas de iniciar sessão"
     last_method:
         hint: "Usado da última vez"
-        forget: "Usar outro método"
+        forget: "Não é você? Usar outro método"
     field:
         identifier: E-mail ou nome de utilizador
         password: Palavra-passe
@@ -398,7 +398,7 @@ accounts:
         signed_out: 'A sessão da conta foi terminada.'
 webauthn:
     login:
-        button: "Entrar com uma chave de acesso"
+        button: "Usar uma chave de acesso"
         state:
             cancelled: "Não foi usada nenhuma chave de acesso. Se este dispositivo ainda não tiver uma chave de acesso para este site, inicie sessão com a sua palavra-passe e adicione uma nas definições de segurança da sua conta. Uma chave de acesso criada noutro site ou servidor não funciona aqui."
     mfa:

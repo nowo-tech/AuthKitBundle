@@ -13,7 +13,7 @@ login:
         summary: "Meer manieren om in te loggen"
     last_method:
         hint: "Laatst gebruikt"
-        forget: "Andere methode gebruiken"
+        forget: "Niet jij? Andere methode gebruiken"
     field:
         identifier: E-mail of gebruikersnaam
         password: Wachtwoord
@@ -398,7 +398,7 @@ accounts:
         signed_out: 'Het account is uitgelogd.'
 webauthn:
     login:
-        button: "Inloggen met een passkey"
+        button: "Een passkey gebruiken"
         state:
             cancelled: "Er is geen passkey gebruikt. Als dit apparaat nog geen passkey voor deze site heeft, log dan in met je wachtwoord en voeg er een toe in de beveiligingsinstellingen van je account. Een passkey die op een andere site of server is gemaakt, werkt hier niet."
     mfa:

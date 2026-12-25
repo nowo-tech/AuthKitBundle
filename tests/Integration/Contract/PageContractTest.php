@@ -181,6 +181,38 @@ final class PageContractTest extends PageContractTestCase
     }
 
     /**
+     * 2.15.2 (layout patch): every sign-in button has one anatomy (leading icon slot + one-line label), the passkey
+     * and an SSO provider without a mark get a generic decorative icon, and "Forgot your password?" renders right
+     * after the password field, before "Remember me".
+     */
+    public function testSignInButtonsShareOneAnatomyAndForgotPasswordFollowsThePassword(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+
+        foreach (['google', 'github', 'gitlab', 'linkedin', 'slack', 'microsoft', 'my_idp', 'okta'] as $provider) {
+            $button = $crawler->filter('a[data-nowo-auth-kit-provider="' . $provider . '"]');
+            self::assertCount(1, $button, $provider);
+            self::assertStringContainsString('nowo-auth-kit-providers__button', (string) $button->attr('class'));
+            self::assertCount(1, $button->filter('.nowo-auth-kit-providers__label'), $provider);
+        }
+        $passkey = $crawler->filter('[data-nowo-auth-kit-webauthn-start]');
+        self::assertStringContainsString('nowo-auth-kit-providers__button', (string) $passkey->attr('class'));
+        self::assertSame('Use a passkey', trim($passkey->text()));
+        self::assertCount(1, $passkey->filter('svg.nowo-auth-kit-providers__icon[aria-hidden="true"]'));
+        self::assertCount(1, $crawler->filter('[data-nowo-auth-kit-provider="okta"] svg.nowo-auth-kit-providers__icon[aria-hidden="true"]'));
+        self::assertCount(0, $crawler->filter('[data-nowo-auth-kit-provider="my_idp"] svg, [data-nowo-auth-kit-provider="my_idp"] img'));
+
+        $order = $crawler->filter('[data-nowo-ui-region="form"] input[name$="[_password]"], [data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a, [data-nowo-ui-region="form"] input[type="checkbox"]')
+            ->each(static fn (Crawler $n): string => $n->nodeName() === 'a' ? 'forgot' : (string) $n->attr('type'));
+        self::assertSame(['password', 'forgot', 'checkbox'], $order);
+        self::assertSame('Forgot your password?', trim($crawler->filter('[data-testid="auth-kit-forgot-password"] a')->text()));
+
+        $magic = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'magic_link')))->html);
+        self::assertCount(1, $magic->filter('[data-testid="auth-kit-last-method"] a svg.nowo-auth-kit-providers__icon'));
+        self::assertStringContainsString('nowo-auth-kit-section-label', (string) $magic->filter('#nowo-auth-kit-last-method-hint')->attr('class'));
+    }
+
+    /**
      * 2.13.0 (login.alternatives: inline, the default): every method on the page as before, no disclosure.
      */
     public function testInlineAlternativesRenderAsBefore(): void
@@ -191,7 +223,8 @@ final class PageContractTest extends PageContractTestCase
         self::assertCount(1, $crawler->filter('[data-testid="auth-kit-webauthn-login"]'));
         self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
         self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="sso"]'));
-        self::assertSame(['/magic-login', '/login/qr/start', '/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        // 2.15.2: "Forgot your password?" sits under the password field, not in the footer.
+        self::assertSame(['/magic-login', '/login/qr/start', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
         self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
     }
 
@@ -211,10 +244,11 @@ final class PageContractTest extends PageContractTestCase
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="social"]'));
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="sso"]'));
         self::assertSame(['/magic-login', '/login/qr/start'], $details->filter('.nowo-auth-kit-alternatives__links a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
-        // Outside the disclosure: the form fields and submit, forgot password and register.
+        // Outside the disclosure: the form fields and submit, forgot password (2.15.2: under the password field) and register.
         self::assertCount(0, $details->filter('input[name$="[_password]"], input[name="_password"]'));
         self::assertCount(1, $crawler->filter('[data-nowo-ui-region="form"] button[type="submit"]'));
-        self::assertSame(['/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        self::assertSame('/reset-password', $crawler->filter('[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a')->attr('href'));
+        self::assertSame(['/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
         self::assertCount(0, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
 
         $open = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', null, true)))->html);
@@ -248,7 +282,9 @@ final class PageContractTest extends PageContractTestCase
         self::assertSame('post', strtolower((string) $forget->attr('method')));
         self::assertSame('/login/last-method/forget', $forget->attr('action'));
         self::assertCount(1, $forget->filter('input[type="hidden"][name$="[_token]"]'));
-        self::assertSame('Use another method', trim($forget->filter('button[type="submit"]')->text()));
+        // 2.15.2: a quiet text link under the remembered button, same POST form and CSRF token.
+        self::assertSame('Not you? Use another method', trim($forget->filter('button[type="submit"]')->text()));
+        self::assertCount(1, $last->filter('a[data-nowo-auth-kit-provider="github"] + form'));
         // The last method left its group, and comes before the disclosure.
         self::assertCount(0, $crawler->filter('details [data-nowo-auth-kit-provider="github"]'));
         self::assertCount(1, $crawler->filter('[data-testid="auth-kit-last-method"] ~ details'));

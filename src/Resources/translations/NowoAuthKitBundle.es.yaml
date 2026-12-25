@@ -13,7 +13,7 @@ login:
         summary: "Más formas de iniciar sesión"
     last_method:
         hint: "Usado la última vez"
-        forget: "Usar otro método"
+        forget: "¿No eres tú? Usar otro método"
     field:
         identifier: Email o usuario
         password: Contraseña
@@ -396,7 +396,7 @@ accounts:
         signed_out: 'Se ha cerrado la sesión de la cuenta.'
 webauthn:
     login:
-        button: "Iniciar sesión con una llave de acceso"
+        button: "Usar una llave de acceso"
         state:
             cancelled: "No se ha usado ninguna llave de acceso. Si este dispositivo aún no tiene una llave de acceso para este sitio, inicia sesión con tu contraseña y añade una en los ajustes de seguridad de tu cuenta. Una llave de acceso creada en otro sitio o servidor no funciona aquí."
     mfa:

@@ -31,6 +31,7 @@ use Nowo\AuthKitBundle\Security\RegistrationGate;
 use Nowo\AuthKitBundle\SocialLogin\ProviderMarkResolver;
 use Nowo\AuthKitBundle\SocialLogin\SocialLoginGate;
 use Nowo\AuthKitBundle\View\AuthPageFactory;
+use Nowo\AuthKitBundle\View\ProviderBrandName;
 use Nowo\AuthKitBundle\View\ProviderLink;
 use Nowo\AuthKitBundle\Webauthn\Controller\WebauthnLoginController;
 use Nowo\AuthKitBundle\Webauthn\WebauthnManager;
@@ -166,7 +167,7 @@ final class LoginController
         $markOverrides = $profile->socialLogin['provider_marks'] ?? [];
         $providerLink  = fn (SocialLoginCredential $credential, string $key): ProviderLink => new ProviderLink(
             $credential->getProvider(),
-            new Label($key, NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => $credential->getLabel()]),
+            new Label($key, NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => ProviderBrandName::label($credential->getProvider(), $credential->getLabel())]),
             $this->urlGenerator->generate($profile->routes['social_login_start']['name'], ['provider' => $credential->getProvider()]),
             $this->marks->resolve($credential->getProvider(), $markOverrides),
         );

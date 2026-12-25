@@ -106,10 +106,20 @@ Blocks of `_auth_page.html.twig` (besides the UiKit data blocks):
 | `nowo_auth_kit_footer_before` | footer, before `page.links` | empty (login: providers; QR approve: Deny form) |
 | `auth_footer_extra` | footer, after `page.links` | empty (1.x block, kept) |
 | `nowo_auth_kit_providers` | login footer | social + SSO provider buttons (`btn_secondary` slot) |
-| `nowo_auth_kit_last_method` (2.13.0) | login, after the form (`nowo_ui_auth_after_form`) | the remembered method (`last_method`: `key`, `kind`, `link`, `forget_form`) as a `btn_secondary` button (as wide as the submit, never the main action) with the *Last used* hint (`aria-describedby`), and the *Use another method* POST form (`btn_link`); empty when `last_method` is null |
+| `nowo_auth_kit_last_method` (2.13.0) | login, after the form (`nowo_ui_auth_after_form`) | the remembered method (`last_method`: `key`, `kind`, `link`, `forget_form`) as a `btn_secondary` button (as wide as the submit, never the main action) with the *Last used* hint (`aria-describedby`; 2.15.2: UiKit section-label style, `nowo-auth-kit-section-label`), and the *Not you? Use another method* POST form (`btn_link`; 2.15.2: a quiet text link right under the button); empty when `last_method` is null |
+| `nowo_auth_kit_forgot_password` (2.15.2) | login, inside the form, right after the password field (before *Remember me*) | the *Forgot your password?* link of `page.links` (`<p class="nowo-auth-kit-forgot-password">`); that link then leaves the footer. Without a password field in the form the link stays in the footer as before |
 | `nowo_auth_kit_alternatives` (2.13.0) | login, after the form, with `login_alternatives` = `collapsed` | one `<details class="nowo-auth-kit-alternatives">` (`open` when `alternatives_open`): passkey, `nowo_auth_kit_providers`, `alternative_links` (magic link, QR) |
 | `nowo_auth_kit_webauthn_login` (2.4.0) | login, after the form (inline) or inside the disclosure (collapsed) | the passkey ceremony button |
 | `nowo_auth_kit_provider_link` (1.48) | inside `nowo_auth_kit_providers`, once per provider | one provider button: the brand mark (`<img>`, decorative) and the label. `_link` (`View\ProviderLink`: `provider`, `label`, `href`, `mark`) is in scope, so a host decorates a single provider without copying the providers loop; `{{ parent() }}` keeps the compliant default markup |
+
+Sign-in button anatomy (2.15.2): every social / SSO / passkey / e-mail-link / last-method button carries the class
+`nowo-auth-kit-providers__button` and holds, in this order, one leading icon (`.nowo-auth-kit-providers__mark`: the
+brand mark of `_provider_mark.html.twig`, or the generic decorative icon of `_provider_icon.html.twig` — `passkey`,
+`email`, `sso` for an SSO provider without a mark) and the label (`<span class="nowo-auth-kit-providers__label">`). The
+stylesheet lays it out as a three-column grid: a fixed 1.5rem icon slot, the label centred on the whole button on one
+line (ellipsis as the last resort), and an empty trailing slot of the same width; 44px tall. A host template that
+keeps those two classes gets the same layout. The passkey partial `webauthn/_ceremony.html.twig` takes an optional
+`icon` variable for it (the login page passes `passkey`).
 
 1.x blocks that no longer exist on the default pages: `auth_panel_heading` (use `page.title` or override the UiKit
 auth scaffold), `auth_brand` (`web_ui.brand` / `AuthPage::brand`), `title` (`nowo_ui_document_title`), `auth_panel`

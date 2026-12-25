@@ -1,0 +1,15 @@
+{#
+  Generic leading icon of a sign-in button that has no brand mark (2.15.2): icon = passkey | email | sso. Drawn by the
+  bundle (no third-party artwork), monochrome in currentColor so it follows the button text in both themes, and the
+  same 1.125rem box as the brand marks (_provider_mark.html.twig). Decorative: aria-hidden, the accessible name stays
+  the button text.
+#}
+<svg class="nowo-auth-kit-providers__mark nowo-auth-kit-providers__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    {%- if icon == 'passkey' -%}
+        <circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/>
+    {%- elseif icon == 'email' -%}
+        <rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+    {%- else -%}
+        <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/><path d="M3 21h18"/><path d="M8 7h4M8 11h4M8 15h4"/>
+    {%- endif -%}
+</svg>

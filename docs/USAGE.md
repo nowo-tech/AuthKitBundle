@@ -255,14 +255,15 @@ Layout of the collapsed page:
 ```
 [ identifier            ]
 [ password              ]
+          Forgot your password?     <- 2.15.2: right after the password field
 [x] Remember me
 [        Sign in        ]
-  Last used                         <- only with a remembered method
+  LAST USED                         <- only with a remembered method (UiKit section label)
 [ (mark) Continue with GitLab ]     <- secondary button, as wide as Sign in
-  Use another method
+   Not you? Use another method      <- quiet text link (POST, CSRF)
 > More ways to sign in              <- <details>, closed unless one of its methods failed
-    Sign in with a passkey / Organization buttons / Social buttons / Magic link / QR
-Forgot password? · Register
+    Use a passkey / Organization buttons / Social buttons / Magic link / QR
+Register
 ```
 
 Screenshots (demo, `docs/images/login-methods/`): inline [light](images/login-methods/login-inline-light.png) /

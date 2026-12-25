@@ -209,6 +209,33 @@
 
 ## Unreleased
 
+From **2.15.1**: no configuration, schema or route change. The sign-in page markup changes; a host that overrides
+`security/login.html.twig` (or its blocks) and wants the new layout should compare with the default:
+
+- **Provider buttons** (`nowo_auth_kit_provider_link`, `nowo_auth_kit_last_method`, the passkey button): the default
+  output is `<a class="… nowo-auth-kit-providers__button">` with one leading icon (`.nowo-auth-kit-providers__mark`,
+  an `<img>` brand mark or an inline decorative `<svg>`) and `<span class="nowo-auth-kit-providers__label">`. The
+  stylesheet now lays these out as a grid (fixed icon slot, centred one-line label, 44px). An override that keeps the
+  two classes gets the new layout; one that drops them keeps its own. The rule `.nowo-auth-kit-providers__list a`
+  (flex, centred) is gone.
+- **Passkey button**: `webauthn/_ceremony.html.twig` renders the button with an icon and a label `<span>` only when
+  the include passes `icon` (the login page passes `passkey`); MFA and registration keep the plain text button.
+- **"Forgot your password?"**: rendered by the new block `nowo_auth_kit_forgot_password` inside the form, right after
+  the first password field; the login template overrides `nowo_ui_auth_fields` (form errors, then the child loop with
+  that link) and `nowo_ui_auth_footer` (`nowo_auth_kit_footer_before`, `page.links` without that link,
+  `auth_footer_extra`). A host override of `nowo_ui_auth_fields` or `nowo_ui_auth_footer` in its own login template
+  keeps the old placement; `page.links` still contains the link. Without a password field it stays in the footer.
+- **"Use another method"**: same form and `btn_link` button, new class rules (`nowo-auth-kit-last-method__forget-button`:
+  muted, underlined, 44px). The default text changes to "Not you? Use another method" (and its 6 translations); a
+  host translation of `login.last_method.forget` keeps winning.
+- **Passkey label**: `webauthn.login.button` is now "Use a passkey" (and its 6 translations); a host translation keeps
+  winning.
+- **Provider names**: a credential label that is empty or only the provider key in another casing ("Github") now
+  shows the brand name ("GitHub"); set any other label to keep your own text.
+- **"Last used" hint**: new class `nowo-auth-kit-section-label` (UiKit section-label style).
+- **LinkedIn in the dark theme**: `[data-nowo-auth-kit-provider='linkedin'] .nowo-auth-kit-providers__mark--dark` is
+  0.875rem; the invitation page buttons now carry `data-nowo-auth-kit-provider` too.
+
 ## To 2.15.1
 
 From **2.15.0**:

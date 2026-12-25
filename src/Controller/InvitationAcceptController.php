@@ -43,6 +43,7 @@ use Nowo\AuthKitBundle\SocialLogin\SocialLoginGate;
 use Nowo\AuthKitBundle\SocialLogin\SocialLoginStateStore;
 use Nowo\AuthKitBundle\SocialLogin\SocialUserProfile;
 use Nowo\AuthKitBundle\View\AuthPageFactory;
+use Nowo\AuthKitBundle\View\ProviderBrandName;
 use Nowo\AuthKitBundle\View\ProviderMark;
 use Nowo\FormKitBundle\Form\CsrfOnlyFormFactory;
 use Nowo\UiKitBundle\View\Label;
@@ -565,7 +566,7 @@ final class InvitationAcceptController implements SocialCallbackHandlerInterface
             $provider    = $credential->getProvider();
             $providers[] = [
                 'provider' => $provider,
-                'label'    => new Label('invitation.page.social_continue', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => $credential->getLabel()]),
+                'label'    => new Label('invitation.page.social_continue', NowoAuthKitBundle::TRANSLATION_DOMAIN, ['%provider%' => ProviderBrandName::label($credential->getProvider(), $credential->getLabel())]),
                 // 1.48: the same brand mark as the login buttons (social_login.provider_marks).
                 'mark' => $this->marks->resolve($provider, $markOverrides),
                 'form' => $this->csrfForms()->createNamed(

@@ -63,11 +63,19 @@ the shipped files (a pipeline that rewrites assets should keep them identical):
 | `microsoft` | four-square symbol | four-square symbol | `auto`: light theme only (2.13.0; `true` before) |
 | `github` | black Invertocat | white Invertocat (`github-white.svg`) | none (2.13.0; `true` before) |
 | `gitlab` | full-colour tanuki | full-colour tanuki | none |
-| `linkedin` | blue "in" bug | white "in" bug (`linkedin-white.png`) | none |
+| `linkedin` | blue "in" bug | white "in" bug (`linkedin-white.png`), drawn at 0.875rem (2.15.2) | none |
 | `slack` | four-colour hash | four-colour hash | none |
 
 Where a dark variant exists the page carries both `<img>`, and the stylesheet shows one per theme; nothing is
-recoloured by CSS. `on_white: true` still forces the white tile in both themes (and then the light file is used in
+recoloured by CSS.
+
+Dark theme, checked against each owner's guideline (2.15.2): Google draws its full-colour "G" straight on a dark button;
+Microsoft keeps its four squares in their fixed colours on a dark button; GitHub and LinkedIn use the reversed (white)
+mark they publish for dark backgrounds, never a recoloured one; GitLab's full-colour tanuki and Slack's four-colour hash
+are drawn for light and dark backgrounds alike. The reversed LinkedIn bug is a filled square with a small knock-out
+while the reversed Invertocat is a circle with a large one, so at the same box the LinkedIn mark reads as a heavy white
+tile; the stylesheet draws it at 0.875rem (the 1.5rem icon slot and the label position do not move) so the two
+monochrome marks carry the same visual weight. The artwork itself is unchanged. `on_white: true` still forces the white tile in both themes (and then the light file is used in
 both, since the mark sits on white).
 
 `google.svg` carries Google's own copyright comment. `assets:install` copies the file byte for byte, so the default
