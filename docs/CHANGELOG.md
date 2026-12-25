@@ -162,7 +162,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     "¿No eres tú? Usar otro método" in the 7 locales (`login.last_method.forget`). Same POST form, action and CSRF
     token.
   - "Forgot your password?" renders right after the password field, before "Remember me" (new block
-    `nowo_auth_kit_forgot_password`), instead of after the provider list in the footer.
+    `nowo_auth_kit_forgot_password`), instead of after the provider list in the footer. The footer list (new block
+    `nowo_auth_kit_footer_links`) leaves it out only when that block actually printed it (per-render marker from the new
+    Twig function `nowo_auth_kit_render_marker()`), so a host override of the fields or the footer never loses it;
+    `nowo_auth_kit_forgot_password_placement: footer` keeps the old placement.
+  - Provider buttons carry `title` = their visible label, so a label cut by the ellipsis shows in full on hover.
   - Provider names keep the owner's casing (GitHub, GitLab, LinkedIn, Microsoft, Google) when the credential label is
     empty or only a re-cased provider key ("Github", "linkedin"): `View\ProviderBrandName`. Any other label is the
     host's own and is shown as written.

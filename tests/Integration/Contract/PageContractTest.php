@@ -213,6 +213,57 @@ final class PageContractTest extends PageContractTestCase
     }
 
     /**
+     * 2.15.2 (audit AAA-1): whatever a host template overrides, "Forgot your password?" is on the page exactly once:
+     * the footer leaves it out only when the forgot-password block actually printed it.
+     */
+    public function testForgotPasswordRendersOnceWithHostOverrides(): void
+    {
+        $count = fn (string $template): Crawler => (new Crawler($this->renderPage(new PageFixture($template, AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
+
+        $default = $count(self::VIEWS . 'login.html.twig');
+        self::assertCount(1, $default, 'bundle default');
+        self::assertSame('auth-kit-forgot-password', $default->ancestors()->first()->attr('data-testid'));
+
+        $fields = $count('host/login_fields.html.twig');
+        self::assertCount(1, $fields, 'fields override without parent(): the link stays in the footer');
+        self::assertSame('li', $fields->ancestors()->first()->nodeName());
+
+        $fieldsBlock = $count('host/login_fields_block.html.twig');
+        self::assertCount(1, $fieldsBlock, 'fields override that prints the block: inline only');
+        self::assertSame('auth-kit-forgot-password', $fieldsBlock->ancestors()->first()->attr('data-testid'));
+
+        $footer = $count('host/login_footer.html.twig');
+        self::assertCount(1, $footer, 'footer override with its own page.links loop and placement footer');
+        self::assertSame('nav', $footer->ancestors()->first()->nodeName());
+
+        $footerBlock = $count('host/login_footer_block.html.twig');
+        self::assertCount(1, $footerBlock, 'footer override through nowo_auth_kit_footer_links: inline only');
+        self::assertSame('auth-kit-forgot-password', $footerBlock->ancestors()->first()->attr('data-testid'));
+
+        // Placement footer as a render() variable: the link stays in the footer list.
+        $variable = (new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', ['nowo_auth_kit_forgot_password_placement' => 'footer'] + AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
+        self::assertCount(1, $variable);
+        self::assertSame('li', $variable->ancestors()->first()->nodeName());
+    }
+
+    /**
+     * 2.15.2 (audit AAA-2): a provider button shows its full label as a tooltip (title = the visible label, so the
+     * accessible name stays the button text).
+     */
+    public function testProviderButtonsCarryTheirLabelAsTitle(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+        foreach (['github' => 'Continue with GitHub', 'my_idp' => 'Continue with My IdP', 'okta' => 'Continue with Okta'] as $provider => $label) {
+            $button = $crawler->filter('a[data-nowo-auth-kit-provider="' . $provider . '"]');
+            self::assertSame($label, $button->attr('title'), $provider);
+            self::assertSame($label, trim($button->text()), $provider);
+        }
+
+        $last = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'sso:okta')))->html);
+        self::assertSame('Continue with Okta', $last->filter('[data-testid="auth-kit-last-method"] a')->attr('title'));
+    }
+
+    /**
      * 2.13.0 (login.alternatives: inline, the default): every method on the page as before, no disclosure.
      */
     public function testInlineAlternativesRenderAsBefore(): void
@@ -313,6 +364,25 @@ final class PageContractTest extends PageContractTestCase
     protected static function ignoredMissingTranslations(): array
     {
         return ['/^NowoAuthKitBundle:webauthn\.login\.state\./'];
+    }
+
+    /**
+     * 2.15.2 (audit AAA-1): host templates that extend the bundle's sign-in page and override its fields or footer.
+     */
+    protected static function inlineTemplates(): array
+    {
+        $login = "{% extends '@NowoAuthKitBundle/security/login.html.twig' %}";
+
+        return [
+            // A fields override without parent() and without the forgot-password block.
+            'host/login_fields.html.twig' => $login . '{% block nowo_ui_auth_fields %}{% for child in form %}{% if not child.rendered %}{{ form_row(child) }}{% endif %}{% endfor %}{% endblock %}',
+            // A fields override that keeps the link next to the password through the block.
+            'host/login_fields_block.html.twig' => $login . "{% block nowo_ui_auth_fields %}{% for child in form %}{% if not child.rendered %}{{ form_row(child) }}{% if child.vars.name == '_password' %}{{ block('nowo_auth_kit_forgot_password') }}{% endif %}{% endif %}{% endfor %}{% endblock %}",
+            // A footer override with its own page.links loop: it sets the placement to footer.
+            'host/login_footer.html.twig' => "{% set nowo_auth_kit_forgot_password_placement = 'footer' %}" . $login . '{% block nowo_ui_auth_footer %}<nav class="host-links">{% for link in page.links %}<a href="{{ link.href }}">{{ link.label|nowo_ui_trans }}</a>{% endfor %}</nav>{% endblock %}',
+            // A footer override that renders the bundle's link list through its block.
+            'host/login_footer_block.html.twig' => $login . "{% block nowo_ui_auth_footer %}<div class=\"host-footer\">{{ block('nowo_auth_kit_footer_links') }}</div>{% endblock %}",
+        ];
     }
 
     protected static function templatePaths(): array

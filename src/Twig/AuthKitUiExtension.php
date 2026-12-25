@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Twig;
 
+use ArrayObject;
 use Nowo\AuthKitBundle\DependencyInjection\Configuration;
 use Nowo\AuthKitBundle\Mailer\OutboundMailReadyCheckerInterface;
 use Twig\Extension\AbstractExtension;
@@ -65,6 +66,7 @@ final class AuthKitUiExtension extends AbstractExtension implements GlobalsInter
             new TwigFunction('nowo_auth_kit_slide_to_confirm_assets', $this->shouldLoadSlideToConfirmAssets(...)),
             new TwigFunction('nowo_auth_kit_device_intelligence_assets', $this->shouldLoadDeviceIntelligenceAssets(...)),
             new TwigFunction('nowo_auth_kit_otp_input_assets', $this->shouldLoadOtpInputAssets(...)),
+            new TwigFunction('nowo_auth_kit_render_marker', $this->renderMarker(...)),
         ];
 
         // Optional bundle Twig functions are referenced in _slide_to_confirm_assets.html.twig;
@@ -75,6 +77,22 @@ final class AuthKitUiExtension extends AbstractExtension implements GlobalsInter
         }
 
         return $functions;
+    }
+
+    /**
+     * 2.15.2: a fresh, empty marker for one page render. Twig copies the context into every block, but an object is
+     * shared, so a block that renders something records it here and a later block of the same render reads it (the
+     * sign-in page: "Forgot your password?" rendered next to the password field leaves the footer). A new object per
+     * call, nothing kept on the extension (worker safe, REQ-RUNTIME-002).
+     *
+     * @return ArrayObject<string, bool>
+     */
+    public function renderMarker(): ArrayObject
+    {
+        /** @var ArrayObject<string, bool> $marker */
+        $marker = new ArrayObject();
+
+        return $marker;
     }
 
     public function isOutboundMailReady(): bool
