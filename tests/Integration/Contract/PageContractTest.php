@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Integration\Contract;
 
+use Nowo\AuthKitBundle\Config\FieldConfigNormalizer;
 use Nowo\AuthKitBundle\Mailer\AlwaysOutboundMailReadyChecker;
 use Nowo\AuthKitBundle\Tests\Support\AuthPageFixtures;
 use Nowo\AuthKitBundle\Twig\AuthKitUiExtension;
@@ -181,6 +182,109 @@ final class PageContractTest extends PageContractTestCase
     }
 
     /**
+     * 2.15.2 (layout patch): every sign-in button has one anatomy (leading icon slot + one-line label), the passkey
+     * and an SSO provider without a mark get a generic decorative icon, and "Forgot your password?" renders right
+     * after the password field, before "Remember me".
+     */
+    public function testSignInButtonsShareOneAnatomyAndForgotPasswordFollowsThePassword(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+
+        foreach (['google', 'github', 'gitlab', 'linkedin', 'slack', 'microsoft', 'my_idp', 'okta'] as $provider) {
+            $button = $crawler->filter('a[data-nowo-auth-kit-provider="' . $provider . '"]');
+            self::assertCount(1, $button, $provider);
+            self::assertStringContainsString('nowo-auth-kit-providers__button', (string) $button->attr('class'));
+            self::assertCount(1, $button->filter('.nowo-auth-kit-providers__label'), $provider);
+        }
+        $passkey = $crawler->filter('[data-nowo-auth-kit-webauthn-start]');
+        self::assertStringContainsString('nowo-auth-kit-providers__button', (string) $passkey->attr('class'));
+        self::assertSame('Use a passkey', trim($passkey->text()));
+        self::assertCount(1, $passkey->filter('svg.nowo-auth-kit-providers__icon[aria-hidden="true"]'));
+        self::assertCount(1, $crawler->filter('[data-nowo-auth-kit-provider="okta"] svg.nowo-auth-kit-providers__icon[aria-hidden="true"]'));
+        self::assertCount(0, $crawler->filter('[data-nowo-auth-kit-provider="my_idp"] svg, [data-nowo-auth-kit-provider="my_idp"] img'));
+
+        $order = $crawler->filter('[data-nowo-ui-region="form"] input[name$="[_password]"], [data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a, [data-nowo-ui-region="form"] input[type="checkbox"]')
+            ->each(static fn (Crawler $n): string => $n->nodeName() === 'a' ? 'forgot' : (string) $n->attr('type'));
+        self::assertSame(['password', 'forgot', 'checkbox'], $order);
+        self::assertSame('Forgot your password?', trim($crawler->filter('[data-testid="auth-kit-forgot-password"] a')->text()));
+
+        $magic = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'magic_link')))->html);
+        self::assertCount(1, $magic->filter('[data-testid="auth-kit-last-method"] a svg.nowo-auth-kit-providers__icon'));
+        self::assertStringContainsString('nowo-auth-kit-section-label', (string) $magic->filter('#nowo-auth-kit-last-method-hint')->attr('class'));
+    }
+
+    /**
+     * 2.15.2 (audit AAA-1): whatever a host template overrides, "Forgot your password?" is on the page exactly once:
+     * the footer leaves it out only when the forgot-password block actually printed it.
+     */
+    public function testForgotPasswordRendersOnceWithHostOverrides(): void
+    {
+        $count = fn (string $template): Crawler => (new Crawler($this->renderPage(new PageFixture($template, AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
+
+        $default = $count(self::VIEWS . 'login.html.twig');
+        self::assertCount(1, $default, 'bundle default');
+        self::assertSame('auth-kit-forgot-password', $default->ancestors()->first()->attr('data-testid'));
+
+        $fields = $count('host/login_fields.html.twig');
+        self::assertCount(1, $fields, 'fields override without parent(): the link stays in the footer');
+        self::assertSame('li', $fields->ancestors()->first()->nodeName());
+
+        $fieldsBlock = $count('host/login_fields_block.html.twig');
+        self::assertCount(1, $fieldsBlock, 'fields override that prints the block: inline only');
+        self::assertSame('auth-kit-forgot-password', $fieldsBlock->ancestors()->first()->attr('data-testid'));
+
+        $footer = $count('host/login_footer.html.twig');
+        self::assertCount(1, $footer, 'footer override with its own page.links loop and placement footer');
+        self::assertSame('nav', $footer->ancestors()->first()->nodeName());
+
+        $footerBlock = $count('host/login_footer_block.html.twig');
+        self::assertCount(1, $footerBlock, 'footer override through nowo_auth_kit_footer_links: inline only');
+        self::assertSame('auth-kit-forgot-password', $footerBlock->ancestors()->first()->attr('data-testid'));
+
+        // A PasswordToggle password field (TextType-based, block prefix toggle_password) is found too.
+        $toggle = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline', null, false, true)))->html);
+        self::assertContains('toggle_password', AuthPageFixtures::loginMethods('inline', null, false, true)['login_form']['_password']->vars['block_prefixes']);
+        self::assertCount(1, $toggle->filter('a[href="/reset-password"]'), 'PasswordToggle');
+        self::assertCount(1, $toggle->filter('[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a[href="/reset-password"]'), 'PasswordToggle: inline');
+
+        // A custom-named password field (no `_password` child): found by its type alone, PasswordToggle or Symfony.
+        foreach ([true, false] as $passwordToggle) {
+            $fields            = FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email');
+            $fields[1]['name'] = 'secret';
+            $custom            = AuthPageFixtures::loginMethods('inline', null, false, $passwordToggle, $fields);
+            self::assertArrayNotHasKey('_password', $custom['login_form']->children);
+            self::assertContains($passwordToggle ? 'toggle_password' : 'password', $custom['login_form']['secret']->vars['block_prefixes']);
+            $customPage = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', $custom))->html);
+            self::assertCount(1, $customPage->filter('a[href="/reset-password"]'));
+            $order = $customPage->filter('[data-nowo-ui-region="form"] input[name$="[secret]"], [data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a, [data-nowo-ui-region="form"] input[type="checkbox"]')
+                ->each(static fn (Crawler $n): string => $n->nodeName() === 'a' ? 'forgot' : ((string) $n->attr('type') === 'checkbox' ? 'checkbox' : 'secret'));
+            self::assertSame(['secret', 'forgot', 'checkbox'], $order, $passwordToggle ? 'toggle_password' : 'password');
+        }
+
+        // Placement footer as a render() variable: the link stays in the footer list.
+        $variable = (new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', ['nowo_auth_kit_forgot_password_placement' => 'footer'] + AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
+        self::assertCount(1, $variable);
+        self::assertSame('li', $variable->ancestors()->first()->nodeName());
+    }
+
+    /**
+     * 2.15.2 (audit AAA-2): a provider button shows its full label as a tooltip (title = the visible label, so the
+     * accessible name stays the button text).
+     */
+    public function testProviderButtonsCarryTheirLabelAsTitle(): void
+    {
+        $crawler = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('inline')))->html);
+        foreach (['github' => 'Continue with GitHub', 'my_idp' => 'Continue with My IdP', 'okta' => 'Continue with Okta'] as $provider => $label) {
+            $button = $crawler->filter('a[data-nowo-auth-kit-provider="' . $provider . '"]');
+            self::assertSame($label, $button->attr('title'), $provider);
+            self::assertSame($label, trim($button->text()), $provider);
+        }
+
+        $last = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', 'sso:okta')))->html);
+        self::assertSame('Continue with Okta', $last->filter('[data-testid="auth-kit-last-method"] a')->attr('title'));
+    }
+
+    /**
      * 2.13.0 (login.alternatives: inline, the default): every method on the page as before, no disclosure.
      */
     public function testInlineAlternativesRenderAsBefore(): void
@@ -191,7 +295,8 @@ final class PageContractTest extends PageContractTestCase
         self::assertCount(1, $crawler->filter('[data-testid="auth-kit-webauthn-login"]'));
         self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
         self::assertCount(1, $crawler->filter('footer [data-nowo-auth-kit-region="sso"]'));
-        self::assertSame(['/magic-login', '/login/qr/start', '/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        // 2.15.2: "Forgot your password?" sits under the password field, not in the footer.
+        self::assertSame(['/magic-login', '/login/qr/start', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
         self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
     }
 
@@ -211,10 +316,11 @@ final class PageContractTest extends PageContractTestCase
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="social"]'));
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="sso"]'));
         self::assertSame(['/magic-login', '/login/qr/start'], $details->filter('.nowo-auth-kit-alternatives__links a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
-        // Outside the disclosure: the form fields and submit, forgot password and register.
+        // Outside the disclosure: the form fields and submit, forgot password (2.15.2: under the password field) and register.
         self::assertCount(0, $details->filter('input[name$="[_password]"], input[name="_password"]'));
         self::assertCount(1, $crawler->filter('[data-nowo-ui-region="form"] button[type="submit"]'));
-        self::assertSame(['/reset-password', '/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+        self::assertSame('/reset-password', $crawler->filter('[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a')->attr('href'));
+        self::assertSame(['/register'], $crawler->filter('footer > ul > li > a')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
         self::assertCount(0, $crawler->filter('footer [data-nowo-auth-kit-region="social"]'));
 
         $open = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', AuthPageFixtures::loginMethods('collapsed', null, true)))->html);
@@ -248,7 +354,9 @@ final class PageContractTest extends PageContractTestCase
         self::assertSame('post', strtolower((string) $forget->attr('method')));
         self::assertSame('/login/last-method/forget', $forget->attr('action'));
         self::assertCount(1, $forget->filter('input[type="hidden"][name$="[_token]"]'));
-        self::assertSame('Use another method', trim($forget->filter('button[type="submit"]')->text()));
+        // 2.15.2: a quiet text link under the remembered button, same POST form and CSRF token.
+        self::assertSame('Not you? Use another method', trim($forget->filter('button[type="submit"]')->text()));
+        self::assertCount(1, $last->filter('a[data-nowo-auth-kit-provider="github"] + form'));
         // The last method left its group, and comes before the disclosure.
         self::assertCount(0, $crawler->filter('details [data-nowo-auth-kit-provider="github"]'));
         self::assertCount(1, $crawler->filter('[data-testid="auth-kit-last-method"] ~ details'));
@@ -277,6 +385,25 @@ final class PageContractTest extends PageContractTestCase
     protected static function ignoredMissingTranslations(): array
     {
         return ['/^NowoAuthKitBundle:webauthn\.login\.state\./'];
+    }
+
+    /**
+     * 2.15.2 (audit AAA-1): host templates that extend the bundle's sign-in page and override its fields or footer.
+     */
+    protected static function inlineTemplates(): array
+    {
+        $login = "{% extends '@NowoAuthKitBundle/security/login.html.twig' %}";
+
+        return [
+            // A fields override without parent() and without the forgot-password block.
+            'host/login_fields.html.twig' => $login . '{% block nowo_ui_auth_fields %}{% for child in form %}{% if not child.rendered %}{{ form_row(child) }}{% endif %}{% endfor %}{% endblock %}',
+            // A fields override that keeps the link next to the password through the block.
+            'host/login_fields_block.html.twig' => $login . "{% block nowo_ui_auth_fields %}{% for child in form %}{% if not child.rendered %}{{ form_row(child) }}{% if child.vars.name == '_password' %}{{ block('nowo_auth_kit_forgot_password') }}{% endif %}{% endif %}{% endfor %}{% endblock %}",
+            // A footer override with its own page.links loop: it sets the placement to footer.
+            'host/login_footer.html.twig' => "{% set nowo_auth_kit_forgot_password_placement = 'footer' %}" . $login . '{% block nowo_ui_auth_footer %}<nav class="host-links">{% for link in page.links %}<a href="{{ link.href }}">{{ link.label|nowo_ui_trans }}</a>{% endfor %}</nav>{% endblock %}',
+            // A footer override that renders the bundle's link list through its block.
+            'host/login_footer_block.html.twig' => $login . "{% block nowo_ui_auth_footer %}<div class=\"host-footer\">{{ block('nowo_auth_kit_footer_links') }}</div>{% endblock %}",
+        ];
     }
 
     protected static function templatePaths(): array

@@ -9,7 +9,8 @@ import { DEMO_EMAIL, DEMO_PASSWORD, ensureDemoUser } from './helpers';
  * with App\Security\DemoLastMethodConsent): the form and "Forgot password?" stay in view, every other method is inside
  * one native <details>, operable by keyboard and axe-clean in light and dark; the last method (cookie with the method
  * key only, written and read only with consent; expired once consent is withdrawn) comes first as a secondary button
- * and "Use another method" forgets it.
+ * and "Use another method" forgets it. 2.15.2: one button anatomy (icon slot + centred one-line label) at 390px, and
+ * "Forgot your password?" right after the password field.
  *
  * LOGIN_METHODS_SHOTS=<dir> also writes the light / dark screenshots of the page (LOGIN_METHODS_LAYOUT names them,
  * default collapsed).
@@ -129,6 +130,50 @@ test.describe('AuthKit 2.13 sign-in methods', () => {
     await expect(page.locator('[data-nowo-auth-kit-provider="linkedin"] img:visible')).toHaveAttribute('src', /linkedin-white\.png$/);
     await setTheme(page, 'light');
     await expect(page.locator('[data-nowo-auth-kit-provider="github"] img:visible')).toHaveAttribute('src', /github\.svg$/);
+  });
+
+  test('2.15.2 layout: one button anatomy, one-line labels at 390px, Forgot password next to the password', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const locale of ['en', 'es']) {
+      await page.goto(`/${locale}/login`);
+      await page.locator('details[data-testid="auth-kit-login-alternatives"] > summary').click();
+      // Wait until the disclosure has finished expanding (::details-content transition) before measuring.
+      await expect(page.locator('details[data-testid="auth-kit-login-alternatives"] [data-nowo-auth-kit-provider="gitlab"]')).toBeVisible();
+      await expect.poll(() => page.locator('details[data-testid="auth-kit-login-alternatives"]').evaluate((d) => d.getAnimations({ subtree: true }).length)).toBe(0);
+      for (const theme of ['light', 'dark'] as Theme[]) {
+        await setTheme(page, theme);
+        const buttons = page.locator('.nowo-auth-kit-providers__button:visible');
+        expect(await buttons.count(), locale).toBeGreaterThan(5);
+        const rows = await buttons.evaluateAll((els) => els.map((btn) => {
+          const label = btn.querySelector('.nowo-auth-kit-providers__label') as HTMLElement;
+          const b = btn.getBoundingClientRect();
+          const l = label.getBoundingClientRect();
+          const icons = [...btn.querySelectorAll('.nowo-auth-kit-providers__mark')].filter((i) => getComputedStyle(i).display !== 'none');
+          const iconCentre = icons.length ? Math.round(icons[0].getBoundingClientRect().left + icons[0].getBoundingClientRect().width / 2 - b.left) : null;
+          return {
+            text: label.textContent?.trim(),
+            height: Math.round(b.height),
+            truncated: label.scrollWidth > label.clientWidth,
+            oneLine: Math.round(l.height) <= Math.ceil(parseFloat(getComputedStyle(label).lineHeight) || 20) + 1,
+            centred: Math.abs((l.left + l.width / 2) - (b.left + b.width / 2)) <= 1,
+            iconCentre,
+          };
+        }));
+        for (const row of rows) {
+          expect(row.height, `${locale} ${theme} ${row.text}`).toBeGreaterThanOrEqual(44);
+          expect(row.truncated, `${locale} ${theme} ${row.text}`).toBe(false);
+          expect(row.oneLine, `${locale} ${theme} ${row.text}`).toBe(true);
+          expect(row.centred, `${locale} ${theme} ${row.text}`).toBe(true);
+        }
+        // Every icon sits in the same leading slot.
+        expect(new Set(rows.map((r) => r.iconCentre).filter((c) => c !== null)).size, `${locale} ${theme}`).toBe(1);
+      }
+    }
+    await page.goto('/en/login');
+    const order = await page.locator('[data-testid="auth-kit-login"] form[name="login_form"]').evaluate((form) =>
+      [...form.querySelectorAll('input[name="login_form[_password]"], [data-testid="auth-kit-forgot-password"] a, input[type="checkbox"]')]
+        .map((n) => (n.tagName === 'A' ? 'forgot' : (n as HTMLInputElement).type)));
+    expect(order).toEqual(['password', 'forgot', 'checkbox']);
   });
 
   test('without consent no cookie; with consent only the method key, HttpOnly, SameSite=Lax', async ({ page }) => {

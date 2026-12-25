@@ -13,7 +13,7 @@ login:
         summary: "Altri modi per accedere"
     last_method:
         hint: "Usato l'ultima volta"
-        forget: "Usa un altro metodo"
+        forget: "Non sei tu? Usa un altro metodo"
     field:
         identifier: Email o nome utente
         password: Password di accesso
@@ -398,7 +398,7 @@ accounts:
         signed_out: 'L’account è stato disconnesso.'
 webauthn:
     login:
-        button: "Accedi con una passkey"
+        button: "Usa una passkey"
         state:
             cancelled: "Non è stata usata nessuna passkey. Se questo dispositivo non ha ancora una passkey per questo sito, accedi con la tua password e aggiungine una nelle impostazioni di sicurezza del tuo account. Una passkey creata su un altro sito o server non funziona qui."
     mfa:

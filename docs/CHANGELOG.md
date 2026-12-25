@@ -146,6 +146,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sign-in page layout (owner report from a phone in dark mode).** Templates, CSS and translations only; no sign-in
+  logic changes.
+  - One anatomy for every sign-in button (Google, GitHub, GitLab, LinkedIn, Microsoft, Slack, other OAuth / SSO
+    providers, passkey, e-mail link, last method): the icon sits in a fixed-width leading slot, the label is centred
+    on the whole button and stays on one line (ellipsis only as the last resort), every icon has the same 1.125rem box
+    and the same gap, and every button is 44px tall. The passkey button, the e-mail-link button and an SSO provider
+    without a brand mark get a generic decorative icon (`security/_provider_icon.html.twig`, `currentColor`).
+  - Shorter passkey label in the 7 locales: "Use a passkey" (en), "Usar una llave de acceso" (es), "Passkey verwenden"
+    (de), "Utiliser une clé d’accès" (fr), "Usa una passkey" (it), "Een passkey gebruiken" (nl), "Usar uma chave de
+    acesso" (pt) (`webauthn.login.button`). Checked at 390px in en, es, de and fr: no label wraps or truncates.
+  - "Use another method" is a quiet text link right under the remembered button: "Not you? Use another method" /
+    "¿No eres tú? Usar otro método" in the 7 locales (`login.last_method.forget`). Same POST form, action and CSRF
+    token.
+  - "Forgot your password?" renders right after the password field, before "Remember me" (new block
+    `nowo_auth_kit_forgot_password`), instead of after the provider list in the footer. The footer list (new block
+    `nowo_auth_kit_footer_links`) leaves it out only when that block actually printed it (per-render marker from the new
+    Twig function `nowo_auth_kit_render_marker()`), so a host override of the fields or the footer never loses it;
+    `nowo_auth_kit_forgot_password_placement: footer` keeps the old placement.
+  - Provider buttons carry `title` = their visible label, so a label cut by the ellipsis shows in full on hover.
+  - Provider names keep the owner's casing (GitHub, GitLab, LinkedIn, Microsoft, Google) when the credential label is
+    empty or only a re-cased provider key ("Github", "linkedin"): `View\ProviderBrandName`. Any other label is the
+    host's own and is shown as written.
+  - Dark theme: the reversed LinkedIn "in" bug is drawn at 0.875rem, so the filled white square carries the same visual
+    weight as the reversed GitHub Invertocat instead of reading as a heavy tile. Both stay the owners' unmodified white
+    artwork; Google, Microsoft, GitLab and Slack keep their full-colour marks.
+  - The "Last used" hint uses the UiKit section-label style (0.75rem, semibold, uppercase, 0.04em tracking, muted).
+
 ## [2.15.1] - 2026-12-22
 
 ### Fixed

@@ -209,6 +209,45 @@
 
 ## Unreleased
 
+From **2.15.1**: no configuration, schema or route change. The sign-in page markup changes; a host that overrides
+`security/login.html.twig` (or its blocks) and wants the new layout should compare with the default:
+
+- **Provider buttons** (`nowo_auth_kit_provider_link`, `nowo_auth_kit_last_method`, the passkey button): the default
+  output is `<a class="… nowo-auth-kit-providers__button">` with one leading icon (`.nowo-auth-kit-providers__mark`,
+  an `<img>` brand mark or an inline decorative `<svg>`) and `<span class="nowo-auth-kit-providers__label">`. The
+  stylesheet now lays these out as a grid (fixed icon slot, centred one-line label, 44px). An override that keeps the
+  two classes gets the new layout; one that drops them keeps its own. The rule `.nowo-auth-kit-providers__list a`
+  (flex, centred) is gone.
+- **Passkey button**: `webauthn/_ceremony.html.twig` renders the button with an icon and a label `<span>` only when
+  the include passes `icon` (the login page passes `passkey`); MFA and registration keep the plain text button.
+- **"Forgot your password?"**: rendered by the new block `nowo_auth_kit_forgot_password` inside the form, right after
+  the password field (the `_password` child, or the first child rendered by a `password` or `toggle_password` type,
+  so PasswordToggle is covered); `page.links` still contains the link. The login template overrides `nowo_ui_auth_fields`
+  (form errors, then the child loop with that block) and `nowo_ui_auth_footer` (`nowo_auth_kit_footer_before`, the new
+  block `nowo_auth_kit_footer_links`, `auth_footer_extra`). The footer leaves the link out only when the inline block
+  actually printed it, so the link is always on the page exactly once with the bundle's blocks. What an override of
+  your own must do:
+  - **Override of `nowo_ui_auth_fields`** (in a template extending the bundle's login): to show the link next to the
+    password, print `{{ block('nowo_auth_kit_forgot_password') }}` after the password row; otherwise do nothing — the
+    link then stays in the footer.
+  - **Override of `nowo_ui_auth_footer`**: print the links with `{{ block('nowo_auth_kit_footer_links') }}`. If you loop
+    `page.links` yourself, also set `{% set nowo_auth_kit_forgot_password_placement = 'footer' %}` in that template (or
+    pass it to `render()`), or the link shows twice (next to the password and in your loop).
+  - **Old placement everywhere**: set `nowo_auth_kit_forgot_password_placement` to `footer`.
+  - Without a password field in the form the link stays in the footer as before.
+- **Provider button tooltip**: every provider button now carries `title` = its visible label, so a label cut by the
+  ellipsis shows in full on hover; the accessible name stays the button text.
+- **"Use another method"**: same form and `btn_link` button, new class rules (`nowo-auth-kit-last-method__forget-button`:
+  muted, underlined, 44px). The default text changes to "Not you? Use another method" (and its 6 translations); a
+  host translation of `login.last_method.forget` keeps winning.
+- **Passkey label**: `webauthn.login.button` is now "Use a passkey" (and its 6 translations); a host translation keeps
+  winning.
+- **Provider names**: a credential label that is empty or only the provider key in another casing ("Github") now
+  shows the brand name ("GitHub"); set any other label to keep your own text.
+- **"Last used" hint**: new class `nowo-auth-kit-section-label` (UiKit section-label style).
+- **LinkedIn in the dark theme**: `[data-nowo-auth-kit-provider='linkedin'] .nowo-auth-kit-providers__mark--dark` is
+  0.875rem; the invitation page buttons now carry `data-nowo-auth-kit-provider` too.
+
 ## To 2.15.1
 
 From **2.15.0**:

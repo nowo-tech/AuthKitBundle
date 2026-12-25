@@ -8,7 +8,8 @@
   data-nowo-auth-kit-webauthn-state and dispatches a bubbling `nowo-auth-kit:webauthn-state`
   event ({detail: {mode, state}}). Variables: ceremony ({form, options_url}), mode, button (translation key),
   conditional (bool), fields (bool: render the label field of a registration), described_by (2.13.0: id of a hint
-  the button is described by).
+  the button is described by), icon (2.15.2: a leading icon of _provider_icon.html.twig, e.g. passkey; the button then
+  takes the provider-button anatomy of the sign-in page: fixed icon slot, centred one-line label).
 #}
 {% set _b = 'NowoAuthKitBundle' %}
 <div class="nowo-auth-kit-webauthn" data-nowo-auth-kit-webauthn="{{ mode }}" data-options-url="{{ ceremony.options_url }}"
@@ -23,7 +24,14 @@
     {{ form_start(ceremony.form, {attr: {class: 'nowo-auth-kit-webauthn__form'}}) }}
         {% if fields|default(false) and ceremony.form.label is defined %}{{ form_row(ceremony.form.label) }}{% endif %}
         {{ form_widget(ceremony.form) }}
+        {%- if icon|default(null) %}
+        <button type="{{ mode == 'register' ? 'submit' : 'button' }}" class="{{ nowo_ui_class(mode == 'register' ? 'btn_primary' : 'btn_secondary', _b) }} nowo-auth-kit-webauthn__button nowo-auth-kit-providers__button"{% if described_by|default(null) %} aria-describedby="{{ described_by }}"{% endif %} data-nowo-auth-kit-webauthn-start>
+            {{- include('@NowoAuthKitBundle/security/_provider_icon.html.twig', {icon: icon}, false) -}}
+            <span class="nowo-auth-kit-providers__label">{{ button|trans({}, _b) }}</span>
+        </button>
+        {%- else %}
         <button type="{{ mode == 'register' ? 'submit' : 'button' }}" class="{{ nowo_ui_class(mode == 'register' ? 'btn_primary' : 'btn_secondary', _b) }} nowo-auth-kit-webauthn__button"{% if described_by|default(null) %} aria-describedby="{{ described_by }}"{% endif %} data-nowo-auth-kit-webauthn-start>{{ button|trans({}, _b) }}</button>
+        {%- endif %}
     {{ form_end(ceremony.form) }}
     <p class="nowo-auth-kit-webauthn__status {{ nowo_ui_class('muted', _b) }}" role="status" aria-live="polite" data-nowo-auth-kit-webauthn-status></p>
     <noscript><p class="{{ nowo_ui_class('muted', _b) }}">{{ 'webauthn.state.no_script'|trans({}, _b) }}</p></noscript>

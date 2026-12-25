@@ -90,11 +90,12 @@ final class AuthKitUiExtensionTest extends TestCase
         $extension = new AuthKitUiExtension([], [], new AlwaysOutboundMailReadyChecker());
         $functions = $extension->getFunctions();
 
-        self::assertCount(class_exists('Nowo\\SlideToConfirmBundle\\Twig\\NowoSlideToConfirmTwigExtension') ? 4 : 6, $functions);
+        self::assertCount(class_exists('Nowo\\SlideToConfirmBundle\\Twig\\NowoSlideToConfirmTwigExtension') ? 5 : 7, $functions);
         self::assertSame('nowo_auth_kit_outbound_mail_ready', $functions[0]->getName());
         self::assertSame('nowo_auth_kit_slide_to_confirm_assets', $functions[1]->getName());
         self::assertSame('nowo_auth_kit_device_intelligence_assets', $functions[2]->getName());
         self::assertSame('nowo_auth_kit_otp_input_assets', $functions[3]->getName());
+        self::assertSame('nowo_auth_kit_render_marker', $functions[4]->getName());
         $callable = $functions[0]->getCallable();
         self::assertIsCallable($callable);
         self::assertTrue($callable());
@@ -143,5 +144,19 @@ final class AuthKitUiExtensionTest extends TestCase
 
         self::assertSame($expected, $extension->shouldLoadOtpInputAssets());
         self::assertSame($expected, $extension->getGlobals()['nowo_auth_kit_otp_input_assets']);
+    }
+
+    /**
+     * 2.15.2: one fresh, empty marker per call, so two renders never share what a block recorded.
+     */
+    public function testRenderMarkerIsFreshPerCall(): void
+    {
+        $extension = new AuthKitUiExtension([], [], new AlwaysOutboundMailReadyChecker());
+        $first     = $extension->renderMarker();
+        $first->offsetSet('forgot_password', true);
+
+        $second = $extension->renderMarker();
+        self::assertCount(0, $second);
+        self::assertNotSame($first, $second);
     }
 }

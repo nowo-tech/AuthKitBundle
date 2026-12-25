@@ -31,7 +31,7 @@ Passkeys (WebAuthn Level 3, platform and roaming authenticators) as a **password
 ## What it does
 
 - A signed-in user adds passkeys on `/account/webauthn` (name, browser ceremony), renames and removes them.
-- The login page offers **Sign in with a passkey**, and the identifier field carries
+- The login page offers **Use a passkey** (2.15.2; "Sign in with a passkey" before), and the identifier field carries
   `autocomplete="username webauthn"`, so the browser proposes the site's passkeys (conditional UI) as soon as the field
   gets the focus.
 - With `mfa.enabled`, a passkey is a **second factor**: it satisfies a required second factor (`mfa.required_roles`,

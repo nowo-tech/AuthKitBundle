@@ -39,6 +39,7 @@ use Nowo\AuthKitBundle\View\ProviderLink;
 use Nowo\FormKitBundle\Form\CsrfOnlyFormFactory;
 use Nowo\FormKitBundle\Form\FormTypeMap;
 use Nowo\FormKitBundle\Form\Type\CsrfOnlyType;
+use Nowo\PasswordToggleBundle\Form\Type\PasswordType as TogglePasswordType;
 use Nowo\UiKitBundle\View\DetailItem;
 use Nowo\UiKitBundle\View\Label;
 use Nowo\UiKitBundle\View\Link;
@@ -114,13 +115,16 @@ final class AuthPageFixtures
      * (google, github, gitlab, linkedin, slack, microsoft, one custom, one SSO), and optionally the last sign-in method
      * (`social:github`, `passkey`, `magic_link`, `sso:okta`) and an error of one of the alternatives (disclosure open).
      *
+     * @param list<array<string, mixed>>|null $loginFields normalised `login_fields` (2.15.2: a password field under another
+     *                                                     name, as a host form type may build it); null = the defaults
+     *
      * @return array<string, mixed>
      */
-    public static function loginMethods(string $alternatives = 'collapsed', ?string $lastMethod = null, bool $open = false): array
+    public static function loginMethods(string $alternatives = 'collapsed', ?string $lastMethod = null, bool $open = false, bool $passwordToggle = false, ?array $loginFields = null): array
     {
-        $overrides = ['remember_me' => ['enabled' => true], 'login_fields' => FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email'), 'login' => ['alternatives' => $alternatives, 'last_method' => ['enabled' => true]]];
+        $overrides = ['remember_me' => ['enabled' => true], 'login_fields' => $loginFields ?? FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email'), 'login' => ['alternatives' => $alternatives, 'last_method' => ['enabled' => true]]];
         $profile   = self::profile($overrides);
-        $factory   = self::formFactory($overrides);
+        $factory   = self::formFactory($overrides, $passwordToggle);
         $form      = $factory->create(LoginFormType::class, null, ['action' => '/login', 'profile' => 'default']);
         $pages     = new AuthPageFactory();
         $view      = $form->createView();
@@ -558,10 +562,10 @@ final class AuthPageFixtures
     /**
      * @param array<string, mixed> $overrides
      */
-    private static function formFactory(array $overrides): FormFactoryInterface
+    private static function formFactory(array $overrides, bool $passwordToggle = false): FormFactoryInterface
     {
         $registry      = self::registry($overrides);
-        $typeResolver  = new PasswordFieldTypeResolver(toggleTypeExists: static fn (): bool => false);
+        $typeResolver  = new PasswordFieldTypeResolver(toggleTypeExists: static fn (): bool => $passwordToggle);
         $repeated      = new PasswordRepeatedFieldBuilder($typeResolver, new PasswordFieldConstraintResolver($typeResolver));
         $slideResolver = new SlideToConfirmTypeResolver(static fn (): bool => false);
 
@@ -575,6 +579,7 @@ final class AuthPageFixtures
             ->addType(FormKitTestSupport::withMerger(new ResetPasswordCodeFormType($registry, $repeated)))
             ->addType(FormKitTestSupport::withMerger(new MagicLoginRequestFormType($registry)))
             ->addType(FormKitTestSupport::withMerger(new MagicLoginConfirmType()))
+            ->addType(new TogglePasswordType())
             ->getFormFactory();
     }
 }

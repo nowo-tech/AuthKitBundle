@@ -19,8 +19,82 @@
     method of this browser's last sign-in as a secondary button (never above the form's own submit, audit ZMW-I4)
     with a "Last used" hint, and "Use another method" (POST,
     CSRF) that forgets it (block nowo_auth_kit_last_method). That method leaves its group.
+  2.15.2 (layout patch):
+  - every sign-in button (social, SSO, passkey, e-mail link, last method) has one anatomy: a fixed-width leading icon
+    slot (brand mark, or the generic icon of _provider_icon.html.twig) and a one-line label centred on the whole button
+    (ellipsis as the last resort);
+  - "Forgot your password?" renders right after the password field (block nowo_auth_kit_forgot_password), not in the
+    footer list (block nowo_auth_kit_footer_links); it stays in the footer when the form has no password field, when
+    nowo_auth_kit_forgot_password_placement is `footer`, or when a host fields override does not print the block;
+  - provider buttons carry title="<label>" (the visible label, so the full text shows when it is truncated; the
+    accessible name stays the button text);
+  - "Use another method" is a quiet text link under the remembered button ("Not you? Use another method"); same form,
+    action and CSRF token;
+  - the "Last used" hint takes the UiKit section-label style.
 #}
 {% extends '@NowoAuthKitBundle/security/_auth_page.html.twig' %}
+
+{#-
+  2.15.2: "Forgot your password?" (a page.links entry) renders next to the password field when the form has one.
+  - nowo_auth_kit_forgot_password_placement: inline (default) | footer. A host template or a render() variable may set
+    `footer` to keep the link in the footer list only (e.g. a host footer override that loops page.links itself).
+  - nowo_auth_kit_rendered (a per-render marker, nowo_auth_kit_render_marker()): block nowo_auth_kit_forgot_password
+    records `forgot_password` when it actually printed the link; block nowo_auth_kit_footer_links leaves the link out
+    only then. A host override of nowo_ui_auth_fields that does not print the block keeps the link in the footer.
+-#}
+{%- set nowo_auth_kit_forgot_password_placement = nowo_auth_kit_forgot_password_placement ?? 'inline' -%}
+{%- set nowo_auth_kit_rendered = nowo_auth_kit_render_marker() -%}
+{%- set nowo_auth_kit_forgot_link = page.links|filter(l => (l.label.key ?? null) == 'login.forgot_password_link')|first|default(null) -%}
+{#- The password field: the login form's own `_password` child, else the first child rendered by a password type
+    (Symfony `password`, PasswordToggle `toggle_password`, which extends TextType). -#}
+{%- set nowo_auth_kit_password_field = nowo_auth_kit_forgot_link and nowo_auth_kit_forgot_password_placement == 'inline' and page.form ? (page.form.children._password is defined ? '_password' : page.form.children|filter(c => c.vars.block_prefixes|filter(p => p in ['password', 'toggle_password']) is not empty)|keys|first|default(null)) : null -%}
+
+{% block nowo_ui_auth_fields %}
+    {%- if nowo_auth_kit_password_field -%}
+        {{ form_errors(form) }}
+        {% for child in form %}
+            {% if not child.rendered %}
+                {{ form_row(child) }}
+                {%- if child.vars.name == nowo_auth_kit_password_field -%}
+                    {{ block('nowo_auth_kit_forgot_password') }}
+                {%- endif -%}
+            {% endif %}
+        {% endfor %}
+    {%- else -%}
+        {{- parent() -}}
+    {%- endif -%}
+{% endblock %}
+
+{#- 2.15.2: the "Forgot your password?" link under the password field, aligned to the inline end. Records that it
+    rendered, so the footer leaves it out. Empty with placement `footer` or without the link. -#}
+{% block nowo_auth_kit_forgot_password %}
+    {%- if nowo_auth_kit_forgot_link and nowo_auth_kit_forgot_password_placement == 'inline' and not nowo_auth_kit_rendered.offsetExists('forgot_password') -%}
+        {%- do nowo_auth_kit_rendered.offsetSet('forgot_password', true) -%}
+        {%- set _link = nowo_auth_kit_forgot_link -%}
+        <p class="nowo-auth-kit-forgot-password" data-testid="auth-kit-forgot-password"><a href="{{ _link.href }}"{% for name, value in _link.attributes %}{% if value is same as(true) %} {{ name }}{% elseif value is not null and value is not same as(false) %} {{ name }}="{{ value }}"{% endif %}{% endfor %}>{{ _link.label|nowo_ui_trans }}</a></p>
+    {%- endif -%}
+{% endblock %}
+
+{#- 2.15.2: the footer: providers, the page.links list (block nowo_auth_kit_footer_links), auth_footer_extra. -#}
+{% block nowo_ui_auth_footer %}
+    {{ block('nowo_auth_kit_footer_before') }}
+    {{ block('nowo_auth_kit_footer_links') }}
+    {{ block('auth_footer_extra') }}
+{% endblock %}
+
+{#- 2.15.2: page.links as the UiKit footer list, without "Forgot your password?" when nowo_auth_kit_forgot_password
+    already printed it. A host footer override calls this block instead of looping page.links. -#}
+{% block nowo_auth_kit_footer_links %}
+    {%- set _inline = nowo_auth_kit_rendered.offsetExists('forgot_password') -%}
+    {%- set _links = page.links|filter(l => not _inline or l is not same as(nowo_auth_kit_forgot_link)) -%}
+    {% if _links is not empty %}
+        <ul class="{{ nowo_ui_class('auth_links', page.bundle) }}">
+            {% for link in _links %}
+                <li><a href="{{ link.href }}"{% for name, value in link.attributes %}{% if value is same as(true) %} {{ name }}{% elseif value is not null and value is not same as(false) %} {{ name }}="{{ value }}"{% endif %}{% endfor %}>{{ link.label|nowo_ui_trans }}</a></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}
 
 {% block nowo_ui_auth_after_form %}
     {{- parent() -}}
@@ -34,7 +108,7 @@
 
 {% block nowo_auth_kit_webauthn_login %}
     {% if webauthn_login|default(null) %}
-        {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true}) }}
+        {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true, icon: 'passkey'}) }}
     {% endif %}
 {% endblock %}
 
@@ -43,16 +117,19 @@
     {% if last_method|default(null) %}
         {% set _b = 'NowoAuthKitBundle' %}
         <div class="nowo-auth-kit-last-method" data-nowo-auth-kit-region="last-method" data-nowo-auth-kit-last-method="{{ last_method.key }}" data-testid="auth-kit-last-method">
-            <p class="{{ nowo_ui_class('muted', page.bundle) }} nowo-auth-kit-last-method__hint" id="nowo-auth-kit-last-method-hint">{{ 'login.last_method.hint'|trans({}, _b) }}</p>
+            <p class="{{ nowo_ui_class('muted', page.bundle) }} nowo-auth-kit-section-label nowo-auth-kit-last-method__hint" id="nowo-auth-kit-last-method-hint">{{ 'login.last_method.hint'|trans({}, _b) }}</p>
             {% if last_method.kind == 'passkey' %}
-                {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true, described_by: 'nowo-auth-kit-last-method-hint'}) }}
+                {{ include('@NowoAuthKitBundle/webauthn/_ceremony.html.twig', {ceremony: webauthn_login, mode: 'login', button: 'webauthn.login.button', conditional: true, described_by: 'nowo-auth-kit-last-method-hint', icon: 'passkey'}) }}
             {% else %}
                 {% set _link = last_method.link %}
-                <a class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button nowo-auth-kit-last-method__button" href="{{ _link.href }}" aria-describedby="nowo-auth-kit-last-method-hint"{% if _link.provider is defined %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
+                {% set _label = _link.label|nowo_ui_trans %}
+                <a class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button nowo-auth-kit-last-method__button" href="{{ _link.href }}" title="{{ _label }}" aria-describedby="nowo-auth-kit-last-method-hint"{% if _link.provider is defined %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
                     {%- if _link.mark|default(null) -%}
                         {{- include('@NowoAuthKitBundle/security/_provider_mark.html.twig', {mark: _link.mark}, false) -}}
+                    {%- elseif last_method.kind in ['magic_link', 'sso'] -%}
+                        {{- include('@NowoAuthKitBundle/security/_provider_icon.html.twig', {icon: last_method.kind == 'magic_link' ? 'email' : 'sso'}, false) -}}
                     {%- endif -%}
-                    <span class="nowo-auth-kit-providers__label">{{ _link.label|nowo_ui_trans }}</span>
+                    <span class="nowo-auth-kit-providers__label">{{ _label }}</span>
                 </a>
             {% endif %}
             {{ form_start(last_method.forget_form, {attr: {class: 'nowo-auth-kit-last-method__forget'}}) }}
@@ -108,11 +185,14 @@
                     {% for _link in _group.links %}
                         <li>
                             {%- block nowo_auth_kit_provider_link -%}
-                                <a class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button" href="{{ _link.href }}"{% if _link.provider|default(null) %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
+                                {%- set _label = _link.label|nowo_ui_trans -%}
+                                <a class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button" href="{{ _link.href }}" title="{{ _label }}"{% if _link.provider|default(null) %} data-nowo-auth-kit-provider="{{ _link.provider }}"{% endif %}>
                                     {%- if _link.mark|default(null) -%}
                                         {{- include('@NowoAuthKitBundle/security/_provider_mark.html.twig', {mark: _link.mark}, false) -}}
+                                    {%- elseif (_group.region ?? null) == 'sso' -%}
+                                        {{- include('@NowoAuthKitBundle/security/_provider_icon.html.twig', {icon: 'sso'}, false) -}}
                                     {%- endif -%}
-                                    <span class="nowo-auth-kit-providers__label">{{ _link.label|nowo_ui_trans }}</span>
+                                    <span class="nowo-auth-kit-providers__label">{{ _label }}</span>
                                 </a>
                             {%- endblock -%}
                         </li>

@@ -13,7 +13,7 @@ login:
         summary: "More ways to sign in"
     last_method:
         hint: "Last used"
-        forget: "Use another method"
+        forget: "Not you? Use another method"
     field:
         identifier: Email or username
         password: Password
@@ -396,7 +396,7 @@ accounts:
         signed_out: 'The account was signed out.'
 webauthn:
     login:
-        button: "Sign in with a passkey"
+        button: "Use a passkey"
         state:
             cancelled: "No passkey was used. If this device has no passkey for this site yet, sign in with your password and add one in your account's security settings. A passkey made on another site or server doesn't work here."
     mfa:

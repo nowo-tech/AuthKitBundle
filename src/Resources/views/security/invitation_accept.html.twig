@@ -28,7 +28,7 @@
                         <li>
                             {{ form_start(_provider.form) }}
                                 {{ form_widget(_provider.form) }}
-                                <button type="submit" class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button" data-testid="auth-kit-invitation-social-{{ _provider.provider }}">
+                                <button type="submit" class="{{ nowo_ui_class('btn_secondary', page.bundle) }} nowo-auth-kit-providers__button" data-nowo-auth-kit-provider="{{ _provider.provider }}" title="{{ _provider.label|nowo_ui_trans }}" data-testid="auth-kit-invitation-social-{{ _provider.provider }}">
                                     {%- if _provider.mark|default(null) -%}
                                         {{- include('@NowoAuthKitBundle/security/_provider_mark.html.twig', {mark: _provider.mark}, false) -}}
                                     {%- endif -%}
