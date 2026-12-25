@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.15.2](#to-2152)
 - [To 2.15.1](#to-2151)
 - [To 2.15.0](#to-2150)
 - [To 2.14.3](#to-2143)
@@ -208,6 +209,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.15.2
+
+From **2.15.1**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 From **2.15.1**: no configuration, schema or route change. The sign-in page markup changes; a host that overrides
 `security/login.html.twig` (or its blocks) and wants the new layout should compare with the default:
