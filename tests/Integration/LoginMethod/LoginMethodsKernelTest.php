@@ -72,7 +72,10 @@ final class LoginMethodsKernelTest extends WebTestCase
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-provider="gitlab"] img[src$="img/social/gitlab.svg"]'));
         self::assertCount(1, $details->filter('[data-nowo-auth-kit-region="sso"] [data-nowo-auth-kit-provider="okta"]'));
         self::assertCount(1, $details->filter('a[href="/magic-login"]'));
-        self::assertCount(1, $crawler->filter('footer a[href="/reset-password"]'));
+        // 2.15.2: forgot password stays outside the disclosure, always visible: right after the password field (once).
+        self::assertCount(1, $crawler->filter('a[href="/reset-password"]'));
+        self::assertCount(0, $details->filter('a[href="/reset-password"]'));
+        self::assertCount(1, $crawler->filter('form[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a[href="/reset-password"]'));
         self::assertCount(0, $crawler->filter('[data-testid="auth-kit-last-method"]'));
         self::assertNull($this->cookie());
     }

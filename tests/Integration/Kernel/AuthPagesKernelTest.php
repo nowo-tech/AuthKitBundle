@@ -80,10 +80,13 @@ class AuthPagesKernelTest extends WebTestCase
             ['login_form[_username]', 'login_form[_password]', 'login_form[_csrf_token]'],
             $panel->filter('form input')->each(static fn (Crawler $input): string => (string) $input->attr('name')),
         );
+        // 2.15.2: "Forgot your password?" sits right after the password field, no longer in the footer list.
         self::assertSame(
-            ['/magic-login', '/login/qr', '/reset-password', '/register'],
+            ['/magic-login', '/login/qr', '/register'],
             $panel->filter('footer .nowo-ui-auth-panel__links a')->each(static fn (Crawler $a): string => (string) $a->attr('href')),
         );
+        self::assertCount(1, $panel->filter('a[href="/reset-password"]'));
+        self::assertCount(1, $panel->filter('form[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a[href="/reset-password"]'));
         self::assertSelectorExists('link[href$="/bundles/nowoauthkit/css/nowo-auth-kit.css"]');
         self::assertSelectorNotExists('script[src^="http"], link[href^="http"]');
     }

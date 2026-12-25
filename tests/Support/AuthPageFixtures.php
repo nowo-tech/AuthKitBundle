@@ -115,11 +115,14 @@ final class AuthPageFixtures
      * (google, github, gitlab, linkedin, slack, microsoft, one custom, one SSO), and optionally the last sign-in method
      * (`social:github`, `passkey`, `magic_link`, `sso:okta`) and an error of one of the alternatives (disclosure open).
      *
+     * @param list<array<string, mixed>>|null $loginFields normalised `login_fields` (2.15.2: a password field under another
+     *                                                     name, as a host form type may build it); null = the defaults
+     *
      * @return array<string, mixed>
      */
-    public static function loginMethods(string $alternatives = 'collapsed', ?string $lastMethod = null, bool $open = false, bool $passwordToggle = false): array
+    public static function loginMethods(string $alternatives = 'collapsed', ?string $lastMethod = null, bool $open = false, bool $passwordToggle = false, ?array $loginFields = null): array
     {
-        $overrides = ['remember_me' => ['enabled' => true], 'login_fields' => FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email'), 'login' => ['alternatives' => $alternatives, 'last_method' => ['enabled' => true]]];
+        $overrides = ['remember_me' => ['enabled' => true], 'login_fields' => $loginFields ?? FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email'), 'login' => ['alternatives' => $alternatives, 'last_method' => ['enabled' => true]]];
         $profile   = self::profile($overrides);
         $factory   = self::formFactory($overrides, $passwordToggle);
         $form      = $factory->create(LoginFormType::class, null, ['action' => '/login', 'profile' => 'default']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Integration\Contract;
 
+use Nowo\AuthKitBundle\Config\FieldConfigNormalizer;
 use Nowo\AuthKitBundle\Mailer\AlwaysOutboundMailReadyChecker;
 use Nowo\AuthKitBundle\Tests\Support\AuthPageFixtures;
 use Nowo\AuthKitBundle\Twig\AuthKitUiExtension;
@@ -245,6 +246,20 @@ final class PageContractTest extends PageContractTestCase
         self::assertContains('toggle_password', AuthPageFixtures::loginMethods('inline', null, false, true)['login_form']['_password']->vars['block_prefixes']);
         self::assertCount(1, $toggle->filter('a[href="/reset-password"]'), 'PasswordToggle');
         self::assertCount(1, $toggle->filter('[data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a[href="/reset-password"]'), 'PasswordToggle: inline');
+
+        // A custom-named password field (no `_password` child): found by its type alone, PasswordToggle or Symfony.
+        foreach ([true, false] as $passwordToggle) {
+            $fields            = FieldConfigNormalizer::normalizeLoginFields(['identifier', 'password', 'remember_me'], 'email');
+            $fields[1]['name'] = 'secret';
+            $custom            = AuthPageFixtures::loginMethods('inline', null, false, $passwordToggle, $fields);
+            self::assertArrayNotHasKey('_password', $custom['login_form']->children);
+            self::assertContains($passwordToggle ? 'toggle_password' : 'password', $custom['login_form']['secret']->vars['block_prefixes']);
+            $customPage = new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', $custom))->html);
+            self::assertCount(1, $customPage->filter('a[href="/reset-password"]'));
+            $order = $customPage->filter('[data-nowo-ui-region="form"] input[name$="[secret]"], [data-nowo-ui-region="form"] [data-testid="auth-kit-forgot-password"] a, [data-nowo-ui-region="form"] input[type="checkbox"]')
+                ->each(static fn (Crawler $n): string => $n->nodeName() === 'a' ? 'forgot' : ((string) $n->attr('type') === 'checkbox' ? 'checkbox' : 'secret'));
+            self::assertSame(['secret', 'forgot', 'checkbox'], $order, $passwordToggle ? 'toggle_password' : 'password');
+        }
 
         // Placement footer as a render() variable: the link stays in the footer list.
         $variable = (new Crawler($this->renderPage(new PageFixture(self::VIEWS . 'login.html.twig', ['nowo_auth_kit_forgot_password_placement' => 'footer'] + AuthPageFixtures::loginMethods('inline')))->html))->filter('a[href="/reset-password"]');
