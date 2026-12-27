@@ -162,8 +162,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     once a minute (one plain read first; a write only when due). The writes never join the host's transaction: a
     connection of their own inside one and always on MySQL / MariaDB, never persistent and never the host's session.
     They wait at most 2 seconds for a row lock. An expired or revoked state stays until a success or a new secret; a
-    success clears a revocation only when the exchange started after it. `invalid_grant`, `invalid_request` and
-    `invalid_scope` concern the caller's code, not the credential, and are not recorded. Recording never makes a
+    success clears a revocation only when the exchange started after it. Only client-related
+    failures are recorded (`invalid_client`, `unauthorized_client`, the Entra application codes, 401, 429, 5xx and no
+    answer); anything else, such as `invalid_grant` or a provider's bad-code error, concerns the caller's request and
+    is not recorded. Recording never makes a
     sign-in fail. These writes are left out of the commit count of AuthKit's own conflict answer (other conflict
     responders still count them).
   - A replaced client secret clears the recorded outcome on the row in the same flush
@@ -183,8 +185,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- SAML responses carrying an inline key value are refused; certificates are always taken from the configured IdP
-  metadata.
+- SAML responses carrying an oversized inline RSA key value are refused before signature processing.
 
 ## [2.15.2] - 2026-12-25
 

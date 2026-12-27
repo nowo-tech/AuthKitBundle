@@ -268,8 +268,12 @@ credential reads and writes them, and a replaced client secret clears them.
   test's uncommitted rows (the credential a test just created is not found, nothing is recorded) and what it writes is
   not rolled back with the test. Set `nowo_auth_kit.health.enabled: false` in the test environment, or assert on the
   outcome only in tests that commit.
+- On MySQL / MariaDB each recorded social sign-in opens one short extra database connection (the outcome write's own,
+  closed right after); count it in `max_connections` and in a connection pooler's limits.
 - Replacing a credential's client secret (`setClientSecret()` with another value) clears the recorded outcome and the
-  revocation date. The expiry date is kept: set the new one with the new secret.
+  revocation date. The expiry date is kept: set the new one with the new secret. An exchange that started with the old
+  secret and fails after the change may still record that failure once; the next exchange with the new secret
+  overwrites it (self-healing).
 - A Microsoft Entra ID answer `AADSTS7000222` (secret expired) or `AADSTS7000112` (application disabled) dispatches
   `Nowo\CredentialHealthContract\CredentialRevokedEvent` once per transition.
 - `OAuth2Client` and `OidcClient` take an optional last constructor argument (`?SocialCredentialOutcomeRecorder

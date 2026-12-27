@@ -584,12 +584,12 @@ sign-in all count:
 | Entra `AADSTS7000222` (client secret expired) | `expired` + `CredentialRevokedEvent` | `AADSTS7000222` |
 | Entra `AADSTS7000112` (application disabled) | `revoked` + `CredentialRevokedEvent`, `revokedAt` | `AADSTS7000112` |
 | Entra `AADSTS7000215`, `invalid_client`, `unauthorized_client` | `auth` | the code |
-| `invalid_grant`, `invalid_request`, `invalid_scope` (a bad or used code, a wrong redirect URI or PKCE verifier: the caller's request, not the credential) | not recorded | |
+| `invalid_grant`, `invalid_request`, `invalid_scope` (a bad or used code, a wrong redirect URI or PKCE verifier: the caller's request, not the credential), GitHub `bad_verification_code`, Slack `invalid_code`, any other error, a 200 without a token | not recorded | |
 | Entra `AADSTS700016` (application not found) | `other` | `AADSTS700016` |
 | HTTP 429 | `quota` | |
 | HTTP 5xx, `server_error`, `temporarily_unavailable`, no answer (DNS, TLS, timeout) | `transport` (status class `none` without an answer) | |
 | Apple private key that cannot sign | `auth` | |
-| anything else (a bare HTTP 401 too) | `other` | an allow-listed RFC 6749 code only |
+| another HTTP 401 | `other` | an allow-listed RFC 6749 code only |
 
 Only the status code, the RFC 6749 `error` code and Entra's numeric `error_codes` are read; the description text is
 never stored or logged. A refused endpoint address (SSRF guard) is configuration, not the credential, and is not

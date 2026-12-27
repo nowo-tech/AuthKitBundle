@@ -277,33 +277,42 @@ final class SamlResponseValidatorTest extends TestCase
     }
 
     /**
-     * 2.16.0: a signature carrying an inline key value is refused before the library (certificates come from the
-     * provider's configuration only), with the generic signature refusal; on the Response and on the Assertion.
+     * 2.16.0: an inline RSA key value of normal size (some identity providers send it next to their certificate) is
+     * left alone: the certificate of the provider's configuration still decides.
      */
-    public function testAnInlineKeyValueIsRefused(): void
+    public function testANormalSizeInlineKeyValuePasses(): void
     {
-        foreach (['assertion', 'response'] as $sign) {
-            $builder       = $this->builder();
-            $builder->sign = $sign;
-            $document      = new DOMDocument();
-            $document->loadXML((string) base64_decode($builder->build(), true));
-            $xpath = new DOMXPath($document);
-            $xpath->registerNamespace('ds', Constants::NS_DS);
-            $nodes = $xpath->query('//ds:Signature/ds:KeyInfo');
-            self::assertInstanceOf(DOMNodeList::class, $nodes);
-            $keyInfo = $nodes->item(0);
-            self::assertInstanceOf(DOMElement::class, $keyInfo, $sign);
-            $keyValue = $document->createElementNS(Constants::NS_DS, 'ds:KeyValue');
-            $keyValue->appendChild($document->createElementNS(Constants::NS_DS, 'ds:RSAKeyValue'));
-            $keyInfo->appendChild($keyValue);
+        $builder       = $this->builder();
+        $builder->sign = 'response';
+        $response      = $this->withKeyValue($builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', 344), 'AQAB');
 
+        self::assertSame('subject-1', $this->validator()->validate(SamlProviders::acme(), $response, '_request-1', self::ACS, self::ENTITY, 60)->nameId);
+    }
+
+    /**
+     * 2.16.0: an oversized inline RSA key value is refused before the library, with the generic signature refusal:
+     * under a Response signature, an Assertion signature and the KeyInfo of an EncryptedAssertion.
+     */
+    public function testAnOversizedInlineKeyValueIsRefused(): void
+    {
+        $cases = [];
+        foreach (['response', 'assertion'] as $sign) {
+            $builder                               = $this->builder();
+            $builder->sign                         = $sign;
+            $cases[$sign . ' signature, modulus']  = [$builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', SamlResponseValidator::MAX_RSA_MODULUS_CHARS + 1), 'AQAB'];
+            $cases[$sign . ' signature, exponent'] = [$builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', 344), str_repeat('A', SamlResponseValidator::MAX_RSA_EXPONENT_CHARS + 1)];
+        }
+        $encrypted                        = $this->builder();
+        $encrypted->encryptForCertificate = SamlKeys::pair('sp')['cert'];
+        $cases['encrypted assertion']     = [$encrypted->build(), '//xenc:EncryptedData/ds:KeyInfo', str_repeat("AAAA\n", 351), 'AQAB'];
+
+        foreach ($cases as $name => [$response, $keyInfo, $modulus, $exponent]) {
             try {
-                (new SamlResponseValidator(new SamlSettingsFactory(), new MockClock()))
-                    ->validate(SamlProviders::acme(), base64_encode((string) $document->saveXML()), '_request-1', self::ACS, self::ENTITY, 60);
-                self::fail('An inline key value was accepted (' . $sign . ').');
+                $this->validator()->validate(SamlProviders::acme(), $this->withKeyValue($response, $keyInfo, $modulus, $exponent), '_request-1', self::ACS, self::ENTITY, 60);
+                self::fail('An oversized inline key value was accepted (' . $name . ').');
             } catch (SamlFailure $failure) {
-                self::assertSame(SamlFailure::SIGNATURE, $failure->reason);
-                self::assertSame('The SAMLResponse carries an inline key value.', $failure->getMessage());
+                self::assertSame(SamlFailure::SIGNATURE, $failure->reason, $name);
+                self::assertSame('The SAMLResponse carries an oversized inline RSA key value.', $failure->getMessage(), $name);
             }
         }
     }
@@ -319,6 +328,35 @@ final class SamlResponseValidatorTest extends TestCase
                 self::assertContains($failure->reason, [SamlFailure::MALFORMED, SamlFailure::SIGNATURE]);
             }
         }
+    }
+
+    private function validator(): SamlResponseValidator
+    {
+        return new SamlResponseValidator(new SamlSettingsFactory(), new MockClock());
+    }
+
+    /**
+     * The base64 response with a ds:KeyValue / ds:RSAKeyValue appended to the first KeyInfo the expression finds.
+     */
+    private function withKeyValue(string $response, string $keyInfoPath, string $modulus, string $exponent): string
+    {
+        $document = new DOMDocument();
+        $document->loadXML((string) base64_decode($response, true));
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('ds', Constants::NS_DS);
+        $xpath->registerNamespace('xenc', Constants::NS_XENC);
+        $nodes = $xpath->query($keyInfoPath);
+        self::assertInstanceOf(DOMNodeList::class, $nodes);
+        $keyInfo = $nodes->item(0);
+        self::assertInstanceOf(DOMElement::class, $keyInfo, $keyInfoPath);
+        $keyValue = $document->createElementNS(Constants::NS_DS, 'ds:KeyValue');
+        $rsa      = $document->createElementNS(Constants::NS_DS, 'ds:RSAKeyValue');
+        $rsa->appendChild($document->createElementNS(Constants::NS_DS, 'ds:Modulus', $modulus));
+        $rsa->appendChild($document->createElementNS(Constants::NS_DS, 'ds:Exponent', $exponent));
+        $keyValue->appendChild($rsa);
+        $keyInfo->appendChild($keyValue);
+
+        return base64_encode((string) $document->saveXML());
     }
 
     private function builder(): SamlResponseBuilder

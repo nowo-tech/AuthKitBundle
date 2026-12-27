@@ -127,7 +127,8 @@ jobs:
           coverage: ${{ matrix.php == '8.6' && 'none' || 'pcov' }}
           tools: composer:v2
 
-      - run: composer validate --strict
+      # composer validate --strict, minus the warning of the temporary onelogin/php-saml fork pin (commit reference).
+      - run: sh .scripts/validate-composer.sh
         if: env.HEAVY == 'true'
 
       # The nowo-tech packages this bundle requires cap PHP below 8.6 until their next releases: the PHP 8.6 cell

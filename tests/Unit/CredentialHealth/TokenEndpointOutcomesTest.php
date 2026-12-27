@@ -34,9 +34,7 @@ final class TokenEndpointOutcomesTest extends TestCase
         yield 'rate limited' => [429, ['error' => 'slow_down'], FailureCategory::Quota, '4xx', null];
         yield 'server error' => [503, [], FailureCategory::Transport, '5xx', null];
         yield 'temporarily unavailable' => [400, ['error' => 'temporarily_unavailable'], FailureCategory::Transport, '4xx', 'temporarily_unavailable'];
-        yield 'unknown code not kept' => [400, ['error' => 'the secret is hunter2'], FailureCategory::Other, '4xx', null];
-        yield 'no token on 200' => [200, ['token_type' => 'bearer'], FailureCategory::Other, '2xx', null];
-        yield 'impossible status' => [0, [], FailureCategory::Other, null, null];
+        yield 'unknown code on a 401 not kept' => [401, ['error' => 'the secret is hunter2'], FailureCategory::Other, '4xx', null];
         yield 'error_codes not int' => [400, ['error' => 'invalid_client', 'error_codes' => ['x'], 'error_description' => 7], FailureCategory::Auth, '4xx', 'invalid_client'];
     }
 
@@ -66,6 +64,13 @@ final class TokenEndpointOutcomesTest extends TestCase
         yield 'invalid_request (a bad PKCE verifier or redirect URI)' => [400, ['error' => 'invalid_request']];
         yield 'invalid_scope' => [400, ['error' => 'invalid_scope']];
         yield 'invalid_grant on a 401' => [401, ['error' => 'invalid_grant']];
+        yield 'GitHub bad_verification_code (200)' => [200, ['error' => 'bad_verification_code', 'error_description' => 'The code passed is incorrect or expired.']];
+        yield 'Slack invalid_code (200)' => [200, ['ok' => false, 'error' => 'invalid_code']];
+        yield 'an unknown error' => [400, ['error' => 'the secret is hunter2']];
+        yield 'an unknown Entra code' => [400, ['error' => 'access_denied', 'error_codes' => [50126]]];
+        yield 'no token on 200' => [200, ['token_type' => 'bearer']];
+        yield 'not JSON on a 400' => [400, []];
+        yield 'impossible status' => [0, []];
     }
 
     /**

@@ -21,11 +21,12 @@ use function reset;
  * - `AADSTS7000222` (the application's client secret expired) → expired;
  * - `AADSTS7000112` (the application was disabled) → revoked;
  * - `AADSTS7000215`, `invalid_client`, `unauthorized_client` → auth;
- * - `invalid_grant`, `invalid_request`, `invalid_scope` (the caller's code, redirect URI, PKCE verifier or scope: not the
- *   credential) → not recorded ({@see self::failure()} returns null), so an anonymous callback with a bad code never
- *   changes a credential's health;
  * - `AADSTS700016` (application not found) → other;
- * - 429 → quota; 5xx, `server_error`, `temporarily_unavailable` → transport; anything else (a bare 401 too) → other.
+ * - 429 → quota; 5xx, `server_error`, `temporarily_unavailable` → transport; another 401 → other;
+ * - anything else is about the caller's request, not the credential, and is not recorded ({@see self::failure()}
+ *   returns null): `invalid_grant`, `invalid_request`, `invalid_scope` (also on a 401), GitHub's
+ *   `bad_verification_code`, Slack's `invalid_code`, an unknown error, a 200 without a token. An anonymous callback
+ *   with a bad code never changes a credential's health.
  *
  * Stateless.
  *
@@ -64,9 +65,9 @@ final class TokenEndpointOutcomes
         $entra       = self::entraCode($data);
         $code        = $entra !== null && in_array($entra, SocialCredentialOutcome::CODES, true) ? $entra : $error;
 
-        if (in_array($entra, self::CLIENT_ENTRA_CODES, true)) {
-            // An Entra code about the application decides, whatever the RFC 6749 error says.
-        } elseif (in_array($error, self::CALLER_ERRORS, true)) {
+        $clientEntra = in_array($entra, self::CLIENT_ENTRA_CODES, true);
+        // An Entra code about the application decides, whatever the RFC 6749 error says; a caller error never counts.
+        if (!$clientEntra && in_array($error, self::CALLER_ERRORS, true)) {
             return null;
         }
 
@@ -78,8 +79,13 @@ final class TokenEndpointOutcomes
             $status === 429                                                                     => FailureCategory::Quota,
             $status >= 500, in_array($error, ['server_error', 'temporarily_unavailable'], true) => FailureCategory::Transport,
             in_array($error, ['invalid_client', 'unauthorized_client'], true)                   => FailureCategory::Auth,
-            default                                                                             => FailureCategory::Other,
+            $status === 401                                                                     => FailureCategory::Other,
+            // Not about the client (GitHub bad_verification_code, Slack invalid_code, an unknown error): not recorded.
+            default => null,
         };
+        if (!$category instanceof FailureCategory) {
+            return null;
+        }
 
         return SocialCredentialOutcome::failure($category, $statusClass, $code);
     }
