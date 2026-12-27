@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\DependencyInjection;
 
 use InvalidArgumentException;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
 use Nowo\AuthKitBundle\Enum\AuthEmbedMode;
 use Nowo\AuthKitBundle\Enum\MagicLoginMode;
 use Nowo\AuthKitBundle\Enum\PasswordResetDeliveryMode;
@@ -23,6 +24,7 @@ use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcOptions;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\PostLogoutRedirectUri;
 use Nowo\AuthKitBundle\SocialLogin\ProviderMarkResolver;
+use Nowo\CredentialHealthContract\CredentialHealthReport;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeDefinition;
@@ -521,6 +523,29 @@ final class Configuration implements ConfigurationInterface
                         ->scalarNode('subject_resolver')
                             ->info('Optional service id implementing InvitationPersonalDataSubjectResolverInterface (default: identifiers and e-mails of the user).')
                             ->defaultNull()
+                        ->end()
+                    ->end()
+                ->end()
+                ->arrayNode('health')
+                    ->info('2.16.0 (nowo-tech/credential-health-contract): AuthKit reports the health of its social / SSO credentials (expiry date, last token exchange outcome) to the host through a service tagged nowo.credential_health_reporter, and dispatches CredentialRevokedEvent when a provider says a secret expired or an application was withdrawn.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('enabled')
+                            ->info('Record the outcome of each token exchange on the credential and register the reporter (needs the AuthKit entities mapped). false: nothing is recorded or reported; the expiry date columns stay usable.')
+                            ->defaultTrue()
+                        ->end()
+                        ->scalarNode('manage_route')
+                            ->info('Host route name of the page where an administrator edits a social credential (the reports\' manageRoute; AuthKit ships no credential admin page). null: reports carry no route.')
+                            ->defaultNull()
+                            ->validate()
+                                ->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match(CredentialHealthReport::ROUTE_PATTERN, $v) !== 1))
+                                ->thenInvalid('health.manage_route must be a route name (letters, digits, "_", ".", ":", "-"), not a path or a URL.')
+                            ->end()
+                        ->end()
+                        ->enumNode('manage_route_parameter')
+                            ->info('The one parameter of manage_route: provider (the credential\'s provider slug) or id (its row id).')
+                            ->values(SocialCredentialHealthReporter::ROUTE_PARAMETERS)
+                            ->defaultValue('provider')
                         ->end()
                     ->end()
                 ->end()

@@ -3,6 +3,9 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+  - [Schema: eight nullable columns](#schema-eight-nullable-columns)
+  - [What changes at run time](#what-changes-at-run-time)
+  - [For the credential admin page (host)](#for-the-credential-admin-page-host)
 - [To 2.15.2](#to-2152)
 - [To 2.15.1](#to-2151)
 - [To 2.15.0](#to-2150)
@@ -209,6 +212,66 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+Planned as **2.16.0** (minor), from **2.15.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+Credential health ([USAGE.md](USAGE.md#credential-health-2160)). The bundle now requires
+`nowo-tech/credential-health-contract` `^0.1` (no runtime dependency of its own).
+
+### Schema: eight nullable columns
+
+`auth_kit_social_credential` gains `secret_expires_at`, `secret_expiry_source`, `last_success_at`, `last_failure_at`,
+`last_failure_category`, `last_failure_status_class`, `last_failure_code` and `revoked_at`, all nullable. Existing rows
+keep `NULL` (no expiry known, no outcome recorded yet); nothing to backfill.
+
+```bash
+php bin/console doctrine:migrations:diff   # then review and migrate
+```
+
+```sql
+-- MySQL / MariaDB
+ALTER TABLE auth_kit_social_credential ADD secret_expires_at DATETIME DEFAULT NULL, ADD secret_expiry_source VARCHAR(16) DEFAULT NULL, ADD last_success_at DATETIME DEFAULT NULL, ADD last_failure_at DATETIME DEFAULT NULL, ADD last_failure_category VARCHAR(16) DEFAULT NULL, ADD last_failure_status_class VARCHAR(8) DEFAULT NULL, ADD last_failure_code VARCHAR(64) DEFAULT NULL, ADD revoked_at DATETIME DEFAULT NULL;
+-- PostgreSQL
+ALTER TABLE auth_kit_social_credential ADD secret_expires_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD secret_expiry_source VARCHAR(16) DEFAULT NULL, ADD last_success_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD last_failure_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD last_failure_category VARCHAR(16) DEFAULT NULL, ADD last_failure_status_class VARCHAR(8) DEFAULT NULL, ADD last_failure_code VARCHAR(64) DEFAULT NULL, ADD revoked_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+-- SQLite (one column per statement)
+ALTER TABLE auth_kit_social_credential ADD COLUMN secret_expires_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN secret_expiry_source VARCHAR(16) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_success_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_category VARCHAR(16) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_status_class VARCHAR(8) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_code VARCHAR(64) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN revoked_at DATETIME DEFAULT NULL;
+```
+
+Use your table prefix (`doctrine.table_prefix`) when you set one. Migrate **before** switching traffic: with
+`health.enabled: true` (the default) every token exchange writes these columns.
+
+### What changes at run time
+
+- Every OAuth2 / OIDC token exchange records its outcome on the credential's row (one plain read; at most one UPDATE
+  per credential per minute while the outcome stays the same). Inside a host transaction the write goes through a
+  short-lived connection of its own (one more database connection for the length of that call), never through the
+  host's transaction. A failure to record is logged at warning level (channel `security`,
+  exception class only) and the sign-in goes on. Set `nowo_auth_kit.health.enabled: false` to record and report
+  nothing.
+- Replacing a credential's client secret (`setClientSecret()` with another value) clears the recorded outcome and the
+  revocation date. The expiry date is kept: set the new one with the new secret.
+- A Microsoft Entra ID answer `AADSTS7000222` (secret expired) or `AADSTS7000112` (application disabled) dispatches
+  `Nowo\CredentialHealthContract\CredentialRevokedEvent` once per transition.
+- `OAuth2Client` and `OidcClient` take an optional last constructor argument (`?SocialCredentialOutcomeRecorder
+  $outcomes`); a host that builds them itself keeps working and records nothing.
+
+### For the credential admin page (host)
+
+AuthKit ships no credential admin page. To let administrators type the expiry date, add
+`Form\SocialCredentialSecretExpiryType` to your credential edit form next to the client secret and call
+`$credential->setSecretExpiresAt($date)` on submit; keep the page's own access rule. Point the reports at that page
+with `health.manage_route` (and `health.manage_route_parameter: provider | id`).
 
 ## To 2.15.2
 

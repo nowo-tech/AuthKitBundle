@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Support\Oidc;
 
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\AppleClientSecret;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\IdTokenValidator;
@@ -33,7 +34,7 @@ final class OidcStack
     public readonly IdTokenValidator $validator;
     public readonly OidcClient $client;
 
-    public function __construct(callable $idp, public readonly OidcOptions $options = new OidcOptions())
+    public function __construct(callable $idp, public readonly OidcOptions $options = new OidcOptions(), ?SocialCredentialOutcomeRecorder $outcomes = null)
     {
         $this->httpClient = new MockHttpClient($idp);
         $this->cache      = new ArrayAdapter();
@@ -50,6 +51,7 @@ final class OidcStack
             $this->http,
             new OAuth2Client($this->httpClient, new ProviderEndpointCatalog()),
             new AppleClientSecret($this->clock),
+            $outcomes,
         );
         if ($idp instanceof FakeIdp) {
             $idp->now = $this->clock->now()->getTimestamp();

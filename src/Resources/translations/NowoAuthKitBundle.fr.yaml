@@ -503,3 +503,8 @@ phone_verification:
         sign_in_again: "Confirmez d’abord que c’est bien vous."
         reauth_throttled: "Trop de tentatives. Réessayez plus tard."
         reauth_invalid: "Mot de passe incorrect."
+social_credential:
+    secret_expires_at:
+        label: "Le secret client expire le"
+        help: "Facultatif. La date indiquée par le fournisseur pour ce secret (dans Microsoft Entra ID : Certificats et secrets, Expire). AuthKit la transmet à la page d’état des identifiants ; ce n’est pas le secret."
+        out_of_range: "Saisissez une date entre le 1er janvier 2000 et dans 10 ans."

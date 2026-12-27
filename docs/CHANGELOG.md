@@ -147,6 +147,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Credential health (nowo-tech/credential-health-contract ^0.1).** AuthKit reports the health of its social / SSO
+  credentials to the host and tells it at once when a provider says a secret expired. See
+  [USAGE.md](USAGE.md#credential-health-2160) and [UPGRADING.md](UPGRADING.md#unreleased).
+  - `SocialLoginCredential` gains an optional client secret expiry date (`setSecretExpiresAt()`, source typed or
+    provider) and the last token exchange outcome (last success, last failure with category, status class and an
+    allow-listed provider code, revocation date). Eight nullable columns on `auth_kit_social_credential`.
+  - `Form\SocialCredentialSecretExpiryType`: the optional "Client secret expires on" date field for the host's
+    credential edit form (between 2000-01-01 and 10 years ahead; labels in the 7 locales). It adds no access rule.
+  - Both token-exchange call sites (`OAuth2Client::exchangeCode()`, `OidcClient`) record their outcome through
+    `CredentialHealth\SocialCredentialOutcomeRecorder`: an outcome change is written at once, the same outcome at most
+    once a minute (one plain read first; a write only when due). The writes never join the host's transaction (a
+    connection of their own inside one), wait at most 2 seconds for a row lock on PostgreSQL, and a success clears a
+    revocation only when the exchange started after it. Recording never makes a sign-in fail.
+  - Microsoft Entra ID `AADSTS7000222` (secret expired) and `AADSTS7000112` (application disabled) dispatch
+    `CredentialRevokedEvent` once per transition, after the write, when an event dispatcher is available.
+  - `CredentialHealth\SocialCredentialHealthReporter` (kit `auth-kit`, keys `social.<provider>.<id>`, instance level,
+    tagged `nowo.credential_health_reporter`): one query per call, no outbound call, never a secret or the host-typed
+    label.
+  - Configuration `health.enabled` (default `true`), `health.manage_route` and `health.manage_route_parameter`.
+
 ## [2.15.2] - 2026-12-25
 
 ### Fixed

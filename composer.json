@@ -33,6 +33,7 @@
         "php": ">=8.2 <8.7",
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
         "doctrine/orm": "^3.7",
+        "nowo-tech/credential-health-contract": "^0.1",
         "nowo-tech/doctrine-encrypt-bundle": "^2.3",
         "nowo-tech/form-kit-bundle": "^2.14",
         "nowo-tech/migrations-kit-contracts": "^1.0",

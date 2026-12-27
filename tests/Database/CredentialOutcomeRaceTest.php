@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\AuthKitBundle\Tests\Database;
+
+use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
+use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
+use Nowo\AuthKitBundle\Tests\Database\Support\LoadDatabaseTestCase;
+use Nowo\CredentialHealthContract\CredentialSource;
+use Nowo\CredentialHealthContract\CredentialStatus;
+use Nowo\CredentialHealthContract\ExpirySource;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Clock\MockClock;
+
+use function fclose;
+use function iterator_to_array;
+use function json_decode;
+use function microtime;
+use function proc_close;
+use function proc_open;
+use function stream_get_contents;
+use function trim;
+
+use const JSON_THROW_ON_ERROR;
+use const PHP_BINARY;
+
+/**
+ * 2.16.0 (credential health), on MySQL 8.4 / MariaDB 11.4 / PostgreSQL 17: the outcome recorder (read, then
+ * conditional UPDATEs when due) and the reporter's one query on the real platforms; a transition another session made
+ * first (our UPDATE waits for its row lock, re-reads the committed row, moves nothing and dispatches nothing); and two
+ * workers inside host transactions (ZRB-H1 class).
+ */
+final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
+{
+    /** @var list<object> */
+    private array $events = [];
+
+    public function testOutcomesAndReportsOnThisPlatform(): void
+    {
+        $credential = $this->credential();
+        $clock      = new MockClock('2026-12-27 10:00:00');
+        $recorder   = $this->recorder($clock);
+
+        $recorder->record($credential, SocialCredentialOutcome::success());
+        $clock->modify('+30 seconds');
+        $recorder->record($credential, SocialCredentialOutcome::success());
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_success_at = '2026-12-27 10:00:00'"), 'throttled');
+
+        $clock->modify('+1 second');
+        $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+        $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+        self::assertCount(1, $this->events, 'once per transition');
+
+        $clock->modify('+1 second');
+        $recorder->record($credential, TokenEndpointOutcomes::failure(400, ['error_codes' => [7000112]]));
+        self::assertCount(2, $this->events);
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE revoked_at = '2026-12-27 10:00:32'"));
+
+        $reports = iterator_to_array((new SocialCredentialHealthReporter($this->registry(), $clock, 'admin_social_login_edit'))->report(), false);
+        self::assertCount(1, $reports);
+        self::assertSame(CredentialSource::Db, $reports[0]->source);
+        self::assertSame(CredentialStatus::Revoked, $reports[0]->status);
+        self::assertSame(ExpirySource::Typed, $reports[0]->expirySource);
+        self::assertSame('2027-03-01', $reports[0]->expiresAt?->format('Y-m-d'));
+        self::assertSame('2026-12-27 10:00:00', $reports[0]->lastSuccessAt?->format('Y-m-d H:i:s'));
+        self::assertSame('AADSTS7000112', $reports[0]->lastFailureCode);
+        self::assertSame(['provider' => 'microsoft'], $reports[0]->manageRouteParameters);
+    }
+
+    public function testATransitionAnotherSessionMadeFirstIsNotDispatchedAgain(): void
+    {
+        $credential = $this->credential();
+        $peer       = $this->otherSession();
+        self::assertSame('OK', $peer->execute('BEGIN'));
+        self::assertSame('OK', $peer->execute("UPDATE auth_kit_social_credential SET last_failure_at = '2026-12-27 10:00:00', last_failure_category = 'expired', last_failure_status_class = '4xx', last_failure_code = 'AADSTS7000222' WHERE id = " . (int) $credential->getId()));
+        $peer->send($this->sleepStatement(1.0));
+        $peer->send('COMMIT');
+
+        $started = microtime(true);
+        $this->recorder(new MockClock('2026-12-27 10:00:00'))->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+
+        self::assertGreaterThan(0.5, microtime(true) - $started, 'the UPDATE waited for the other session\'s row lock');
+        self::assertSame('OK', $peer->await());
+        self::assertSame('OK', $peer->await());
+        self::assertSame([], $this->events, 'the other session moved the row: no second event');
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"));
+        $this->assertHealthy();
+    }
+
+    /**
+     * Audit ZRB-H1 class: two workers, each inside a host transaction that has already written, record the same clear
+     * signal on the same credential. The outcome never joins the host transaction (a connection of its own, each
+     * statement auto-committed): neither waits for the other's row lock until its host commits, no deadlock rolls a
+     * host transaction back, both commit, and exactly one event is dispatched.
+     */
+    public function testTwoWorkersInsideHostTransactionsNeitherBlockNorDeadlock(): void
+    {
+        $credential = $this->credential();
+        $start      = microtime(true) + 3.0;
+        $processes  = [];
+        foreach ([1, 2] as $ballast) {
+            // Test-only helper processes; their output is read to the end below.
+            // @phpstan-ignore frankenphp.classic.noUnlimitedIoTimeout
+            $process = proc_open([PHP_BINARY, __DIR__ . '/Support/credential-outcome-writer.php', (string) $credential->getId(), (string) $ballast, (string) $start], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            $processes[] = [$process, $pipes];
+        }
+        $events = 0;
+        foreach ($processes as [$process, $pipes]) {
+            $out = (string) stream_get_contents($pipes[1]);
+            $err = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($process), $err . $out);
+            /** @var array{events: int, recordSeconds: float, committed: bool, error: ?string} $result */
+            $result = json_decode(trim($out), true, 512, JSON_THROW_ON_ERROR);
+            self::assertNull($result['error'], 'no deadlock, no lock wait timeout');
+            self::assertTrue($result['committed'], 'the host transaction committed');
+            self::assertLessThan(0.8, $result['recordSeconds'], 'the outcome never waited for the other host transaction');
+            $events += $result['events'];
+        }
+
+        self::assertSame(1, $events, 'one event for the one transition');
+        self::assertSame(2, $this->rows('SELECT COUNT(*) FROM load_ballast'), 'both host writes committed');
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"));
+    }
+
+    private function credential(): SocialLoginCredential
+    {
+        $credential = (new SocialLoginCredential())
+            ->setProvider('microsoft')
+            ->setLabel('Microsoft')
+            ->setClientId('00000000-0000-0000-0000-0000cafe1a2b')
+            ->setClientSecret('not-a-real-secret')
+            ->setSecretExpiresAt(new DateTimeImmutable('2027-03-01 00:00:00'));
+        $this->em->persist($credential);
+        $this->em->flush();
+
+        return $credential;
+    }
+
+    private function recorder(MockClock $clock): SocialCredentialOutcomeRecorder
+    {
+        $events = &$this->events;
+
+        return new SocialCredentialOutcomeRecorder($this->registry(), $clock, new class($events) implements EventDispatcherInterface {
+            /** @param list<object> $events */
+            public function __construct(private array &$events)
+            {
+            }
+
+            public function dispatch(object $event): object
+            {
+                $this->events[] = $event;
+
+                return $event;
+            }
+        });
+    }
+
+    private function registry(): ManagerRegistry
+    {
+        return $this->get('doctrine', ManagerRegistry::class);
+    }
+}

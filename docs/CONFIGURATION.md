@@ -39,6 +39,7 @@
 - [Flash messages](#flash-messages)
 - [Rate-limit counters (attempt_limiter)](#rate-limit-counters-attempt_limiter)
 - [Personal data (personal_data)](#personal-data-personal_data)
+- [Credential health (health)](#credential-health-health)
 - [Post-login target and expired-session 401](#post-login-target-and-expired-session-401)
 - [Identifier normaliser (identifier_normalizer)](#identifier-normaliser-identifier_normalizer)
 - [Admin CLI (create-admin)](#admin-cli-create-admin)
@@ -1135,6 +1136,28 @@ nowo_auth_kit:
   `auth_kit_account_switcher`) are not affected.
 - `subject_resolver`: the service that lists the invitation subjects (identifiers and e-mails) of a user for the
   UserKit eraser and export section. Default: `DefaultInvitationPersonalDataSubjectResolver`.
+
+## Credential health (health)
+
+Since 2.16.0 (nowo-tech/credential-health-contract). AuthKit records the outcome of each social token exchange on the
+credential and reports every enabled social / SSO credential to the host (see
+[USAGE](USAGE.md#credential-health-2160)):
+
+```yaml
+nowo_auth_kit:
+    health:
+        enabled: true                    # default
+        manage_route: ~                  # e.g. admin_social_login_edit (your credential edit page)
+        manage_route_parameter: provider # provider (the slug) | id (the row id)
+```
+
+- `enabled`: with the AuthKit entities mapped, registers `SocialCredentialOutcomeRecorder` (wired into `OAuth2Client`
+  and `OidcClient`) and `SocialCredentialHealthReporter`, autoconfigured with the tag `nowo.credential_health_reporter`.
+  `false`: nothing is recorded, reported or dispatched; the expiry date columns and the form field stay usable.
+- `manage_route`: the route **name** of the host page where an administrator edits a credential; reports carry it as
+  `manageRoute`. AuthKit has no credential admin page of its own. A path or URL is refused at build time.
+- `manage_route_parameter`: the one parameter the reports pass to `manage_route`: the credential's provider slug
+  (`provider`) or its integer row id (`id`).
 
 ## Post-login target and expired-session 401
 

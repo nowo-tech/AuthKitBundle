@@ -503,3 +503,8 @@ phone_verification:
         sign_in_again: "Bevestig eerst dat jij het bent."
         reauth_throttled: "Te veel pogingen. Probeer het later opnieuw."
         reauth_invalid: "Onjuist wachtwoord."
+social_credential:
+    secret_expires_at:
+        label: "Clientgeheim verloopt op"
+        help: "Optioneel. De datum die de provider voor dit geheim opgeeft (bij Microsoft Entra ID: Certificaten en geheimen, Verloopt). AuthKit meldt die aan de pagina met de status van de inloggegevens; het is niet het geheim."
+        out_of_range: "Vul een datum in tussen 1 januari 2000 en over 10 jaar."
