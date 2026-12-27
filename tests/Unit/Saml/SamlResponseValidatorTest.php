@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Unit\Saml;
 
+use DOMDocument;
+use DOMElement;
+use DOMNodeList;
+use DOMXPath;
 use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Saml\SamlAssertion;
 use Nowo\AuthKitBundle\Saml\SamlFailure;
@@ -19,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
 use Symfony\Component\Clock\MockClock;
 
+use function base64_decode;
 use function base64_encode;
 use function str_repeat;
 
@@ -266,6 +271,38 @@ final class SamlResponseValidatorTest extends TestCase
         self::assertNull($assertion->nameIdFormat);
         self::assertSame([], $assertion->attributes);
         self::assertSame([], $assertion->authnContextClassRefs);
+    }
+
+    /**
+     * 2.16.0: a signature carrying an inline key value is refused before the library (certificates come from the
+     * provider's configuration only), with the generic signature refusal; on the Response and on the Assertion.
+     */
+    public function testAnInlineKeyValueIsRefused(): void
+    {
+        foreach (['assertion', 'response'] as $sign) {
+            $builder       = $this->builder();
+            $builder->sign = $sign;
+            $document      = new DOMDocument();
+            $document->loadXML((string) base64_decode($builder->build(), true));
+            $xpath = new DOMXPath($document);
+            $xpath->registerNamespace('ds', Constants::NS_DS);
+            $nodes = $xpath->query('//ds:Signature/ds:KeyInfo');
+            self::assertInstanceOf(DOMNodeList::class, $nodes);
+            $keyInfo = $nodes->item(0);
+            self::assertInstanceOf(DOMElement::class, $keyInfo, $sign);
+            $keyValue = $document->createElementNS(Constants::NS_DS, 'ds:KeyValue');
+            $keyValue->appendChild($document->createElementNS(Constants::NS_DS, 'ds:RSAKeyValue'));
+            $keyInfo->appendChild($keyValue);
+
+            try {
+                (new SamlResponseValidator(new SamlSettingsFactory(), new MockClock()))
+                    ->validate(SamlProviders::acme(), base64_encode((string) $document->saveXML()), '_request-1', self::ACS, self::ENTITY, 60);
+                self::fail('An inline key value was accepted (' . $sign . ').');
+            } catch (SamlFailure $failure) {
+                self::assertSame(SamlFailure::SIGNATURE, $failure->reason);
+                self::assertSame('The SAMLResponse carries an inline key value.', $failure->getMessage());
+            }
+        }
     }
 
     public function testGarbageIsMalformed(): void

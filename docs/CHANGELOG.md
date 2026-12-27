@@ -176,6 +176,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     label.
   - Configuration `health.enabled` (default `true`), `health.manage_route` and `health.manage_route_parameter`.
 
+### Security
+
+- SAML responses carrying an inline key value are refused; certificates are always taken from the configured IdP
+  metadata.
+
 ## [2.15.2] - 2026-12-25
 
 ### Fixed
