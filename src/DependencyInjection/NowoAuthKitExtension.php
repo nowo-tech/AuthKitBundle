@@ -11,6 +11,9 @@ use Nowo\AuthKitBundle\Command\PurgeInvitationsCommand;
 use Nowo\AuthKitBundle\Config\FieldConfigNormalizer;
 use Nowo\AuthKitBundle\Config\RememberMeConfigResolver;
 use Nowo\AuthKitBundle\Controller\InvitationAcceptController;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\AuthKitPortsPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\AvailabilityCheckersPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\ConflictResponsePass;
@@ -91,7 +94,9 @@ use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\Settings\AuthKitSettingsSection;
 use Nowo\AuthKitBundle\Settings\ConfiguredAuthKitConfigProvider;
 use Nowo\AuthKitBundle\Settings\InstanceSettingsAuthKitConfigProvider;
+use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\JwksProvider;
+use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcClient;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcDiscovery;
 use Nowo\AuthKitBundle\SocialLogin\SocialAccountLinker;
 use Nowo\AuthKitBundle\SocialLogin\SocialCallbackStepInterface;
@@ -104,11 +109,13 @@ use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataEraser;
 use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataExportProvider;
 use Nowo\AuthKitBundle\Webauthn\WebauthnErasure;
 use Nowo\AuthKitBundle\Webauthn\WebauthnStore;
+use Nowo\CredentialHealthContract\CredentialHealthReporterInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\UserKitBundle\PersonalData\PersonalDataEraserInterface;
 use Nowo\UserKitBundle\PersonalData\PersonalDataExportProviderInterface;
 use Nowo\UserKitBundle\Sessions\Event\UserSessionsRevokedEvent;
 use OneLogin\Saml2\Auth;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\BoundArgument;
@@ -385,6 +392,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
         $this->registerQrLoginApproval($container, $profiles);
         $this->registerPersonalDataPorts($container, $config['personal_data']);
         $this->registerPersonalDataErasers($container, $registerMapping, $config['personal_data']['enabled'] === true);
+        $this->registerCredentialHealth($container, $config['health'], $registerMapping);
         $container->registerForAutoconfiguration(SocialCallbackStepInterface::class)->addTag('nowo_auth_kit.social_callback_handler');
         // 2.7.0: the host's answer to a test sign-in (SocialLoginTestStart).
         $container->registerForAutoconfiguration(SocialLoginTestHandlerInterface::class)->addTag(SocialLoginTestHandlerInterface::TAG);
@@ -542,11 +550,63 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
             DoctrineInvitationPersonalData::class            => ['$doctrine' => $registry],
             DoctrineSocialAccountPersonalDataExporter::class => ['$doctrine' => $registry],
             SocialAccountPersonalDataEraser::class           => ['$doctrine' => $registry],
+            SocialCredentialOutcomeRecorder::class           => ['$doctrine' => $registry],
+            SocialCredentialHealthReporter::class            => ['$doctrine' => $registry],
             SocialAccountLinker::class                       => ['$privateEntityManager' => $entityManager],
             InvitationAcceptor::class                        => ['$privateEntityManager' => $entityManager],
         ];
         foreach ($container->getDefinitions() as $id => $definition) {
             $this->usePrivateEntityManager($definition, $arguments, $id);
+        }
+    }
+
+    /**
+     * 2.16.0 (nowo-tech/credential-health-contract): with `health.enabled` (default) and the AuthKit entities mapped, the
+     * token exchanges record their outcome on the credential ({@see SocialCredentialOutcomeRecorder}, also the
+     * dispatcher of CredentialRevokedEvent) and {@see SocialCredentialHealthReporter} is tagged
+     * `nowo.credential_health_reporter` for the host's collector. Otherwise nothing is registered.
+     *
+     * @param array{enabled: bool, manage_route: string|null, manage_route_parameter: string|null} $health
+     */
+    private function registerCredentialHealth(ContainerBuilder $container, array $health, bool $registerMapping): void
+    {
+        if (!$registerMapping) {
+            return;
+        }
+        // A replaced client secret clears the recorded health columns, also with health off (they may hold values from
+        // when it was on).
+        $container->register(SocialCredentialSecretChangeListener::class, SocialCredentialSecretChangeListener::class)
+            ->addTag('doctrine.event_listener', ['event' => 'postPersist'])
+            ->addTag('doctrine.event_listener', ['event' => 'postUpdate']);
+        if ($health['enabled'] !== true) {
+            return;
+        }
+        $clock = new Reference(ClockInterface::class, ContainerInterface::NULL_ON_INVALID_REFERENCE);
+        $container->register(SocialCredentialOutcomeRecorder::class, SocialCredentialOutcomeRecorder::class)
+            ->setArguments([
+                '$doctrine'   => new Reference('doctrine'),
+                '$clock'      => $clock,
+                '$dispatcher' => new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                '$logger'     => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                // The outcome write never turns a later conflict answer into CONFLICT_002 (see the recorder).
+                '$ledger'   => new Reference(ConflictResponsePass::LEDGER, ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                '$requests' => new Reference('request_stack', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ])
+            ->addTag('monolog.logger', ['channel' => 'security']);
+        $container->registerForAutoconfiguration(CredentialHealthReporterInterface::class)->addTag(CredentialHealthReporterInterface::TAG);
+        $container->register(SocialCredentialHealthReporter::class, SocialCredentialHealthReporter::class)
+            ->setArguments([
+                '$doctrine'             => new Reference('doctrine'),
+                '$clock'                => $clock,
+                '$manageRoute'          => $health['manage_route'],
+                '$manageRouteParameter' => $health['manage_route_parameter'],
+            ])
+            ->setAutoconfigured(true)
+            ->setPublic(true);
+        foreach ([OAuth2Client::class, OidcClient::class] as $client) {
+            if ($container->hasDefinition($client)) {
+                $container->getDefinition($client)->setArgument('$outcomes', new Reference(SocialCredentialOutcomeRecorder::class));
+            }
         }
     }
 

@@ -8,6 +8,7 @@ use Nowo\AuthKitBundle\Saml\SamlFailure;
 use Nowo\AuthKitBundle\Saml\SamlRequestStore;
 use Nowo\AuthKitBundle\Security\AuthKitAttemptLimiter;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use RuntimeException;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlRequestStore::class)]
 #[CoversClass(SamlFailure::class)]
 final class SamlRequestStoreTest extends TestCase

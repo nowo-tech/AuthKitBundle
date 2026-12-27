@@ -8,10 +8,14 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use InvalidArgumentException;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\Doctrine\EncryptedFieldWrite;
 use Nowo\AuthKitBundle\Repository\SocialLoginCredentialRepository;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcCredentialRules;
+use Nowo\CredentialHealthContract\ExpirySource;
+use Nowo\CredentialHealthContract\FailureCategory;
 use Nowo\DoctrineEncryptBundle\Configuration\Encrypted;
 
 use function array_unique;
@@ -53,6 +57,12 @@ class SocialLoginCredential
     public const MFA_ACCEPTED_AMR_MAX_COUNT = 16;
 
     public const MFA_ACCEPTED_AMR_MAX_LENGTH = 64;
+
+    /** 2.16.0: earliest secret expiry date accepted (an older one is a typing mistake). */
+    public const SECRET_EXPIRES_MIN = '2000-01-01 00:00:00';
+
+    /** 2.16.0: latest secret expiry date accepted, relative to now (a provider secret or certificate lasts less). */
+    public const SECRET_EXPIRES_MAX = '+10 years';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -171,6 +181,51 @@ class SocialLoginCredential
     #[ORM\Column(name: 'rp_initiated_logout', type: Types::BOOLEAN, nullable: true)]
     private ?bool $rpInitiatedLogout = null;
 
+    /**
+     * 2.16.0 (credential health): when the client secret stops working and a person must renew it; null = unknown or
+     * never. Not the secret, nothing derived from it.
+     */
+    #[ORM\Column(name: 'secret_expires_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $secretExpiresAt = null;
+
+    /** 2.16.0: who knows {@see self::$secretExpiresAt} (an {@see ExpirySource} value); null when it is null. */
+    #[ORM\Column(name: 'secret_expiry_source', type: Types::STRING, length: 16, nullable: true)]
+    private ?string $secretExpirySource = null;
+
+    /**
+     * 2.16.0: last token exchange that proved the credential works. Written by
+     * {@see SocialCredentialOutcomeRecorder} with a conditional UPDATE (the
+     * entity only reads it: a flush never writes these columns unless a setter of this class changed them).
+     */
+    #[ORM\Column(name: 'last_success_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $lastSuccessAt = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /** 2.16.0: last token exchange that failed because of the credential (or the transport). */
+    #[ORM\Column(name: 'last_failure_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $lastFailureAt = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /** 2.16.0: a {@see FailureCategory} value; set with {@see self::$lastFailureAt}. */
+    #[ORM\Column(name: 'last_failure_category', type: Types::STRING, length: 16, nullable: true)]
+    private ?string $lastFailureCategory = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /** 2.16.0: `4xx`, `5xx` or `none` (no answer). */
+    #[ORM\Column(name: 'last_failure_status_class', type: Types::STRING, length: 8, nullable: true)]
+    private ?string $lastFailureStatusClass = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /** 2.16.0: provider machine code from the bundle's allow-list (`invalid_client`, `AADSTS7000222`), never a message. */
+    #[ORM\Column(name: 'last_failure_code', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $lastFailureCode = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /** 2.16.0: when the provider said the credential was withdrawn; cleared when the secret is replaced. */
+    #[ORM\Column(name: 'revoked_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $revokedAt = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
+
+    /**
+     * 2.16.0: set by a real change of the client secret, taken by {@see SocialCredentialSecretChangeListener}
+     * after the flush wrote it (not mapped).
+     */
+    private bool $secretReplaced = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -246,10 +301,40 @@ class SocialLoginCredential
         // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
         $this->clientSecret = $clientSecret;
         if ($changed) {
+            // 2.16.0: the recorded outcome and a revocation describe the previous value: a new value starts clean
+            // (the next token exchange records it). The typed expiry date is kept: set it with the new value.
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->lastSuccessAt = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->lastFailureAt = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->lastFailureCategory = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->lastFailureStatusClass = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->lastFailureCode = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->revokedAt = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->secretReplaced = true;
             $this->touch();
         }
 
         return $this;
+    }
+
+    /**
+     * Whether the client secret was replaced since the last call (2.16.0, credential health), and resets it.
+     *
+     * @internal
+     */
+    public function takeSecretReplaced(): bool
+    {
+        $replaced = $this->secretReplaced;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->secretReplaced = false;
+
+        return $replaced;
     }
 
     public function isEnabled(): bool
@@ -567,6 +652,91 @@ class SocialLoginCredential
         $this->touch();
 
         return $this;
+    }
+
+    /**
+     * 2.16.0: when the client secret stops working (null = unknown or never).
+     */
+    public function getSecretExpiresAt(): ?DateTimeImmutable
+    {
+        return $this->secretExpiresAt;
+    }
+
+    /**
+     * 2.16.0: who knows the expiry date; null without one, or for a value written outside the setter that is not an
+     * {@see ExpirySource} (then the date is not trusted either: {@see self::getSecretExpiresAt()} stays as stored).
+     */
+    public function getSecretExpirySource(): ?ExpirySource
+    {
+        return !$this->secretExpiresAt instanceof DateTimeImmutable || $this->secretExpirySource === null ? null : ExpirySource::tryFrom($this->secretExpirySource);
+    }
+
+    /**
+     * 2.16.0: sets (or clears, with null) the date the client secret expires. An administrator's form types it
+     * ({@see ExpirySource::Typed}, the default); a host that reads it from the provider passes {@see ExpirySource::Provider}.
+     *
+     * @throws InvalidArgumentException when the date is before 2000-01-01 or more than 10 years ahead (fixed message)
+     */
+    public function setSecretExpiresAt(?DateTimeImmutable $expiresAt, ExpirySource $source = ExpirySource::Typed): self
+    {
+        if ($expiresAt instanceof DateTimeImmutable && !self::secretExpiryInRange($expiresAt, new DateTimeImmutable())) {
+            throw new InvalidArgumentException('The secret expiry date must be between 2000-01-01 and 10 years from now.');
+        }
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->secretExpiresAt = $expiresAt;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->secretExpirySource = $expiresAt instanceof DateTimeImmutable ? $source->value : null;
+        $this->touch();
+
+        return $this;
+    }
+
+    /**
+     * 2.16.0: whether a secret expiry date is accepted ({@see self::SECRET_EXPIRES_MIN} to now + {@see self::SECRET_EXPIRES_MAX}).
+     */
+    public static function secretExpiryInRange(DateTimeImmutable $expiresAt, DateTimeImmutable $now): bool
+    {
+        return $expiresAt >= new DateTimeImmutable(self::SECRET_EXPIRES_MIN) && $expiresAt <= $now->modify(self::SECRET_EXPIRES_MAX);
+    }
+
+    /** 2.16.0: last token exchange that proved the credential works. */
+    public function getLastSuccessAt(): ?DateTimeImmutable
+    {
+        return $this->lastSuccessAt;
+    }
+
+    /** 2.16.0: last token exchange that failed because of the credential or the transport. */
+    public function getLastFailureAt(): ?DateTimeImmutable
+    {
+        return $this->lastFailureAt;
+    }
+
+    /** 2.16.0: why the last failure happened; an unknown stored value reads as {@see FailureCategory::Other}. */
+    public function getLastFailureCategory(): ?FailureCategory
+    {
+        if (!$this->lastFailureAt instanceof DateTimeImmutable || $this->lastFailureCategory === null) {
+            return null;
+        }
+
+        return FailureCategory::tryFrom($this->lastFailureCategory) ?? FailureCategory::Other;
+    }
+
+    /** 2.16.0: `4xx`, `5xx` or `none` of the last failure. */
+    public function getLastFailureStatusClass(): ?string
+    {
+        return $this->lastFailureStatusClass;
+    }
+
+    /** 2.16.0: allow-listed provider code of the last failure. */
+    public function getLastFailureCode(): ?string
+    {
+        return $this->lastFailureCode;
+    }
+
+    /** 2.16.0: when the provider said the credential was withdrawn. */
+    public function getRevokedAt(): ?DateTimeImmutable
+    {
+        return $this->revokedAt;
     }
 
     public function getCreatedAt(): DateTimeImmutable

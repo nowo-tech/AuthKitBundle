@@ -10,6 +10,7 @@ This project follows the [Contributor Covenant Code of Conduct](../CODE_OF_CONDU
 
 - [Code of Conduct](#code-of-conduct)
 - [Development setup](#development-setup)
+  - [onelogin/php-saml fork (temporary)](#oneloginphp-saml-fork-temporary)
 - [Quality gates](#quality-gates)
 - [Standards](#standards)
 - [Pull requests](#pull-requests)
@@ -25,6 +26,17 @@ make install
 make setup-hooks   # CS-check, tests, and commit-msg (REQ-GIT-001)
 make qa
 ```
+
+### onelogin/php-saml fork (temporary)
+
+The SAML tests run on `onelogin/php-saml` from the nowo-tech fork (`dev-xmlseclibs-5#93c646c74eda726236382207c5f19c463237769f as 4.6.1`, pinned to a commit, a VCS repository in
+`composer.json` `require-dev`), which uses `robrichards/xmlseclibs` 5.0.3: every onelogin release still requires the
+4.0.x line, which carries security advisories. The fork needs PHP 8.3, so the PHP 8.2 CI cell installs without it and
+the SAML tests skip there (`#[RequiresPhp('>= 8.3')]`); the 100% coverage gate runs on PHP 8.3. This is development
+only: the package's public `suggest` / `conflict` for `onelogin/php-saml` are unchanged. Remove the repository and go
+back to a onelogin release as soon as onelogin ships xmlseclibs-5 support. The commit pin makes `composer validate
+--strict` warn, so CI and `make validate` run `.scripts/validate-composer.sh` (strict, minus that one warning) until
+then.
 
 ## Quality gates
 

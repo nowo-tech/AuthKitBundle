@@ -127,7 +127,8 @@ jobs:
           coverage: ${{ matrix.php == '8.6' && 'none' || 'pcov' }}
           tools: composer:v2
 
-      - run: composer validate --strict
+      # composer validate --strict, minus the warning of the temporary onelogin/php-saml fork pin (commit reference).
+      - run: sh .scripts/validate-composer.sh
         if: env.HEAVY == 'true'
 
       # The nowo-tech packages this bundle requires cap PHP below 8.6 until their next releases: the PHP 8.6 cell
@@ -141,6 +142,9 @@ jobs:
         run: |
           # REQ-SF-002: pin every symfony/* package of composer.json to the cell's minor, so a "7.4" cell
           # cannot float to 8.x through caret ranges.
+          # onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3, PHP >= 8.3) until onelogin ships
+          # xmlseclibs-5 support: the PHP 8.2 cell installs without it and skips the SAML tests (RequiresPhp).
+          if [ '${{ matrix.php }}' = '8.2' ]; then composer remove --dev onelogin/php-saml --no-update --no-interaction; fi
           CONSTRAINT='${{ matrix.symfony }}.*'
           PACKAGES=$(jq -r --arg c "$CONSTRAINT" '(.require + ."require-dev") | keys[] | select(startswith("symfony/") and (startswith("symfony/polyfill-") | not)) | . + ":" + $c' composer.json)
           composer require $PACKAGES --no-interaction --no-update
@@ -159,7 +163,8 @@ jobs:
         if: env.HEAVY == 'true'
 
       - name: Validate 100% coverage
-        if: env.HEAVY == 'true' && matrix.php == '8.2' && matrix.symfony == '7.4'
+        # PHP 8.3: the lowest cell with onelogin/php-saml (the SAML code needs it for coverage).
+        if: env.HEAVY == 'true' && matrix.php == '8.3' && matrix.symfony == '7.4'
         run: |
           composer test-coverage
           php scripts/check-coverage.php coverage.xml --min-percent=100
@@ -317,6 +322,14 @@ jobs:
         env:
           AUTH_KIT_LOAD_DATABASE_URL: ${{ matrix.url }}
         run: vendor/bin/phpunit --no-coverage --fail-on-skipped tests/Database
+
+      - name: Credential health writes on a persistent connection (audit ZRC-H1)
+        if: env.HEAVY == 'true'
+        timeout-minutes: 5
+        env:
+          AUTH_KIT_LOAD_DATABASE_URL: ${{ matrix.url }}
+          AUTH_KIT_LOAD_DATABASE_PERSISTENT: '1'
+        run: vendor/bin/phpunit --no-coverage --fail-on-skipped tests/Database/CredentialOutcomeRaceTest.php
 
       - name: Identity / access-key column collations (REQ-SEC-006)
         if: env.HEAVY == 'true'

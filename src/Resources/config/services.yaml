@@ -8,6 +8,8 @@ services:
         resource: '../../'
         exclude:
             - '../../DependencyInjection/'
+            # 2.16.0: registered by NowoAuthKitExtension with health.enabled (and the AuthKit entities mapped).
+            - '../../CredentialHealth/'
             # 1.46.0: registered by NowoAuthKitExtension only with the AuthKit entities mapped (2.0: always the private manager).
             - '../../Doctrine/AuthKitEntityManager.php'
             - '../../Doctrine/AuthKitManagerRegistry.php'

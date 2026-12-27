@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Unit\Saml;
 
+use DOMDocument;
+use DOMElement;
+use DOMNodeList;
+use DOMXPath;
 use Nowo\AuthKitBundle\Entity\SamlProvider;
 use Nowo\AuthKitBundle\Saml\SamlAssertion;
 use Nowo\AuthKitBundle\Saml\SamlFailure;
@@ -15,16 +19,20 @@ use Nowo\AuthKitBundle\Tests\Support\Saml\SamlResponseBuilder;
 use OneLogin\Saml2\Constants;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
 use Symfony\Component\Clock\MockClock;
 
+use function base64_decode;
 use function base64_encode;
 use function str_repeat;
 
 /**
  * 2.10.0: every check of a SAML response against fixtures signed at test time with throwaway keys.
  */
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlResponseValidator::class)]
 #[CoversClass(SamlSettingsFactory::class)]
 final class SamlResponseValidatorTest extends TestCase
@@ -268,6 +276,47 @@ final class SamlResponseValidatorTest extends TestCase
         self::assertSame([], $assertion->authnContextClassRefs);
     }
 
+    /**
+     * 2.16.0: an inline RSA key value of normal size (some identity providers send it next to their certificate) is
+     * left alone: the certificate of the provider's configuration still decides.
+     */
+    public function testANormalSizeInlineKeyValuePasses(): void
+    {
+        $builder       = $this->builder();
+        $builder->sign = 'response';
+        $response      = $this->withKeyValue($builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', 344), 'AQAB');
+
+        self::assertSame('subject-1', $this->validator()->validate(SamlProviders::acme(), $response, '_request-1', self::ACS, self::ENTITY, 60)->nameId);
+    }
+
+    /**
+     * 2.16.0: an oversized inline RSA key value is refused before the library, with the generic signature refusal:
+     * under a Response signature, an Assertion signature and the KeyInfo of an EncryptedAssertion.
+     */
+    public function testAnOversizedInlineKeyValueIsRefused(): void
+    {
+        $cases = [];
+        foreach (['response', 'assertion'] as $sign) {
+            $builder                               = $this->builder();
+            $builder->sign                         = $sign;
+            $cases[$sign . ' signature, modulus']  = [$builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', SamlResponseValidator::MAX_RSA_MODULUS_CHARS + 1), 'AQAB'];
+            $cases[$sign . ' signature, exponent'] = [$builder->build(), '//ds:Signature/ds:KeyInfo', str_repeat('A', 344), str_repeat('A', SamlResponseValidator::MAX_RSA_EXPONENT_CHARS + 1)];
+        }
+        $encrypted                        = $this->builder();
+        $encrypted->encryptForCertificate = SamlKeys::pair('sp')['cert'];
+        $cases['encrypted assertion']     = [$encrypted->build(), '//xenc:EncryptedData/ds:KeyInfo', str_repeat("AAAA\n", 351), 'AQAB'];
+
+        foreach ($cases as $name => [$response, $keyInfo, $modulus, $exponent]) {
+            try {
+                $this->validator()->validate(SamlProviders::acme(), $this->withKeyValue($response, $keyInfo, $modulus, $exponent), '_request-1', self::ACS, self::ENTITY, 60);
+                self::fail('An oversized inline key value was accepted (' . $name . ').');
+            } catch (SamlFailure $failure) {
+                self::assertSame(SamlFailure::SIGNATURE, $failure->reason, $name);
+                self::assertSame('The SAMLResponse carries an oversized inline RSA key value.', $failure->getMessage(), $name);
+            }
+        }
+    }
+
     public function testGarbageIsMalformed(): void
     {
         $validator = new SamlResponseValidator(new SamlSettingsFactory(), new MockClock());
@@ -279,6 +328,35 @@ final class SamlResponseValidatorTest extends TestCase
                 self::assertContains($failure->reason, [SamlFailure::MALFORMED, SamlFailure::SIGNATURE]);
             }
         }
+    }
+
+    private function validator(): SamlResponseValidator
+    {
+        return new SamlResponseValidator(new SamlSettingsFactory(), new MockClock());
+    }
+
+    /**
+     * The base64 response with a ds:KeyValue / ds:RSAKeyValue appended to the first KeyInfo the expression finds.
+     */
+    private function withKeyValue(string $response, string $keyInfoPath, string $modulus, string $exponent): string
+    {
+        $document = new DOMDocument();
+        $document->loadXML((string) base64_decode($response, true));
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('ds', Constants::NS_DS);
+        $xpath->registerNamespace('xenc', Constants::NS_XENC);
+        $nodes = $xpath->query($keyInfoPath);
+        self::assertInstanceOf(DOMNodeList::class, $nodes);
+        $keyInfo = $nodes->item(0);
+        self::assertInstanceOf(DOMElement::class, $keyInfo, $keyInfoPath);
+        $keyValue = $document->createElementNS(Constants::NS_DS, 'ds:KeyValue');
+        $rsa      = $document->createElementNS(Constants::NS_DS, 'ds:RSAKeyValue');
+        $rsa->appendChild($document->createElementNS(Constants::NS_DS, 'ds:Modulus', $modulus));
+        $rsa->appendChild($document->createElementNS(Constants::NS_DS, 'ds:Exponent', $exponent));
+        $keyValue->appendChild($rsa);
+        $keyInfo->appendChild($keyValue);
+
+        return base64_encode((string) $document->saveXML());
     }
 
     private function builder(): SamlResponseBuilder

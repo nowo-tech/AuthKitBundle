@@ -32,6 +32,10 @@
 - [Registration link on login page](#registration-link-on-login-page)
 - [Account switcher avatars (1.35)](#account-switcher-avatars-135)
 - [GDPR erasure and export](#gdpr-erasure-and-export)
+- [Credential health (2.16.0)](#credential-health-2160)
+  - [What is recorded](#what-is-recorded)
+  - [CredentialRevokedEvent](#credentialrevokedevent)
+  - [Expiry date in the host's admin form](#expiry-date-in-the-hosts-admin-form)
 - [Using it from a DDD / hexagonal application](#using-it-from-a-ddd--hexagonal-application)
   - [Standard Symfony host](#standard-symfony-host)
   - [DDD / hexagonal host (1.46 opt-ins)](#ddd--hexagonal-host-146-opt-ins)
@@ -542,6 +546,102 @@ identifier) plus links stored before 1.37 under the identifier (both columns mus
 
 Export section keys are unique in UserKit: an application that already exports `invitations` or `social_accounts`
 itself sets `nowo_auth_kit.personal_data.enabled: false` (the ports stay available) or removes its own provider.
+
+## Credential health (2.16.0)
+
+AuthKit implements `Nowo\CredentialHealthContract\CredentialHealthReporterInterface`
+([nowo-tech/credential-health-contract](https://github.com/nowo-tech/credential-health-contract)): a host that collects
+the services tagged `nowo.credential_health_reporter` gets one report per **enabled** social / SSO credential. On by
+default (`health.enabled`, [CONFIGURATION](CONFIGURATION.md#credential-health-health)).
+
+| Report field | AuthKit value |
+|---|---|
+| `kit` | `auth-kit` |
+| `key` | `social.<provider>.<id>`: the provider slug (lower case; `custom` when it is longer than 23 characters or has other characters than `a-z 0-9 _ -`) and the integer row id; `social.sso.<id>` for an enterprise SSO credential (its slug is often a customer's name). Stable across a rotation of the secret |
+| `provider` | `google`, `github`, `microsoft`, `gitlab`, `apple`, `linkedin`, `slack`; for a custom slug the vendor recognised from the issuer / token endpoint host (an enterprise Microsoft Entra ID credential is `microsoft`), else `oidc` or `oauth2` |
+| `kind` | `client_secret` (`private_key` for Apple) |
+| `tenantKey` | `null`: AuthKit credentials are instance-level (one per provider) |
+| `source` | `db`; `none` (status `unknown`, no dates) when the row has no secret |
+| `expiresAt` / `expirySource` | `SocialLoginCredential::getSecretExpiresAt()` and its source (`typed` from the form, `provider` when the host read it from the provider) |
+| `lastSuccessAt`, `lastFailureAt`, `lastFailureCategory`, `lastFailureStatusClass`, `lastFailureCode` | the last token exchange outcomes recorded by AuthKit |
+| `revokedAt` | set when Entra answered `AADSTS7000112` (application disabled); cleared by a success or a new secret |
+| `status` | the contract's recommendation: revoked, else expired (date passed or the provider said so), else failing (auth / revoked / expired / quota failure), else warning (expires within 30 days or the last exchange failed for another reason), else ok (a success in the last 7 days), else unknown. Hosts may recompute it from the raw fields |
+| `label` | words only, never the label an administrator typed: `Microsoft sign-in · client secret · client id …1a2b`. The last 4 characters of the client id only for consumer credentials (applications the instance registered); none for enterprise SSO credentials |
+| `manageRoute` | `health.manage_route` with `{provider}` or `{id}` (`health.manage_route_parameter`; unset: `provider`, and `id` for an enterprise SSO credential) |
+
+The reporter runs **one** query per call, makes no outbound call, keeps nothing between calls and never reads the secret
+(only whether it is empty, inside the query).
+
+### What is recorded
+
+Both token-exchange call sites record (`OAuth2Client::exchangeCode()` for the OAuth2 providers and Microsoft,
+`OidcClient` for the OpenID Connect providers), so the sign-in, the invitation acceptance and the administrator's test
+sign-in all count:
+
+| Answer of the token endpoint | Category | Code kept |
+|---|---|---|
+| access token issued | success | |
+| Entra `AADSTS7000222` (client secret expired) | `expired` + `CredentialRevokedEvent` | `AADSTS7000222` |
+| Entra `AADSTS7000112` (application disabled) | `revoked` + `CredentialRevokedEvent`, `revokedAt` | `AADSTS7000112` |
+| Entra `AADSTS7000215`, `invalid_client`, `unauthorized_client` | `auth` | the code |
+| `invalid_grant`, `invalid_request`, `invalid_scope` (a bad or used code, a wrong redirect URI or PKCE verifier: the caller's request, not the credential), GitHub `bad_verification_code`, Slack `invalid_code`, any other error, a 200 without a token | not recorded | |
+| Entra `AADSTS700016` (application not found) | `other` | `AADSTS700016` |
+| HTTP 429 | `quota` | |
+| HTTP 5xx, `server_error`, `temporarily_unavailable`, no answer (DNS, TLS, timeout) | `transport` (status class `none` without an answer) | |
+| Apple private key that cannot sign | `auth` | |
+| another HTTP 401 | `other` | an allow-listed RFC 6749 code only |
+
+Only the status code, the RFC 6749 `error` code and Entra's numeric `error_codes` are read; the description text is
+never stored or logged. A refused endpoint address (SSRF guard) is configuration, not the credential, and is not
+recorded.
+
+Writes: an outcome change (success after a failure, failure after a success, another category, status class or code)
+is written at once; the same outcome again at most once a minute per credential. AuthKit reads the row's outcome
+columns first (one plain SELECT, no lock), decides, and writes only when due: a throttled exchange costs that one
+read. The writes never join the host's transaction: on PostgreSQL / SQLite outside a transaction each statement
+auto-commits on AuthKit's connection; inside one, and always on MySQL / MariaDB, they go through a connection of their
+own opened from the same parameters for that call and closed after it. That connection is never persistent
+(`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when the server reports the
+host's own session; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
+write waits at most 2 seconds for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL /
+MariaDB). An expired or revoked state stays until a success or a new secret: a later failure of another kind is not
+written over it. A success clears the revocation date only when the exchange started after the revocation was
+recorded. A replaced client secret clears the outcome columns on the row in the same flush. These writes are left
+out of the commit count of AuthKit's own conflict answer (so a later lock conflict in the same sign-in still answers
+`CONFLICT_001`); transaction-doctrine's conflict responder and the host's write units still count them, which can
+only make them answer `CONFLICT_002` (no retry). A failure to record is logged (`security` channel,
+exception class only) and never breaks the sign-in.
+
+### CredentialRevokedEvent
+
+Dispatched through the PSR-14 dispatcher (when one is available) **once per transition**, after AuthKit's own write:
+only the request whose conditional UPDATE moved the row into the expired / revoked state dispatches. It re-arms when a
+success is recorded or the client secret is replaced. Kit `auth-kit`, the report's key and provider, tenant key `null`,
+category `expired` or `revoked`, the code. Hosts claim on `dedupeKey()`. A listener that throws is logged (exception
+class only); the recorded outcome stands.
+
+### Expiry date in the host's admin form
+
+AuthKit ships no credential admin page. Add the field to yours, next to the client secret; it adds no access rule (the
+page keeps its own authorization and CSRF token):
+
+```php
+use Nowo\AuthKitBundle\Form\SocialCredentialSecretExpiryType;
+
+$builder->add('secret_expires_at', SocialCredentialSecretExpiryType::class, [
+    'data' => $credential->getSecretExpiresAt(),
+]);
+// on a valid submit
+$credential->setSecretExpiresAt($form->get('secret_expires_at')->getData()); // typed by a person
+```
+
+Mapped to the entity (`data_class: SocialLoginCredential`) the field name `secretExpiresAt` reads and writes the date
+directly. A date read from the provider (Graph `passwordCredentials[].endDateTime`) is stored with
+`setSecretExpiresAt($date, ExpirySource::Provider)`. Dates before 2000-01-01 or more than 10 years ahead are refused
+by the field and by the setter (fixed message, no value echoed).
+
+Nothing in the reports, the events or the logs is a secret, a fragment of one, a URL, an e-mail address or a provider
+message.
 
 ## Using it from a DDD / hexagonal application
 

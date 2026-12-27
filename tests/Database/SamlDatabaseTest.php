@@ -16,6 +16,7 @@ use Nowo\AuthKitBundle\Tests\Support\Saml\SamlProviders;
 use Nowo\AuthKitBundle\Tests\Support\Webauthn\WebauthnSqlScript;
 use Nowo\AuthKitBundle\Transaction\AuthKitNamedLock;
 use Nowo\TransactionContract\TransientStorageFailure;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 
 use function sprintf;
 use function str_starts_with;
@@ -26,6 +27,8 @@ use function str_starts_with;
  * timeout it is a transient failure (409 CONFLICT_001 at the edge) that wrote nothing and left no transaction open;
  * once the peer is gone it creates one account and one link, and a second sign-in finds them.
  */
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 final class SamlDatabaseTest extends LoadDatabaseTestCase
 {
     public function testTheShippedScriptsCreateExactlyTheMappedTable(): void

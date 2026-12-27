@@ -25,6 +25,7 @@ use function is_array;
 use function is_string;
 use function libxml_clear_errors;
 use function libxml_use_internal_errors;
+use function preg_replace;
 use function str_ends_with;
 use function strlen;
 use function strtolower;
@@ -51,6 +52,12 @@ final class SamlResponseValidator
 {
     /** Longest base64 SAMLResponse accepted (before decoding). */
     public const MAX_RESPONSE_BYTES = 524288;
+
+    /** Longest inline RSA modulus accepted, in base64 characters (about 8192 bits). */
+    public const MAX_RSA_MODULUS_CHARS = 1400;
+
+    /** Longest inline RSA exponent accepted, in base64 characters. */
+    public const MAX_RSA_EXPONENT_CHARS = 16;
 
     private const SHA1_ALGORITHMS = [
         'http://www.w3.org/2000/09/xmldsig#rsa-sha1',
@@ -120,7 +127,9 @@ final class SamlResponseValidator
             throw new SamlFailure(SamlFailure::MALFORMED, 'The SAMLResponse is empty, too large or not base64.');
         }
 
-        $allowCbc = $this->refuseUnsignedCbc($samlResponse);
+        $document = $this->document($samlResponse);
+        $this->refuseOversizedKeyValue($document);
+        $allowCbc = $this->refuseUnsignedCbc($document);
 
         $slots    = $provider->getSpNextPrivateKey() !== null ? [SamlSettingsFactory::SLOT_CURRENT, SamlSettingsFactory::SLOT_NEXT] : [SamlSettingsFactory::SLOT_CURRENT];
         $response = null;
@@ -143,6 +152,51 @@ final class SamlResponseValidator
     }
 
     /**
+     * The decoded document, read once for the checks made before the library (null when it cannot be read: the library
+     * then refuses it as before).
+     */
+    private function document(string $samlResponse): ?DOMDocument
+    {
+        $internalErrors = libxml_use_internal_errors(true);
+
+        try {
+            $document = Utils::loadXML(new DOMDocument(), (string) base64_decode($samlResponse, true));
+        } catch (Throwable) {
+            $document = false;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($internalErrors);
+        }
+
+        return $document instanceof DOMDocument ? $document : null;
+    }
+
+    /**
+     * 2.16.0: an inline RSA key value (`ds:RSAKeyValue`) of an unreasonable size, under any `ds:KeyInfo` (a Response or
+     * Assertion signature, the KeyInfo of an EncryptedAssertion's data or key), is refused before the library sees it:
+     * a modulus over {@see self::MAX_RSA_MODULUS_CHARS} base64 characters (about 8192 bits) or an exponent over
+     * {@see self::MAX_RSA_EXPONENT_CHARS}. AuthKit verifies against the IdP certificates of the provider's configuration
+     * only and never uses a key from the message; a key value of normal size, which some identity providers send next to
+     * their certificate, is left alone. The answer is the generic signature refusal.
+     *
+     * @throws SamlFailure `signature`
+     */
+    private function refuseOversizedKeyValue(?DOMDocument $document): void
+    {
+        if (!$document instanceof DOMDocument) {
+            return;
+        }
+        $xpath = $this->xpath($document);
+        foreach ($this->nodes($xpath, '//ds:KeyInfo//ds:RSAKeyValue') as $key) {
+            $modulus  = (string) preg_replace('/\s+/', '', (string) $xpath->evaluate('string(ds:Modulus)', $key));
+            $exponent = (string) preg_replace('/\s+/', '', (string) $xpath->evaluate('string(ds:Exponent)', $key));
+            if (strlen($modulus) > self::MAX_RSA_MODULUS_CHARS || strlen($exponent) > self::MAX_RSA_EXPONENT_CHARS) {
+                throw new SamlFailure(SamlFailure::SIGNATURE, 'The SAMLResponse carries an oversized inline RSA key value.');
+            }
+        }
+    }
+
+    /**
      * Before anything is decrypted: CBC data encryption has no integrity of its own, so an EncryptedAssertion encrypted
      * with an `aes*-cbc` algorithm is accepted only inside a signed Response (an Assertion signature sits inside the
      * ciphertext and cannot protect it; refusing it here leaves no padding oracle). "Signed" means exactly one Response
@@ -156,18 +210,8 @@ final class SamlResponseValidator
      *
      * @return bool whether CBC may be decrypted (exactly one Response signature, verified by the library first)
      */
-    private function refuseUnsignedCbc(string $samlResponse): bool
+    private function refuseUnsignedCbc(?DOMDocument $document): bool
     {
-        $internalErrors = libxml_use_internal_errors(true);
-
-        try {
-            $document = Utils::loadXML(new DOMDocument(), (string) base64_decode($samlResponse, true));
-        } catch (Throwable) {
-            $document = false;
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($internalErrors);
-        }
         if (!$document instanceof DOMDocument) {
             return false;
         }

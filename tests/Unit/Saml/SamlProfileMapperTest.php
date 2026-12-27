@@ -11,10 +11,13 @@ use Nowo\AuthKitBundle\Saml\SamlProfileMapper;
 use Nowo\AuthKitBundle\Tests\Support\Saml\SamlProviders;
 use OneLogin\Saml2\Constants;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 
 use function str_repeat;
 
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlProfileMapper::class)]
 #[CoversClass(SamlAssertion::class)]
 final class SamlProfileMapperTest extends TestCase

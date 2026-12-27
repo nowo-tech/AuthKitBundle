@@ -36,6 +36,7 @@ use Nowo\AuthKitBundle\Tests\Support\Saml\SamlProviders;
 use Nowo\AuthKitBundle\Tests\Support\Saml\SamlResponseBuilder;
 use Nowo\AuthKitBundle\Tests\Unit\Support\AuthKitTestUrlGenerator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -60,6 +61,8 @@ use function array_map;
  * 2.10.0: the controller branches the kernel test cannot reach (SAML off for the profile, a firewall AuthKit cannot sign
  * in on, a tagged object that is not a handler, a pending test without a test handler, HTTP exceptions of a handler).
  */
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlLoginController::class)]
 #[CoversClass(SamlMetadataController::class)]
 #[CoversClass(SamlTestStart::class)]

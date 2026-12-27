@@ -503,3 +503,8 @@ phone_verification:
         sign_in_again: "Prima conferma che sei tu."
         reauth_throttled: "Troppi tentativi. Riprova più tardi."
         reauth_invalid: "Password errata."
+social_credential:
+    secret_expires_at:
+        label: "Il segreto client scade il"
+        help: "Facoltativo. La data indicata dal provider per questo segreto (in Microsoft Entra ID: Certificati e segreti, Scadenza). AuthKit la comunica alla pagina sullo stato delle credenziali; non è il segreto."
+        out_of_range: "Inserisci una data tra il 1° gennaio 2000 e tra 10 anni."

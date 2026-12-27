@@ -503,3 +503,8 @@ phone_verification:
         sign_in_again: "Bestätige zuerst, dass du es bist."
         reauth_throttled: "Zu viele Versuche. Versuche es später erneut."
         reauth_invalid: "Falsches Passwort."
+social_credential:
+    secret_expires_at:
+        label: "Client-Geheimnis läuft ab am"
+        help: "Optional. Das Datum, das der Anbieter für dieses Geheimnis angibt (bei Microsoft Entra ID: Zertifikate & Geheimnisse, Läuft ab). AuthKit meldet es an die Seite zum Zustand der Zugangsdaten; es ist nicht das Geheimnis."
+        out_of_range: "Gib ein Datum zwischen dem 1. Januar 2000 und in 10 Jahren ein."

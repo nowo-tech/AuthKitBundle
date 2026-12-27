@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
 use JsonException;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\SocialLogin\LoginHint;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
@@ -12,6 +15,7 @@ use Nowo\AuthKitBundle\SocialLogin\Pkce;
 use Nowo\AuthKitBundle\SocialLogin\SocialLoginStateStore;
 use Nowo\AuthKitBundle\SocialLogin\SocialLoginTestStart;
 use Nowo\AuthKitBundle\SocialLogin\SocialUserProfile;
+use Nowo\CredentialHealthContract\FailureCategory;
 use Throwable;
 
 use function array_merge;
@@ -59,6 +63,7 @@ final class OidcClient
         private readonly OidcHttpClient $http,
         private readonly OAuth2Client $oauth2Client,
         private readonly AppleClientSecret $appleClientSecret,
+        private readonly ?SocialCredentialOutcomeRecorder $outcomes = null,
     ) {
     }
 
@@ -205,9 +210,16 @@ final class OidcClient
     private function exchange(OidcProviderSettings $settings, OidcProviderMetadata $metadata, string $code, string $redirectUri, ?string $codeVerifier): array
     {
         $credential = $settings->credential;
-        $secret     = $settings->kind === OidcProviderSettings::KIND_APPLE
-            ? $this->appleClientSecret->generate((string) $settings->appleTeamId, (string) $settings->appleKeyId, $credential->getClientId(), $credential->getClientSecret())
-            : $credential->getClientSecret();
+        try {
+            $secret = $settings->kind === OidcProviderSettings::KIND_APPLE
+                ? $this->appleClientSecret->generate((string) $settings->appleTeamId, (string) $settings->appleKeyId, $credential->getClientId(), $credential->getClientSecret())
+                : $credential->getClientSecret();
+        } catch (OidcException $e) {
+            // 2.16.0 (credential health): Apple's private key cannot sign the client secret: the credential is broken.
+            $this->outcomes?->record($credential, SocialCredentialOutcome::failure(FailureCategory::Auth));
+
+            throw $e;
+        }
 
         $body = [
             'grant_type'   => 'authorization_code',
@@ -226,11 +238,26 @@ final class OidcClient
             $headers['Authorization'] = 'Basic ' . base64_encode(urlencode($credential->getClientId()) . ':' . urlencode($secret));
         }
 
-        $response = $this->http->requestJson('POST', $metadata->tokenEndpoint, 'token', ['headers' => $headers, 'body' => $body]);
-        $data     = $response['data'];
+        // 2.16.0: when the exchange started (a success clears only a revocation recorded before it).
+        $started = $this->outcomes?->startedAt();
+        try {
+            $response = $this->http->requestJson('POST', $metadata->tokenEndpoint, 'token', ['headers' => $headers, 'body' => $body]);
+        } catch (OidcException $e) {
+            // 2.16.0 (credential health): no usable answer from the token endpoint (transport, redirect, not JSON, too
+            // large). A refused endpoint address is configuration, not the credential: not recorded.
+            if ($e->reason !== OidcException::REASON_ENDPOINT) {
+                $this->outcomes?->record($credential, TokenEndpointOutcomes::transport());
+            }
+
+            throw $e;
+        }
+        $data = $response['data'];
         if ($response['status'] !== 200 || !is_string($data['access_token'] ?? null) || $data['access_token'] === '') {
+            $this->outcomes?->record($credential, TokenEndpointOutcomes::failure($response['status'], $data));
+
             throw new OidcException(OidcException::REASON_TOKEN_RESPONSE, 'the token endpoint did not return an access token.');
         }
+        $this->outcomes?->record($credential, SocialCredentialOutcome::success(), $started);
 
         $refresh = $data['refresh_token'] ?? null;
         $expires = $data['expires_in'] ?? null;

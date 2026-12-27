@@ -501,3 +501,8 @@ phone_verification:
         sign_in_again: "Primero confirma que eres tú."
         reauth_throttled: "Demasiados intentos. Inténtalo más tarde."
         reauth_invalid: "Contraseña incorrecta."
+social_credential:
+    secret_expires_at:
+        label: "El secreto de cliente caduca el"
+        help: "Opcional. La fecha que indica el proveedor para este secreto (en Microsoft Entra ID: Certificados y secretos, Expira). AuthKit la comunica a la página de estado de credenciales; no es el secreto."
+        out_of_range: "Introduce una fecha entre el 1 de enero de 2000 y dentro de 10 años."

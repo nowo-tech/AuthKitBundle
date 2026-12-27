@@ -147,6 +147,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Credential health (nowo-tech/credential-health-contract ^0.1).** AuthKit reports the health of its social / SSO
+  credentials to the host and tells it at once when a provider says a secret expired. See
+  [USAGE.md](USAGE.md#credential-health-2160) and [UPGRADING.md](UPGRADING.md#unreleased).
+  - `SocialLoginCredential` gains an optional client secret expiry date (`setSecretExpiresAt()`, source typed or
+    provider) and the last token exchange outcome (last success, last failure with category, status class and an
+    allow-listed provider code, revocation date). Eight nullable columns on `auth_kit_social_credential`.
+  - `Form\SocialCredentialSecretExpiryType`: the optional "Client secret expires on" date field for the host's
+    credential edit form (between 2000-01-01 and 10 years ahead; labels in the 7 locales). It adds no access rule.
+  - Both token-exchange call sites (`OAuth2Client::exchangeCode()`, `OidcClient`) record their outcome through
+    `CredentialHealth\SocialCredentialOutcomeRecorder`: an outcome change is written at once, the same outcome at most
+    once a minute (one plain read first; a write only when due). The writes never join the host's transaction: a
+    connection of their own inside one and always on MySQL / MariaDB, never persistent and never the host's session.
+    They wait at most 2 seconds for a row lock. An expired or revoked state stays until a success or a new secret; a
+    success clears a revocation only when the exchange started after it. Only client-related
+    failures are recorded (`invalid_client`, `unauthorized_client`, the Entra application codes, 401, 429, 5xx and no
+    answer); anything else, such as `invalid_grant` or a provider's bad-code error, concerns the caller's request and
+    is not recorded. Recording never makes a
+    sign-in fail. These writes are left out of the commit count of AuthKit's own conflict answer (other conflict
+    responders still count them).
+  - A replaced client secret clears the recorded outcome on the row in the same flush
+    (`CredentialHealth\SocialCredentialSecretChangeListener`).
+  - Microsoft Entra ID `AADSTS7000222` (secret expired) and `AADSTS7000112` (application disabled) dispatch
+    `CredentialRevokedEvent` once per transition, after the write, when an event dispatcher is available.
+  - `CredentialHealth\SocialCredentialHealthReporter` (kit `auth-kit`, keys `social.<provider>.<id>`, `social.sso.<id>`
+    for an enterprise SSO credential, instance level,
+    tagged `nowo.credential_health_reporter`): one query per call, no outbound call, never a secret or the host-typed
+    label.
+  - Configuration `health.enabled` (default `true`), `health.manage_route` and `health.manage_route_parameter`.
+
+### Development
+
+- The SAML tests use the nowo-tech fork of `onelogin/php-saml` with `robrichards/xmlseclibs` 5.0.3 (require-dev only,
+  temporary until onelogin ships xmlseclibs-5 support; PHP 8.2 skips them). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Security
+
+- SAML responses carrying an oversized inline RSA key value are refused before signature processing.
+
 ## [2.15.2] - 2026-12-25
 
 ### Fixed

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\SocialLogin;
 
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Settings\AuthKitConfig;
 use Nowo\AuthKitBundle\Settings\AuthKitConfigProviderInterface;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\Base64Url;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\MicrosoftEmailVerifier;
 use RuntimeException;
+use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function array_key_exists;
@@ -79,6 +84,8 @@ final class OAuth2Client
      * @param MicrosoftEmailVerifier|null $microsoftEmail 2.12.1: decides the e-mail verification of the built-in
      *                                                    `microsoft` provider from its ID token; without it that
      *                                                    verification stays unknown
+     * @param SocialCredentialOutcomeRecorder|null $outcomes 2.16.0: records the outcome of each token exchange on the
+     *                                                       credential (credential health); null records nothing
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
@@ -87,6 +94,7 @@ final class OAuth2Client
         private readonly float $maxDuration = self::DEFAULT_MAX_DURATION,
         private readonly ?AuthKitConfigProviderInterface $settings = null,
         private readonly ?MicrosoftEmailVerifier $microsoftEmail = null,
+        private readonly ?SocialCredentialOutcomeRecorder $outcomes = null,
     ) {
     }
 
@@ -272,6 +280,8 @@ final class OAuth2Client
         if ($codeVerifier !== null && $codeVerifier !== '') {
             $body['code_verifier'] = $codeVerifier;
         }
+        // 2.16.0: when the exchange started (a success clears only a revocation recorded before it).
+        $started  = $this->outcomes?->startedAt();
         $response = $this->httpClient->request('POST', $resolved['token_url'], [
             'timeout'      => $deadlines->httpClientTimeout(),
             'max_duration' => $deadlines->httpClientMaxDuration(),
@@ -282,11 +292,27 @@ final class OAuth2Client
             'body' => $body,
         ]);
 
-        /** @var array<string, mixed> $data */
-        $data = $response->toArray(false);
+        // 2.16.0 (credential health): the outcome of the exchange is recorded on the credential (codes only, never the
+        // body), then the exchange fails or goes on exactly as before.
+        try {
+            $status = $response->getStatusCode();
+            /** @var array<string, mixed> $data */
+            $data = $response->toArray(false);
+        } catch (TransportExceptionInterface $e) {
+            $this->outcomes?->record($credential, TokenEndpointOutcomes::transport());
+
+            throw $e;
+        } catch (DecodingExceptionInterface $e) {
+            $this->outcomes?->record($credential, TokenEndpointOutcomes::failure($response->getStatusCode(), []));
+
+            throw $e;
+        }
         if (!isset($data['access_token']) || !is_string($data['access_token']) || $data['access_token'] === '') {
+            $this->outcomes?->record($credential, TokenEndpointOutcomes::failure($status, $data));
+
             throw new RuntimeException('OAuth token endpoint did not return an access_token.');
         }
+        $this->outcomes?->record($credential, SocialCredentialOutcome::success(), $started);
 
         $refresh = $data['refresh_token'] ?? null;
         $expires = $data['expires_in'] ?? null;

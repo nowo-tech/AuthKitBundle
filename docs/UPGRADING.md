@@ -3,6 +3,9 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+  - [Schema: eight nullable columns](#schema-eight-nullable-columns)
+  - [What changes at run time](#what-changes-at-run-time)
+  - [For the credential admin page (host)](#for-the-credential-admin-page-host)
 - [To 2.15.2](#to-2152)
 - [To 2.15.1](#to-2151)
 - [To 2.15.0](#to-2150)
@@ -209,6 +212,80 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+Planned as **2.16.0** (minor), from **2.15.x**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+Credential health ([USAGE.md](USAGE.md#credential-health-2160)). The bundle now requires
+`nowo-tech/credential-health-contract` `^0.1` (no runtime dependency of its own).
+
+### Schema: eight nullable columns
+
+`auth_kit_social_credential` gains `secret_expires_at`, `secret_expiry_source`, `last_success_at`, `last_failure_at`,
+`last_failure_category`, `last_failure_status_class`, `last_failure_code` and `revoked_at`, all nullable. Existing rows
+keep `NULL` (no expiry known, no outcome recorded yet); nothing to backfill.
+
+```bash
+php bin/console doctrine:migrations:diff   # then review and migrate
+```
+
+```sql
+-- MySQL / MariaDB
+ALTER TABLE auth_kit_social_credential ADD secret_expires_at DATETIME DEFAULT NULL, ADD secret_expiry_source VARCHAR(16) DEFAULT NULL, ADD last_success_at DATETIME DEFAULT NULL, ADD last_failure_at DATETIME DEFAULT NULL, ADD last_failure_category VARCHAR(16) DEFAULT NULL, ADD last_failure_status_class VARCHAR(8) DEFAULT NULL, ADD last_failure_code VARCHAR(64) DEFAULT NULL, ADD revoked_at DATETIME DEFAULT NULL;
+-- PostgreSQL
+ALTER TABLE auth_kit_social_credential ADD secret_expires_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD secret_expiry_source VARCHAR(16) DEFAULT NULL, ADD last_success_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD last_failure_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, ADD last_failure_category VARCHAR(16) DEFAULT NULL, ADD last_failure_status_class VARCHAR(8) DEFAULT NULL, ADD last_failure_code VARCHAR(64) DEFAULT NULL, ADD revoked_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+-- SQLite (one column per statement)
+ALTER TABLE auth_kit_social_credential ADD COLUMN secret_expires_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN secret_expiry_source VARCHAR(16) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_success_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_at DATETIME DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_category VARCHAR(16) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_status_class VARCHAR(8) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_code VARCHAR(64) DEFAULT NULL;
+ALTER TABLE auth_kit_social_credential ADD COLUMN revoked_at DATETIME DEFAULT NULL;
+```
+
+Use your table prefix (`doctrine.table_prefix`) when you set one. **The migration is required before you deploy
+2.16.0, whatever `health.enabled` says**: the columns are mapped on the entity, so every load and flush of a
+credential reads and writes them, and a replaced client secret clears them.
+
+### What changes at run time
+
+- Every OAuth2 / OIDC token exchange records its outcome on the credential's row (one plain read; at most one UPDATE
+  per credential per minute while the outcome stays the same). Inside a host transaction, and always on MySQL /
+  MariaDB, the write goes through a short-lived connection of its own (one more database connection for the length
+  of that call, never persistent), never through the host's transaction; it waits at most 2 seconds for a row lock.
+  An answer about the caller's request (`invalid_grant`, `invalid_request`, `invalid_scope`: a bad or used code, a
+  wrong PKCE verifier) is not recorded. A failure to record is logged at warning level (channel `security`,
+  exception class only) and the sign-in goes on. Set `nowo_auth_kit.health.enabled: false` to record and report
+  nothing.
+- Host test suites that keep one static connection and roll back each test (DAMA DoctrineTestBundle and similar):
+  inside a transaction, and always on MySQL / MariaDB, the outcome write opens a second, non-persistent connection
+  (persistence is removed from the copied parameters, so it is never the static one). That connection does not see the
+  test's uncommitted rows (the credential a test just created is not found, nothing is recorded) and what it writes is
+  not rolled back with the test. Set `nowo_auth_kit.health.enabled: false` in the test environment, or assert on the
+  outcome only in tests that commit.
+- On MySQL / MariaDB each recorded social sign-in opens one short extra database connection (the outcome write's own,
+  closed right after); count it in `max_connections` and in a connection pooler's limits.
+- Replacing a credential's client secret (`setClientSecret()` with another value) clears the recorded outcome and the
+  revocation date. The expiry date is kept: set the new one with the new secret. An exchange that started with the old
+  secret and fails after the change may still record that failure once; the next exchange with the new secret
+  overwrites it (self-healing).
+- A Microsoft Entra ID answer `AADSTS7000222` (secret expired) or `AADSTS7000112` (application disabled) dispatches
+  `Nowo\CredentialHealthContract\CredentialRevokedEvent` once per transition.
+- `OAuth2Client` and `OidcClient` take an optional last constructor argument (`?SocialCredentialOutcomeRecorder
+  $outcomes`); a host that builds them itself keeps working and records nothing.
+
+### For the credential admin page (host)
+
+AuthKit ships no credential admin page. To let administrators type the expiry date, add
+`Form\SocialCredentialSecretExpiryType` to your credential edit form next to the client secret and call
+`$credential->setSecretExpiresAt($date)` on submit; keep the page's own access rule. Point the reports at that page
+with `health.manage_route` (and `health.manage_route_parameter: provider | id`; left unset, an enterprise SSO
+credential passes `id` and the others `provider`: set `provider` when your route only takes the slug).
 
 ## To 2.15.2
 
