@@ -9,6 +9,7 @@ use Nowo\AuthKitBundle\DependencyInjection\NowoAuthKitExtension;
 use Nowo\AuthKitBundle\Saml\Controller\SamlLoginController;
 use Nowo\AuthKitBundle\Saml\SamlTestStart;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -31,6 +32,8 @@ final class SamlConfigurationTest extends TestCase
         self::assertFalse($container->hasDefinition(SamlLoginController::class));
     }
 
+    // onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+    #[RequiresPhp('>= 8.3')]
     public function testEnabledRegistersTheServicesAndMapsTheEntities(): void
     {
         $container = $this->load(['saml' => ['mode' => 'enabled']]);

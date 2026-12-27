@@ -20,6 +20,7 @@ use Nowo\AuthKitBundle\Tests\Support\Saml\SamlProviders;
 use Nowo\AuthKitBundle\Tests\Support\Saml\SamlResponseBuilder;
 use Nowo\AuthKitBundle\Tests\Support\Webauthn\WebauthnSqlScript;
 use Nowo\TransactionContract\TransientStorageFailure;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use Psr\Cache\CacheItemPoolInterface;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -41,6 +42,8 @@ use const PHP_URL_QUERY;
  * 2.10.0 SAML 2.0 SP sign-in through the real kernel: signed AuthnRequest, relayed ACS POST, just-in-time creation,
  * linking rules, replay and unsolicited refusals, the test sign-in, a host callback step and the SP metadata.
  */
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 final class SamlKernelTest extends WebTestCase
 {
     private const ACS    = SamlTestKernel::ORIGIN . '/login/saml/acme/acs';

@@ -9,6 +9,7 @@ use Nowo\AuthKitBundle\Saml\SamlCertificate;
 use Nowo\AuthKitBundle\Tests\Support\Saml\SamlKeys;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 
 use function base64_decode;
@@ -17,6 +18,8 @@ use function preg_replace;
 use function str_repeat;
 use function trim;
 
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlCertificate::class)]
 final class SamlCertificateTest extends TestCase
 {

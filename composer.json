@@ -29,6 +29,12 @@
             "homepage": "https://nowo.tech"
         }
     ],
+    "repositories": {
+        "php-saml-vcs-until-onelogin-releases-xmlseclibs-5-support-remove-then": {
+            "type": "vcs",
+            "url": "https://github.com/nowo-tech/php-saml"
+        }
+    },
     "require": {
         "php": ">=8.2 <8.7",
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
@@ -102,7 +108,7 @@
         "nowo-tech/phpstan-frankenphp": "^1.4",
         "nowo-tech/slide-to-confirm-bundle": "^1.0",
         "nowo-tech/user-kit-bundle": "^1.15",
-        "onelogin/php-saml": "^4.6",
+        "onelogin/php-saml": "dev-xmlseclibs-5 as 4.6.1",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-symfony": "^2.0",

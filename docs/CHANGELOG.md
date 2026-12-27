@@ -176,6 +176,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     label.
   - Configuration `health.enabled` (default `true`), `health.manage_route` and `health.manage_route_parameter`.
 
+### Development
+
+- The SAML tests use the nowo-tech fork of `onelogin/php-saml` with `robrichards/xmlseclibs` 5.0.3 (require-dev only,
+  temporary until onelogin ships xmlseclibs-5 support; PHP 8.2 skips them). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### Security
 
 - SAML responses carrying an inline key value are refused; certificates are always taken from the configured IdP

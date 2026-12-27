@@ -19,6 +19,7 @@ use Nowo\AuthKitBundle\Tests\Support\Saml\SamlResponseBuilder;
 use OneLogin\Saml2\Constants;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
 use Symfony\Component\Clock\MockClock;
@@ -30,6 +31,8 @@ use function str_repeat;
 /**
  * 2.10.0: every check of a SAML response against fixtures signed at test time with throwaway keys.
  */
+// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+#[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlResponseValidator::class)]
 #[CoversClass(SamlSettingsFactory::class)]
 final class SamlResponseValidatorTest extends TestCase

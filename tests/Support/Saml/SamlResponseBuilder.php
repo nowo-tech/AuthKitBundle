@@ -287,9 +287,14 @@ final class SamlResponseBuilder
         if ($this->oaepSha1Digest) {
             foreach ($wrapper->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#', 'EncryptedKey') as $key) {
                 $method = $key->getElementsByTagNameNS('http://www.w3.org/2001/04/xmlenc#', 'EncryptionMethod')->item(0);
-                $digest = $document->createElementNS('http://www.w3.org/2000/09/xmldsig#', 'ds:DigestMethod');
+                // xmlseclibs 5 writes the OAEP DigestMethod itself (a second one is refused as a duplicate): name SHA-1
+                // on it, or add it with xmlseclibs 4.
+                $digest = $method?->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'DigestMethod')->item(0);
+                if (!$digest instanceof DOMElement) {
+                    $digest = $document->createElementNS('http://www.w3.org/2000/09/xmldsig#', 'ds:DigestMethod');
+                    $method?->appendChild($digest);
+                }
                 $digest->setAttribute('Algorithm', 'http://www.w3.org/2000/09/xmldsig#sha1');
-                $method?->appendChild($digest);
             }
         }
 
