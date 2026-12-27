@@ -159,12 +159,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     credential edit form (between 2000-01-01 and 10 years ahead; labels in the 7 locales). It adds no access rule.
   - Both token-exchange call sites (`OAuth2Client::exchangeCode()`, `OidcClient`) record their outcome through
     `CredentialHealth\SocialCredentialOutcomeRecorder`: an outcome change is written at once, the same outcome at most
-    once a minute (one plain read first; a write only when due). The writes never join the host's transaction (a
-    connection of their own inside one), wait at most 2 seconds for a row lock on PostgreSQL, and a success clears a
-    revocation only when the exchange started after it. Recording never makes a sign-in fail.
+    once a minute (one plain read first; a write only when due). The writes never join the host's transaction: a
+    connection of their own inside one and always on MySQL / MariaDB, never persistent and never the host's session.
+    They wait at most 2 seconds for a row lock. An expired or revoked state stays until a success or a new secret; a
+    success clears a revocation only when the exchange started after it. `invalid_grant`, `invalid_request` and
+    `invalid_scope` concern the caller's code, not the credential, and are not recorded. Recording never makes a
+    sign-in fail. These writes are left out of the commit count of AuthKit's own conflict answer (other conflict
+    responders still count them).
+  - A replaced client secret clears the recorded outcome on the row in the same flush
+    (`CredentialHealth\SocialCredentialSecretChangeListener`).
   - Microsoft Entra ID `AADSTS7000222` (secret expired) and `AADSTS7000112` (application disabled) dispatch
     `CredentialRevokedEvent` once per transition, after the write, when an event dispatcher is available.
-  - `CredentialHealth\SocialCredentialHealthReporter` (kit `auth-kit`, keys `social.<provider>.<id>`, instance level,
+  - `CredentialHealth\SocialCredentialHealthReporter` (kit `auth-kit`, keys `social.<provider>.<id>`, `social.sso.<id>`
+    for an enterprise SSO credential, instance level,
     tagged `nowo.credential_health_reporter`): one query per call, no outbound call, never a secret or the host-typed
     label.
   - Configuration `health.enabled` (default `true`), `health.manage_route` and `health.manage_route_parameter`.

@@ -318,6 +318,14 @@ jobs:
           AUTH_KIT_LOAD_DATABASE_URL: ${{ matrix.url }}
         run: vendor/bin/phpunit --no-coverage --fail-on-skipped tests/Database
 
+      - name: Credential health writes on a persistent connection (audit ZRC-H1)
+        if: env.HEAVY == 'true'
+        timeout-minutes: 5
+        env:
+          AUTH_KIT_LOAD_DATABASE_URL: ${{ matrix.url }}
+          AUTH_KIT_LOAD_DATABASE_PERSISTENT: '1'
+        run: vendor/bin/phpunit --no-coverage --fail-on-skipped tests/Database/CredentialOutcomeRaceTest.php
+
       - name: Identity / access-key column collations (REQ-SEC-006)
         if: env.HEAVY == 'true'
         env:

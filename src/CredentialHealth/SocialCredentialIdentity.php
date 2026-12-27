@@ -39,6 +39,9 @@ final class SocialCredentialIdentity
     /** Slug used in the key when the provider slug cannot appear in it (too long, unexpected characters). */
     public const CUSTOM_SLUG = 'custom';
 
+    /** Key slug of an enterprise SSO credential: neutral, its provider slug is the host's (often a customer) name. */
+    public const SSO_SLUG = 'sso';
+
     /** Longest provider slug kept in a key (a longer token run would read as secret-shaped to the contract). */
     public const SLUG_MAX = 23;
 
@@ -72,11 +75,11 @@ final class SocialCredentialIdentity
     /**
      * `social.<provider>.<id>`: the integer row id makes it unique and stable across a rotation of the secret; the
      * provider slug is kept only when it is short lower-case letters, digits, `_` and `-` ({@see self::CUSTOM_SLUG}
-     * otherwise).
+     * otherwise); an enterprise SSO credential is always `social.sso.<id>` ({@see self::SSO_SLUG}).
      */
-    public static function key(int $id, string $provider): string
+    public static function key(int $id, string $provider, bool $enterprise = false): string
     {
-        $slug = strtolower(trim($provider));
+        $slug = $enterprise ? self::SSO_SLUG : strtolower(trim($provider));
         if (preg_match('/^[a-z][a-z0-9_-]{0,' . (self::SLUG_MAX - 1) . '}$/D', $slug) !== 1) {
             $slug = self::CUSTOM_SLUG;
         }

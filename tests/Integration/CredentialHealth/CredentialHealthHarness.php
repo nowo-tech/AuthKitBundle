@@ -9,9 +9,11 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use Doctrine\ORM\Mapping\Driver\AttributeDriver;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
@@ -73,7 +75,8 @@ final class CredentialHealthHarness
                 }
             }
         })]);
-        $this->em       = new EntityManager(DriverManager::getConnection($path === null ? ['driver' => 'pdo_sqlite', 'memory' => true] : ['driver' => 'pdo_sqlite', 'path' => $path], $config), $config);
+        $this->em = new EntityManager(DriverManager::getConnection($path === null ? ['driver' => 'pdo_sqlite', 'memory' => true] : ['driver' => 'pdo_sqlite', 'path' => $path], $config), $config);
+        $this->em->getEventManager()->addEventListener([Events::postPersist, Events::postUpdate], new SocialCredentialSecretChangeListener());
         $this->registry = new SingleManagerRegistry($this->em);
         (new SchemaTool($this->em))->createSchema([$this->em->getClassMetadata(SocialLoginCredential::class)]);
     }

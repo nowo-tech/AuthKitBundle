@@ -1148,7 +1148,7 @@ nowo_auth_kit:
     health:
         enabled: true                    # default
         manage_route: ~                  # e.g. admin_social_login_edit (your credential edit page)
-        manage_route_parameter: provider # provider (the slug) | id (the row id)
+        manage_route_parameter: ~        # provider (the slug) | id (the row id); ~: provider, id for enterprise SSO
 ```
 
 - `enabled`: with the AuthKit entities mapped, registers `SocialCredentialOutcomeRecorder` (wired into `OAuth2Client`
@@ -1157,7 +1157,8 @@ nowo_auth_kit:
 - `manage_route`: the route **name** of the host page where an administrator edits a credential; reports carry it as
   `manageRoute`. AuthKit has no credential admin page of its own. A path or URL is refused at build time.
 - `manage_route_parameter`: the one parameter the reports pass to `manage_route`: the credential's provider slug
-  (`provider`) or its integer row id (`id`).
+  (`provider`) or its integer row id (`id`). Unset (default): `provider`, and `id` for an enterprise SSO credential
+  (whose report key is `social.sso.<id>`, without the host's provider slug).
 
 ## Post-login target and expired-session 401
 

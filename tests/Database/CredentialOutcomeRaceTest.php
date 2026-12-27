@@ -16,6 +16,8 @@ use Nowo\CredentialHealthContract\CredentialSource;
 use Nowo\CredentialHealthContract\CredentialStatus;
 use Nowo\CredentialHealthContract\ExpirySource;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\AbstractLogger;
+use Stringable;
 use Symfony\Component\Clock\MockClock;
 
 use function fclose;
@@ -129,6 +131,77 @@ final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
         self::assertSame(1, $events, 'one event for the one transition');
         self::assertSame(2, $this->rows('SELECT COUNT(*) FROM load_ballast'), 'both host writes committed');
         self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"));
+    }
+
+    /**
+     * Audits ZRB-H1 / ZRC-H1, also on a persistent connection (AUTH_KIT_LOAD_DATABASE_PERSISTENT=1): inside a host
+     * transaction the outcome goes through a session of its own, so the host's rollback does not undo it and its event
+     * describes a committed write.
+     */
+    public function testInsideAHostTransactionTheOutcomeIsItsOwnSession(): void
+    {
+        $credential = $this->credential();
+        $host       = $this->connection();
+        $host->beginTransaction();
+        $host->executeStatement('INSERT INTO load_ballast (id) VALUES (1)');
+        $this->recorder(new MockClock('2026-12-27 10:00:00'))->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+        self::assertTrue($host->isTransactionActive(), 'the host transaction is left as it was');
+        $host->rollBack();
+
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM load_ballast'), 'the host work is rolled back');
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"), 'the outcome was committed on its own');
+        self::assertCount(1, $this->events);
+        $this->assertHealthy();
+    }
+
+    /**
+     * Audit ZRC-M1: a row lock another session holds fails the outcome write after about two seconds (MySQL / MariaDB
+     * innodb_lock_wait_timeout, PostgreSQL lock_timeout), not the server default of 50 seconds or forever.
+     */
+    public function testAHeldRowLockFailsTheWriteInAboutTwoSeconds(): void
+    {
+        $credential = $this->credential();
+        $peer       = $this->otherSession();
+        self::assertSame('OK', $peer->execute('BEGIN'));
+        self::assertSame('OK', $peer->execute("UPDATE auth_kit_social_credential SET label = 'locked' WHERE id = " . (int) $credential->getId()));
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                $this->messages[] = (string) $message;
+            }
+        };
+
+        $started = microtime(true);
+        (new SocialCredentialOutcomeRecorder($this->registry(), new MockClock('2026-12-27 10:00:00'), null, $logger))->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+        $waited = microtime(true) - $started;
+        self::assertSame('OK', $peer->execute('ROLLBACK'));
+
+        self::assertGreaterThan(1.5, $waited, 'it waited for the lock');
+        self::assertLessThan(6.0, $waited, 'about two seconds, not the server default');
+        self::assertSame(['AuthKit could not record the outcome of a social token exchange.'], $logger->messages);
+        self::assertSame(0, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"));
+        $this->assertHealthy();
+    }
+
+    /**
+     * Audit ZRC-L4: outcomes written through DBAL after the host loaded the credential are cleared by a new secret on the
+     * row (the entity holds nulls for them, so only the listener's DBAL UPDATE in the flush clears them).
+     */
+    public function testANewSecretClearsOutcomesWrittenThroughDbal(): void
+    {
+        $credential = $this->credential();
+        $recorder   = $this->recorder(new MockClock('2026-12-27 10:00:00'));
+        $recorder->record($credential, SocialCredentialOutcome::success());
+        $recorder->record($credential, TokenEndpointOutcomes::failure(400, ['error' => 'unauthorized_client', 'error_codes' => [7000112]]));
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM auth_kit_social_credential WHERE revoked_at IS NOT NULL AND last_success_at IS NOT NULL'));
+
+        $credential->setClientSecret('another-not-real-secret');
+        $this->em->flush();
+
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM auth_kit_social_credential WHERE revoked_at IS NULL AND last_success_at IS NULL AND last_failure_at IS NULL AND last_failure_category IS NULL AND last_failure_code IS NULL AND secret_expires_at IS NOT NULL'));
     }
 
     private function credential(): SocialLoginCredential

@@ -13,6 +13,7 @@ use Nowo\AuthKitBundle\Config\RememberMeConfigResolver;
 use Nowo\AuthKitBundle\Controller\InvitationAcceptController;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\AuthKitPortsPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\AvailabilityCheckersPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\ConflictResponsePass;
@@ -565,11 +566,19 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
      * dispatcher of CredentialRevokedEvent) and {@see SocialCredentialHealthReporter} is tagged
      * `nowo.credential_health_reporter` for the host's collector. Otherwise nothing is registered.
      *
-     * @param array{enabled: bool, manage_route: string|null, manage_route_parameter: string} $health
+     * @param array{enabled: bool, manage_route: string|null, manage_route_parameter: string|null} $health
      */
     private function registerCredentialHealth(ContainerBuilder $container, array $health, bool $registerMapping): void
     {
-        if ($health['enabled'] !== true || !$registerMapping) {
+        if (!$registerMapping) {
+            return;
+        }
+        // A replaced client secret clears the recorded health columns, also with health off (they may hold values from
+        // when it was on).
+        $container->register(SocialCredentialSecretChangeListener::class, SocialCredentialSecretChangeListener::class)
+            ->addTag('doctrine.event_listener', ['event' => 'postPersist'])
+            ->addTag('doctrine.event_listener', ['event' => 'postUpdate']);
+        if ($health['enabled'] !== true) {
             return;
         }
         $clock = new Reference(ClockInterface::class, ContainerInterface::NULL_ON_INVALID_REFERENCE);

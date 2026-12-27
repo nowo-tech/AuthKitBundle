@@ -20,9 +20,12 @@ use function reset;
  *
  * - `AADSTS7000222` (the application's client secret expired) → expired;
  * - `AADSTS7000112` (the application was disabled) → revoked;
- * - `AADSTS7000215`, `invalid_client`, `unauthorized_client`, `invalid_grant`, a 401 → auth;
+ * - `AADSTS7000215`, `invalid_client`, `unauthorized_client` → auth;
+ * - `invalid_grant`, `invalid_request`, `invalid_scope` (the caller's code, redirect URI, PKCE verifier or scope: not the
+ *   credential) → not recorded ({@see self::failure()} returns null), so an anonymous callback with a bad code never
+ *   changes a credential's health;
  * - `AADSTS700016` (application not found) → other;
- * - 429 → quota; 5xx, `server_error`, `temporarily_unavailable` → transport; anything else → other.
+ * - 429 → quota; 5xx, `server_error`, `temporarily_unavailable` → transport; anything else (a bare 401 too) → other.
  *
  * Stateless.
  *
@@ -31,6 +34,17 @@ use function reset;
  */
 final class TokenEndpointOutcomes
 {
+    /** RFC 6749 §5.2 errors of an authorization-code exchange that concern the caller's request, not the client. */
+    public const CALLER_ERRORS = ['invalid_grant', 'invalid_request', 'invalid_scope'];
+
+    /** Entra codes about the application itself (they decide over the RFC 6749 error). */
+    private const CLIENT_ENTRA_CODES = [
+        SocialCredentialOutcome::ENTRA_SECRET_EXPIRED,
+        SocialCredentialOutcome::ENTRA_APP_DISABLED,
+        SocialCredentialOutcome::ENTRA_INVALID_SECRET,
+        SocialCredentialOutcome::ENTRA_APP_NOT_FOUND,
+    ];
+
     /** No usable answer (DNS, TLS, timeout, connection reset): status class `none`. */
     public static function transport(): SocialCredentialOutcome
     {
@@ -38,26 +52,33 @@ final class TokenEndpointOutcomes
     }
 
     /**
-     * The answer of a token endpoint that did not issue an access token.
+     * The answer of a token endpoint that did not issue an access token to an authorization-code exchange; null when
+     * the answer is about the caller's request (the code, redirect URI, PKCE verifier or scope), not the credential.
      *
      * @param array<mixed> $data the decoded JSON body ([] when it was not JSON)
      */
-    public static function failure(int $status, array $data): SocialCredentialOutcome
+    public static function failure(int $status, array $data): ?SocialCredentialOutcome
     {
         $statusClass = $status >= 100 && $status <= 599 ? (int) ($status / 100) . 'xx' : null;
         $error       = is_string($data['error'] ?? null) ? $data['error'] : null;
         $entra       = self::entraCode($data);
         $code        = $entra !== null && in_array($entra, SocialCredentialOutcome::CODES, true) ? $entra : $error;
 
+        if (in_array($entra, self::CLIENT_ENTRA_CODES, true)) {
+            // An Entra code about the application decides, whatever the RFC 6749 error says.
+        } elseif (in_array($error, self::CALLER_ERRORS, true)) {
+            return null;
+        }
+
         $category = match (true) {
-            $entra === SocialCredentialOutcome::ENTRA_SECRET_EXPIRED                                            => FailureCategory::Expired,
-            $entra === SocialCredentialOutcome::ENTRA_APP_DISABLED                                              => FailureCategory::Revoked,
-            $entra === SocialCredentialOutcome::ENTRA_INVALID_SECRET                                            => FailureCategory::Auth,
-            $entra === SocialCredentialOutcome::ENTRA_APP_NOT_FOUND                                             => FailureCategory::Other,
-            $status === 429                                                                                     => FailureCategory::Quota,
-            $status >= 500, in_array($error, ['server_error', 'temporarily_unavailable'], true)                 => FailureCategory::Transport,
-            $status === 401, in_array($error, ['invalid_client', 'unauthorized_client', 'invalid_grant'], true) => FailureCategory::Auth,
-            default                                                                                             => FailureCategory::Other,
+            $entra === SocialCredentialOutcome::ENTRA_SECRET_EXPIRED                            => FailureCategory::Expired,
+            $entra === SocialCredentialOutcome::ENTRA_APP_DISABLED                              => FailureCategory::Revoked,
+            $entra === SocialCredentialOutcome::ENTRA_INVALID_SECRET                            => FailureCategory::Auth,
+            $entra === SocialCredentialOutcome::ENTRA_APP_NOT_FOUND                             => FailureCategory::Other,
+            $status === 429                                                                     => FailureCategory::Quota,
+            $status >= 500, in_array($error, ['server_error', 'temporarily_unavailable'], true) => FailureCategory::Transport,
+            in_array($error, ['invalid_client', 'unauthorized_client'], true)                   => FailureCategory::Auth,
+            default                                                                             => FailureCategory::Other,
         };
 
         return SocialCredentialOutcome::failure($category, $statusClass, $code);

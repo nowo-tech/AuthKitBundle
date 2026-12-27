@@ -146,8 +146,16 @@ final class SocialCredentialHealthReporterTest extends TestCase
         self::assertNull($reports[0]->revokedAt);
         self::assertSame(['id' => $empty->getId()], $reports[0]->manageRouteParameters);
         self::assertSame('OAuth SSO · client secret', $reports[1]->label, 'no client id fragment for an enterprise application');
+        self::assertSame('social.sso.' . $enterprise->getId(), $reports[1]->key, 'an enterprise SSO key never carries the host\'s provider slug');
         self::assertSame(CredentialKind::PrivateKey, $reports[2]->kind);
         self::assertSame('Apple sign-in · private key', $reports[2]->label, 'a fragment that is not 4 letters or digits is left out');
+
+        // Without a configured parameter: the provider slug, and the row id for an enterprise SSO credential.
+        $auto = $this->reports(new SocialCredentialHealthReporter($this->db->registry, $this->clock, 'app_credential_edit'));
+        self::assertSame(['provider' => 'google'], $auto[0]->manageRouteParameters);
+        self::assertSame(['id' => $enterprise->getId()], $auto[1]->manageRouteParameters);
+        $forced = $this->reports(new SocialCredentialHealthReporter($this->db->registry, $this->clock, 'app_credential_edit', 'provider'));
+        self::assertSame(['provider' => 'acme'], $forced[1]->manageRouteParameters);
     }
 
     public function testValuesWrittenOutsideAuthKitNeverBreakTheReport(): void
@@ -208,7 +216,7 @@ final class SocialCredentialHealthReporterTest extends TestCase
         return iterator_to_array($reporter->report(), false);
     }
 
-    private function outcome(SocialLoginCredential $credential, string $time, SocialCredentialOutcome $outcome): void
+    private function outcome(SocialLoginCredential $credential, string $time, ?SocialCredentialOutcome $outcome): void
     {
         $at = strlen($time) > 8 ? new DateTimeImmutable($time) : CredentialHealthHarness::at($time);
         (new SocialCredentialOutcomeRecorder($this->db->registry, new MockClock($at)))->record($credential, $outcome);

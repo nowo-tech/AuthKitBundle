@@ -24,6 +24,7 @@ final class SocialCredentialIdentityTest extends TestCase
         self::assertSame('social.custom.3', SocialCredentialIdentity::key(3, 'a-very-long-provider-slug-1234'));
         self::assertSame('social.custom.4', SocialCredentialIdentity::key(4, 'acme corp'));
         self::assertSame('social.custom.5', SocialCredentialIdentity::key(5, '1password'));
+        self::assertSame('social.sso.6', SocialCredentialIdentity::key(6, 'acme-corp', true), 'enterprise SSO: neutral slug');
         self::assertSame('auth-kit', SocialCredentialIdentity::KIT);
     }
 

@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Tests\Unit\DependencyInjection;
 
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\DependencyInjection\NowoAuthKitExtension;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcClient;
@@ -29,7 +30,11 @@ final class CredentialHealthExtensionTest extends TestCase
         self::assertTrue($reporter->isAutoconfigured());
         self::assertTrue($reporter->isPublic());
         self::assertNull($reporter->getArgument('$manageRoute'));
-        self::assertSame('provider', $reporter->getArgument('$manageRouteParameter'));
+        self::assertNull($reporter->getArgument('$manageRouteParameter'), 'provider, and id for enterprise SSO');
+        self::assertSame(
+            ['doctrine.event_listener' => [['event' => 'postPersist'], ['event' => 'postUpdate']]],
+            $container->getDefinition(SocialCredentialSecretChangeListener::class)->getTags(),
+        );
         self::assertSame([CredentialHealthReporterInterface::TAG => [[]]], $container->getAutoconfiguredInstanceof()[CredentialHealthReporterInterface::class]->getTags());
         foreach ([OAuth2Client::class, OidcClient::class] as $client) {
             $outcomes = $container->getDefinition($client)->getArgument('$outcomes');
@@ -68,6 +73,8 @@ final class CredentialHealthExtensionTest extends TestCase
             self::assertArrayNotHasKey(CredentialHealthReporterInterface::class, $container->getAutoconfiguredInstanceof());
             self::assertArrayNotHasKey('$outcomes', $container->getDefinition(OAuth2Client::class)->getArguments());
         }
+        self::assertTrue($this->load(['doctrine' => ['register_mapping' => true], 'health' => ['enabled' => false]])->hasDefinition(SocialCredentialSecretChangeListener::class), 'a new secret still clears the columns');
+        self::assertFalse($this->load(['doctrine' => ['register_mapping' => false]])->hasDefinition(SocialCredentialSecretChangeListener::class));
     }
 
     /**

@@ -66,6 +66,15 @@ final class DatabaseTestKernel extends InvitationsTestKernel
         return is_string($url) && $url !== '' ? $url : null;
     }
 
+    /**
+     * 2.16.0 (audit ZRC-H1): AUTH_KIT_LOAD_DATABASE_PERSISTENT=1 runs the suite on a persistent connection
+     * (DoctrineBundle `persistent: true`), as a host with pooled PDO / mysqli sessions.
+     */
+    public static function persistent(): bool
+    {
+        return getenv('AUTH_KIT_LOAD_DATABASE_PERSISTENT') === '1';
+    }
+
     /** Whether doctrine/dbal 3 is installed (DBAL 4 always nests transactions with savepoints). */
     public static function dbal3(): bool
     {
@@ -74,7 +83,7 @@ final class DatabaseTestKernel extends InvitationsTestKernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir() . '/nowo-auth-kit-tests/load-database/' . $this->environment . '/' . md5((string) self::databaseUrl()) . '/cache';
+        return sys_get_temp_dir() . '/nowo-auth-kit-tests/load-database/' . $this->environment . '/' . md5(self::databaseUrl() . (self::persistent() ? '#persistent' : '')) . '/cache';
     }
 
     public function getLogDir(): string
@@ -85,7 +94,7 @@ final class DatabaseTestKernel extends InvitationsTestKernel
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
     {
         parent::configureContainer($container, $loader);
-        $container->loadFromExtension('doctrine', ['dbal' => ['url' => (string) self::databaseUrl()] + (self::dbal3() ? ['use_savepoints' => true] : [])]);
+        $container->loadFromExtension('doctrine', ['dbal' => ['url' => (string) self::databaseUrl()] + (self::dbal3() ? ['use_savepoints' => true] : []) + (self::persistent() ? ['persistent' => true] : [])]);
         if (version_compare((string) InstalledVersions::getVersion('doctrine/doctrine-bundle'), '3.0.0', '<') && PHP_VERSION_ID >= 80400) {
             // DoctrineBundle 2 (the DBAL 3 legs): native lazy objects, as DoctrineBundle 3 always uses them.
             $container->loadFromExtension('doctrine', ['orm' => ['enable_native_lazy_objects' => true]]);

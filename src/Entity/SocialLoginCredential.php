@@ -9,6 +9,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use InvalidArgumentException;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
 use Nowo\AuthKitBundle\Doctrine\EncryptedFieldWrite;
 use Nowo\AuthKitBundle\Repository\SocialLoginCredentialRepository;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
@@ -219,6 +220,12 @@ class SocialLoginCredential
     #[ORM\Column(name: 'revoked_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $revokedAt = null; // @phpstan-ignore property.unusedType (written by SocialCredentialOutcomeRecorder through DBAL)
 
+    /**
+     * 2.16.0: set by a real change of the client secret, taken by {@see SocialCredentialSecretChangeListener}
+     * after the flush wrote it (not mapped).
+     */
+    private bool $secretReplaced = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -308,10 +315,26 @@ class SocialLoginCredential
             $this->lastFailureCode = null;
             // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
             $this->revokedAt = null;
+            // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+            $this->secretReplaced = true;
             $this->touch();
         }
 
         return $this;
+    }
+
+    /**
+     * Whether the client secret was replaced since the last call (2.16.0, credential health), and resets it.
+     *
+     * @internal
+     */
+    public function takeSecretReplaced(): bool
+    {
+        $replaced = $this->secretReplaced;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->secretReplaced = false;
+
+        return $replaced;
     }
 
     public function isEnabled(): bool

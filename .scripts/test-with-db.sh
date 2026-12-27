@@ -19,6 +19,8 @@ integration() {
 
 database() {
     AUTH_KIT_LOAD_DATABASE_URL="$1" php vendor/bin/phpunit $FLAGS --fail-on-skipped tests/Database
+    # 2.16.0 (audit ZRC-H1): the credential health writes on a persistent connection (pooled sessions).
+    AUTH_KIT_LOAD_DATABASE_PERSISTENT=1 AUTH_KIT_LOAD_DATABASE_URL="$1" php vendor/bin/phpunit $FLAGS --fail-on-skipped tests/Database/CredentialOutcomeRaceTest.php
     AUTH_KIT_LOAD_DATABASE_URL="$1" php vendor/bin/phpunit $FLAGS tests/Collation
 }
 

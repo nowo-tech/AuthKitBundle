@@ -27,15 +27,13 @@ final class TokenEndpointOutcomesTest extends TestCase
         yield 'entra invalid secret' => [401, $entra(7000215), FailureCategory::Auth, '4xx', 'AADSTS7000215'];
         yield 'entra app not found' => [400, $entra(700016, 'unauthorized_client'), FailureCategory::Other, '4xx', 'AADSTS700016'];
         yield 'entra code in description' => [401, ['error' => 'invalid_client', 'error_description' => 'AADSTS7000222: expired.'], FailureCategory::Expired, '4xx', 'AADSTS7000222'];
-        yield 'entra unknown code' => [400, $entra(50126, 'invalid_grant'), FailureCategory::Auth, '4xx', 'invalid_grant'];
+        yield 'entra client code over invalid_grant' => [401, $entra(7000215, 'invalid_grant'), FailureCategory::Auth, '4xx', 'AADSTS7000215'];
         yield 'invalid_client' => [400, ['error' => 'invalid_client'], FailureCategory::Auth, '4xx', 'invalid_client'];
         yield 'unauthorized_client' => [400, ['error' => 'unauthorized_client'], FailureCategory::Auth, '4xx', 'unauthorized_client'];
-        yield 'invalid_grant' => [400, ['error' => 'invalid_grant'], FailureCategory::Auth, '4xx', 'invalid_grant'];
-        yield 'bare 401' => [401, [], FailureCategory::Auth, '4xx', null];
+        yield 'bare 401' => [401, [], FailureCategory::Other, '4xx', null];
         yield 'rate limited' => [429, ['error' => 'slow_down'], FailureCategory::Quota, '4xx', null];
         yield 'server error' => [503, [], FailureCategory::Transport, '5xx', null];
         yield 'temporarily unavailable' => [400, ['error' => 'temporarily_unavailable'], FailureCategory::Transport, '4xx', 'temporarily_unavailable'];
-        yield 'invalid_request' => [400, ['error' => 'invalid_request'], FailureCategory::Other, '4xx', 'invalid_request'];
         yield 'unknown code not kept' => [400, ['error' => 'the secret is hunter2'], FailureCategory::Other, '4xx', null];
         yield 'no token on 200' => [200, ['token_type' => 'bearer'], FailureCategory::Other, '2xx', null];
         yield 'impossible status' => [0, [], FailureCategory::Other, null, null];
@@ -50,11 +48,33 @@ final class TokenEndpointOutcomesTest extends TestCase
     {
         $outcome = TokenEndpointOutcomes::failure($status, $data);
 
+        self::assertNotNull($outcome);
         self::assertFalse($outcome->success);
         self::assertSame($category, $outcome->category);
         self::assertSame($statusClass, $outcome->statusClass);
         self::assertSame($code, $outcome->code);
         self::assertSame($category === FailureCategory::Expired || $category === FailureCategory::Revoked, $outcome->isTerminal());
+    }
+
+    /**
+     * @return iterable<string, array{int, array<mixed>}>
+     */
+    public static function callerErrors(): iterable
+    {
+        yield 'invalid_grant (a bad or used code)' => [400, ['error' => 'invalid_grant']];
+        yield 'invalid_grant with an Entra user code' => [400, ['error' => 'invalid_grant', 'error_description' => 'AADSTS70008: the code expired.', 'error_codes' => [70008]]];
+        yield 'invalid_request (a bad PKCE verifier or redirect URI)' => [400, ['error' => 'invalid_request']];
+        yield 'invalid_scope' => [400, ['error' => 'invalid_scope']];
+        yield 'invalid_grant on a 401' => [401, ['error' => 'invalid_grant']];
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    #[DataProvider('callerErrors')]
+    public function testAnAnswerAboutTheCallersRequestIsNotACredentialOutcome(int $status, array $data): void
+    {
+        self::assertNull(TokenEndpointOutcomes::failure($status, $data));
     }
 
     public function testTransportAndSuccess(): void

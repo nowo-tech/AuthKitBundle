@@ -248,15 +248,18 @@ ALTER TABLE auth_kit_social_credential ADD COLUMN last_failure_code VARCHAR(64) 
 ALTER TABLE auth_kit_social_credential ADD COLUMN revoked_at DATETIME DEFAULT NULL;
 ```
 
-Use your table prefix (`doctrine.table_prefix`) when you set one. Migrate **before** switching traffic: with
-`health.enabled: true` (the default) every token exchange writes these columns.
+Use your table prefix (`doctrine.table_prefix`) when you set one. **The migration is required before you deploy
+2.16.0, whatever `health.enabled` says**: the columns are mapped on the entity, so every load and flush of a
+credential reads and writes them, and a replaced client secret clears them.
 
 ### What changes at run time
 
 - Every OAuth2 / OIDC token exchange records its outcome on the credential's row (one plain read; at most one UPDATE
-  per credential per minute while the outcome stays the same). Inside a host transaction the write goes through a
-  short-lived connection of its own (one more database connection for the length of that call), never through the
-  host's transaction. A failure to record is logged at warning level (channel `security`,
+  per credential per minute while the outcome stays the same). Inside a host transaction, and always on MySQL /
+  MariaDB, the write goes through a short-lived connection of its own (one more database connection for the length
+  of that call, never persistent), never through the host's transaction; it waits at most 2 seconds for a row lock.
+  An answer about the caller's request (`invalid_grant`, `invalid_request`, `invalid_scope`: a bad or used code, a
+  wrong PKCE verifier) is not recorded. A failure to record is logged at warning level (channel `security`,
   exception class only) and the sign-in goes on. Set `nowo_auth_kit.health.enabled: false` to record and report
   nothing.
 - Replacing a credential's client secret (`setClientSecret()` with another value) clears the recorded outcome and the
@@ -271,7 +274,8 @@ Use your table prefix (`doctrine.table_prefix`) when you set one. Migrate **befo
 AuthKit ships no credential admin page. To let administrators type the expiry date, add
 `Form\SocialCredentialSecretExpiryType` to your credential edit form next to the client secret and call
 `$credential->setSecretExpiresAt($date)` on submit; keep the page's own access rule. Point the reports at that page
-with `health.manage_route` (and `health.manage_route_parameter: provider | id`).
+with `health.manage_route` (and `health.manage_route_parameter: provider | id`; left unset, an enterprise SSO
+credential passes `id` and the others `provider`: set `provider` when your route only takes the slug).
 
 ## To 2.15.2
 

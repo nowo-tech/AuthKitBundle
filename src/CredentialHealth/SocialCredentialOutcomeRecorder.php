@@ -6,8 +6,8 @@ namespace Nowo\AuthKitBundle\CredentialHealth;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,13 +40,17 @@ use function sprintf;
  *   disabled) is a transition: a conditional UPDATE that matches only a row not yet in that state, so of two
  *   concurrent requests only the one whose UPDATE moved the row dispatches {@see CredentialRevokedEvent} (after the
  *   write, when an event dispatcher is available). It re-arms when a success is recorded or the secret is replaced.
+ * - An expired / revoked state stays until a success or a new secret: a later failure of another kind (a transport
+ *   error, another code) is not written over it.
  * - A success clears `revoked_at` only when the exchange started after the revocation was recorded (a success that
  *   was already in flight never undoes a newer revocation).
- * - Never inside the host's transaction (audit ZRB-H1 class): outside a transaction the statements run on AuthKit's
- *   connection, each one auto-committed; inside one they go through a dedicated connection opened from the same
- *   parameters for this call and closed after it, so no row or gap lock is held until the host commits and a failed
- *   write never rolls the host's work back. An in-memory SQLite database (no second connection can reach it) is
- *   skipped inside a transaction. On PostgreSQL every write waits at most {@see self::LOCK_TIMEOUT} for a row lock.
+ * - Never inside the host's transaction (audits ZRB-H1 / ZRC-H1): on PostgreSQL and SQLite outside a transaction the
+ *   statements run on AuthKit's connection, each one auto-committed; inside one, and always on MySQL / MariaDB, they
+ *   go through {@see IsolatedConnection} (never persistent, never the host's session, opened for this call and
+ *   closed after it), so no row or gap lock is held until the host commits and a failed write never rolls the host's
+ *   work back. An in-memory SQLite database (no second connection can reach it) is skipped inside a transaction.
+ *   Lock waits are bounded: {@see self::LOCK_TIMEOUT} on PostgreSQL, {@see IsolatedConnection::LOCK_WAIT_SECONDS}
+ *   on MySQL / MariaDB.
  *
  * Never throws: a failure to record or to dispatch is logged with its class only and the sign-in goes on. Writes
  * through DBAL, never through the entity: the instance the caller holds is not changed and a later flush does not
@@ -64,6 +68,8 @@ final readonly class SocialCredentialOutcomeRecorder
 
     /** PostgreSQL `lock_timeout` of an outcome write. */
     public const LOCK_TIMEOUT = '2s';
+
+    private const TERMINAL_CATEGORIES = ['expired', 'revoked'];
 
     private const COLUMNS = [
         'id'          => 'id',
@@ -92,13 +98,15 @@ final readonly class SocialCredentialOutcomeRecorder
     }
 
     /**
-     * @param DateTimeImmutable|null $startedAt when the exchange started ({@see self::startedAt()}); a success clears a
-     *                                          revocation only when it is older than this (default: now)
+     * @param SocialCredentialOutcome|null $outcome null: the answer was about the caller's request, not the credential
+     *                                              ({@see TokenEndpointOutcomes::failure()}): nothing is recorded
+     * @param DateTimeImmutable|null $startedAt when the exchange started ({@see self::startedAt()}); a success clears
+     *                                          a revocation only when it is older than this (default: now)
      */
-    public function record(SocialLoginCredential $credential, SocialCredentialOutcome $outcome, ?DateTimeImmutable $startedAt = null): void
+    public function record(SocialLoginCredential $credential, ?SocialCredentialOutcome $outcome, ?DateTimeImmutable $startedAt = null): void
     {
         $id = $credential->getId();
-        if ($id === null) {
+        if ($id === null || !$outcome instanceof SocialCredentialOutcome) {
             return;
         }
 
@@ -109,20 +117,7 @@ final readonly class SocialCredentialOutcomeRecorder
             if (!$manager instanceof EntityManagerInterface) {
                 return;
             }
-            $shared = $manager->getConnection();
-            if (!$shared->isTransactionActive()) {
-                $before = $this->ledger?->count();
-                $moved  = $this->write($manager, $shared, $id, $outcome, $now, $startedAt ?? $now);
-                $this->keepOutOfTheRequestCommits($before);
-            } elseif (($isolated = $this->isolated($shared)) instanceof Connection) {
-                try {
-                    $before = $this->ledger?->count();
-                    $moved  = $this->write($manager, $isolated, $id, $outcome, $now, $startedAt ?? $now);
-                    $this->keepOutOfTheRequestCommits($before);
-                } finally {
-                    $isolated->close();
-                }
-            }
+            $moved = $this->recordOn($manager, $id, $outcome, $now, $startedAt ?? $now);
         } catch (Throwable $e) {
             $this->logger?->warning('AuthKit could not record the outcome of a social token exchange.', [
                 'provider'        => $credential->getProvider(),
@@ -136,16 +131,30 @@ final readonly class SocialCredentialOutcomeRecorder
     }
 
     /**
-     * A connection of its own, from the parameters of AuthKit's connection: null for an in-memory SQLite database.
+     * On AuthKit's connection only outside a transaction and not on MySQL / MariaDB (whose session lock wait cannot be
+     * bounded there without changing the host's session); otherwise through {@see IsolatedConnection}, or not at all
+     * when there can be none.
      */
-    private function isolated(Connection $shared): ?Connection
+    private function recordOn(EntityManagerInterface $manager, int $id, SocialCredentialOutcome $outcome, DateTimeImmutable $now, DateTimeImmutable $startedAt): bool
     {
-        $params = $shared->getParams();
-        if (($params['memory'] ?? false) === true || in_array($params['path'] ?? null, [':memory:', ''], true)) {
-            return null;
+        $shared = $manager->getConnection();
+        $before = $this->ledger?->count();
+        try {
+            if (!$shared->isTransactionActive() && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+                return $this->write($manager, $shared, $id, $outcome, $now, $startedAt);
+            }
+            $isolated = IsolatedConnection::open($shared);
+            if (!$isolated instanceof Connection) {
+                return false;
+            }
+            try {
+                return $this->write($manager, $isolated, $id, $outcome, $now, $startedAt);
+            } finally {
+                $isolated->close();
+            }
+        } finally {
+            $this->keepOutOfTheRequestCommits($before);
         }
-
-        return DriverManager::getConnection($params, $shared->getConfiguration());
     }
 
     /**
@@ -222,12 +231,27 @@ final readonly class SocialCredentialOutcomeRecorder
             }
         }
 
+        $terminalState = $failing && in_array($row['cat'], self::TERMINAL_CATEGORIES, true);
+        if ($terminalState && !$outcome->isTerminal()) {
+            // An expired / revoked credential stays so until a success or a new secret: a later transport error or
+            // another failure never hides it.
+            return false;
+        }
         $due = !$failing || $failure <= $threshold
             || ($row['cat'] ?? '') !== $category->value
             || ($row['cls'] ?? '') !== ($outcome->statusClass ?? '')
             || ($row['code'] ?? '') !== ($outcome->code ?? '');
         if ($due) {
-            $this->execute($connection, sprintf('UPDATE %s SET %s WHERE %s = :id', $table, $set, $c['id']), $parameters, $types);
+            // The same guard in the statement: an expired / revoked state a concurrent request wrote after our read is kept.
+            $guard = $outcome->isTerminal() ? '' : sprintf(
+                ' AND NOT (COALESCE(%1$s, \'\') IN (\'%4$s\', \'%5$s\') AND %2$s IS NOT NULL AND (%3$s IS NULL OR %2$s >= %3$s))',
+                $c['category'],
+                $c['failure'],
+                $c['success'],
+                FailureCategory::Expired->value,
+                FailureCategory::Revoked->value,
+            );
+            $this->execute($connection, sprintf('UPDATE %s SET %s WHERE %s = :id%s', $table, $set, $c['id'], $guard), $parameters, $types);
         }
 
         return false;
@@ -265,7 +289,10 @@ final readonly class SocialCredentialOutcomeRecorder
      * The outcome write is idempotent bookkeeping, never a part of the request a retry would repeat: the auto-committed
      * statements it ran are taken out of the commit count the conflict answer compares against
      * ({@see StorageFailureSubscriber::COMMITS_ATTRIBUTE}), so a sign-in that then meets a lock conflict still answers
-     * CONFLICT_001 (safe to send again). The ledger counts the writes of this process only, one request at a time.
+     * CONFLICT_001 (safe to send again). Run in a finally, also after a failed write. This affects AuthKit's own conflict
+     * answer only: transaction-doctrine's responder and the host's write units still count these statements (the safe
+     * direction: at worst CONFLICT_002, no retry). The ledger counts the writes of this process only, one request at a
+     * time.
      */
     private function keepOutOfTheRequestCommits(?int $before): void
     {
@@ -298,7 +325,7 @@ final readonly class SocialCredentialOutcomeRecorder
             $vendor = SocialCredentialIdentity::vendor($credential->getProvider(), $credential->getIssuer(), $credential->getTokenUrl());
             $this->dispatcher->dispatch(new CredentialRevokedEvent(
                 SocialCredentialIdentity::KIT,
-                SocialCredentialIdentity::key((int) $credential->getId(), $credential->getProvider()),
+                SocialCredentialIdentity::key((int) $credential->getId(), $credential->getProvider(), $credential->isEnterpriseSso()),
                 $vendor,
                 SocialCredentialIdentity::kind($vendor),
                 null,

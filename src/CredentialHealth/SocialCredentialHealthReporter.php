@@ -51,13 +51,14 @@ final readonly class SocialCredentialHealthReporter implements CredentialHealthR
 
     /**
      * @param string|null $manageRoute host route name of the page that edits a credential (`health.manage_route`)
-     * @param string $manageRouteParameter `provider` (the slug) or `id` (the row id), the route's one parameter
+     * @param string|null $manageRouteParameter `provider` (the slug) or `id` (the row id), the route's one parameter;
+     *                                          null: `provider`, and `id` for an enterprise SSO credential
      */
     public function __construct(
         private ManagerRegistry $doctrine,
         private ?ClockInterface $clock = null,
         private ?string $manageRoute = null,
-        private string $manageRouteParameter = 'provider',
+        private ?string $manageRouteParameter = null,
     ) {
     }
 
@@ -126,10 +127,11 @@ final readonly class SocialCredentialHealthReporter implements CredentialHealthR
         $tokenUrl   = is_string($row['token_url']) ? $row['token_url'] : null;
         $enterprise = in_array($row['enterprise_sso'], [true, 1, '1', 't', 'true'], true);
         $vendor     = SocialCredentialIdentity::vendor($provider, $issuer, $tokenUrl);
-        $key        = SocialCredentialIdentity::key($id, $provider);
+        $key        = SocialCredentialIdentity::key($id, $provider, $enterprise);
         $label      = SocialCredentialIdentity::label($vendor, $enterprise, is_string($row['client_id']) ? $row['client_id'] : '');
         $route      = $this->manageRoute;
-        $parameters = $route === null ? [] : [$this->manageRouteParameter => $this->manageRouteParameter === 'id' ? $id : $provider];
+        $parameter  = $this->manageRouteParameter ?? ($enterprise ? 'id' : 'provider');
+        $parameters = $route === null ? [] : [$parameter => $parameter === 'id' ? $id : $provider];
 
         $hasSecret = is_numeric($row['has_secret']) && (int) $row['has_secret'] === 1;
         if (!$hasSecret) {

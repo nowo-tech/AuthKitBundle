@@ -59,12 +59,22 @@ final class TokenExchangeRecordingTest extends TestCase
         self::assertCount(1, $this->db->events);
         self::assertInstanceOf(CredentialRevokedEvent::class, $this->db->events[0]);
 
+        // An expired secret stays so until a success: a later gateway error is not written over it.
+        $this->expect(DecodingExceptionInterface::class, fn (): array => $client(new MockResponse('<html>Bad gateway</html>', ['http_code' => 502]), $this->recorder)->exchangeCode($credential, 'code', 'https://app.example.com/cb'));
+        self::assertSame('expired', $this->db->row($credential)['last_failure_category']);
+        $this->db->em->getConnection()->executeStatement("UPDATE auth_kit_social_credential SET last_success_at = '2999-01-01 00:00:00'");
+
         $this->expect(DecodingExceptionInterface::class, fn (): array => $client(new MockResponse('<html>Bad gateway</html>', ['http_code' => 502]), $this->recorder)->exchangeCode($credential, 'code', 'https://app.example.com/cb'));
         self::assertSame('transport', $this->db->row($credential)['last_failure_category']);
         self::assertSame('5xx', $this->db->row($credential)['last_failure_status_class']);
 
         $this->expect(TransportExceptionInterface::class, fn (): array => $client(new MockResponse('', ['error' => 'connection reset']), $this->recorder)->exchangeCode($credential, 'code', 'https://app.example.com/cb'));
         self::assertSame('none', $this->db->row($credential)['last_failure_status_class']);
+
+        // An anonymous callback with a bad code (invalid_grant): about the caller, not the credential: nothing changes.
+        $before = $this->db->row($credential);
+        $this->expect(RuntimeException::class, fn (): array => $client(new MockResponse((string) json_encode(['error' => 'invalid_grant', 'error_description' => 'AADSTS70008: The provided authorization code has expired.', 'error_codes' => [70008]]), ['http_code' => 400]), $this->recorder)->exchangeCode($credential, 'forged', 'https://app.example.com/cb'));
+        self::assertSame($before, $this->db->row($credential));
 
         // Without a recorder (health disabled) the exchange is unchanged and nothing is written.
         $before = $this->db->row($credential);

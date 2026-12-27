@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Integration\CredentialHealth;
 
+use DateTimeImmutable;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
@@ -22,6 +23,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
+use function array_pop;
 use function bin2hex;
 use function json_encode;
 use function random_bytes;
@@ -129,13 +131,21 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         self::assertCount(1, $this->db->events, 'the same state again: no event');
         self::assertSame('2026-12-27 10:02:00', $this->db->row($credential)['last_failure_at'], 'but the failure is refreshed once a minute');
 
+        $this->db->queries = [];
         $this->record($credential, '10:03:00', TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client']));
-        $this->record($credential, '10:03:01', $expired);
-        self::assertCount(2, $this->db->events, 'leaving the state (another failure) and coming back is a transition');
+        $this->record($credential, '10:03:30', TokenEndpointOutcomes::transport());
+        $queries = $this->db->queries;
+        $row     = $this->db->row($credential);
+        self::assertSame('expired', $row['last_failure_category'], 'another failure never hides the expired state');
+        self::assertSame('AADSTS7000222', $row['last_failure_code']);
+        self::assertSame('2026-12-27 10:02:00', $row['last_failure_at']);
+        self::assertCount(2, $queries, 'one read each, no write');
+        $this->record($credential, '10:03:31', $expired);
+        self::assertCount(1, $this->db->events, 'still the same state');
 
         $this->record($credential, '10:04:00', SocialCredentialOutcome::success());
         $this->record($credential, '10:04:00', $expired);
-        self::assertCount(3, $this->db->events, 'a success re-arms it');
+        self::assertCount(2, $this->db->events, 'a success re-arms it');
     }
 
     public function testADisabledApplicationIsARevocationOnce(): void
@@ -153,6 +163,14 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         self::assertSame(FailureCategory::Revoked, $event->category);
         self::assertSame('microsoft', $event->provider);
         self::assertSame('social.acme.' . $credential->getId(), $event->key);
+        $sso = $this->db->credential('contoso');
+        $sso->setEnterpriseSso(true);
+        $this->db->em->flush();
+        $this->record($sso, '10:00:01', $disabled);
+        $ssoEvent = $this->db->events[1] ?? null;
+        self::assertInstanceOf(CredentialRevokedEvent::class, $ssoEvent);
+        self::assertSame('social.sso.' . $sso->getId(), $ssoEvent->key);
+        array_pop($this->db->events);
         self::assertSame('2026-12-27 10:00:00', $this->db->row($credential)['revoked_at']);
 
         $this->record($credential, '10:06:00', SocialCredentialOutcome::success());
@@ -164,14 +182,27 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
     public function testANewSecretRearmsTheRevocation(): void
     {
         $credential = $this->db->credential('microsoft');
-        $disabled   = TokenEndpointOutcomes::failure(400, ['error_codes' => [7000112]]);
-        $this->record($credential, '10:00:00', $disabled);
+        $credential->setSecretExpiresAt(new DateTimeImmutable('2027-03-01 00:00:00'));
+        $this->db->em->flush();
+        $disabled = TokenEndpointOutcomes::failure(400, ['error_codes' => [7000112]]);
+        $this->record($credential, '10:00:00', SocialCredentialOutcome::success());
+        $this->record($credential, '10:00:01', $disabled);
 
-        $this->db->em->refresh($credential);
+        // The entity the host edits was loaded before the outcomes were written through DBAL (it holds nulls for
+        // them): the new secret still clears them on the row, in the flush's transaction.
         $credential->setClientSecret('a-new-value');
         $this->db->em->flush();
-        self::assertNull($this->db->row($credential)['revoked_at']);
-        self::assertNull($this->db->row($credential)['last_failure_at']);
+        $row = $this->db->row($credential);
+        foreach (['revoked_at', 'last_success_at', 'last_failure_at', 'last_failure_category', 'last_failure_status_class', 'last_failure_code'] as $column) {
+            self::assertNull($row[$column], $column);
+        }
+        self::assertSame('2027-03-01 00:00:00', $row['secret_expires_at'], 'the typed expiry is kept');
+
+        // Another flush without a new secret leaves what is recorded after it.
+        $this->record($credential, '10:00:20', SocialCredentialOutcome::success());
+        $credential->setLabel('Renamed');
+        $this->db->em->flush();
+        self::assertSame('2026-12-27 10:00:20', $this->db->row($credential)['last_success_at']);
 
         $this->record($credential, '10:00:30', $disabled);
         self::assertCount(2, $this->db->events);
@@ -357,7 +388,7 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         self::assertSame([], $this->db->events);
     }
 
-    private function record(SocialLoginCredential $credential, string $time, SocialCredentialOutcome $outcome): void
+    private function record(SocialLoginCredential $credential, string $time, ?SocialCredentialOutcome $outcome): void
     {
         $this->clock->modify(CredentialHealthHarness::at($time)->format('Y-m-d H:i:s.u'));
         $this->recorder->record($credential, $outcome);
