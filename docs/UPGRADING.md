@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.16.0](#to-2160)
   - [Schema: eight nullable columns](#schema-eight-nullable-columns)
   - [What changes at run time](#what-changes-at-run-time)
   - [For the credential admin page (host)](#for-the-credential-admin-page-host)
@@ -212,6 +213,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.16.0
+
+From **2.15.2**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 Planned as **2.16.0** (minor), from **2.15.x**:
 

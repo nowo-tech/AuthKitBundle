@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.16.0] - 2026-12-28](#2160---2026-12-28)
 - [[2.15.2] - 2026-12-25](#2152---2026-12-25)
 - [[2.15.1] - 2026-12-22](#2151---2026-12-22)
 - [[2.15.0] - 2026-12-22](#2150---2026-12-22)
@@ -147,11 +148,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-28
+
 ### Added
 
 - **Credential health (nowo-tech/credential-health-contract ^0.1).** AuthKit reports the health of its social / SSO
   credentials to the host and tells it at once when a provider says a secret expired. See
-  [USAGE.md](USAGE.md#credential-health-2160) and [UPGRADING.md](UPGRADING.md#unreleased).
+  [USAGE.md](USAGE.md#credential-health-2160) and [UPGRADING.md](UPGRADING.md#to-2160).
   - `SocialLoginCredential` gains an optional client secret expiry date (`setSecretExpiresAt()`, source typed or
     provider) and the last token exchange outcome (last success, last failure with category, status class and an
     allow-listed provider code, revocation date). Eight nullable columns on `auth_kit_social_credential`.
