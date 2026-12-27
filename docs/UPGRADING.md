@@ -262,6 +262,12 @@ credential reads and writes them, and a replaced client secret clears them.
   wrong PKCE verifier) is not recorded. A failure to record is logged at warning level (channel `security`,
   exception class only) and the sign-in goes on. Set `nowo_auth_kit.health.enabled: false` to record and report
   nothing.
+- Host test suites that keep one static connection and roll back each test (DAMA DoctrineTestBundle and similar):
+  inside a transaction, and always on MySQL / MariaDB, the outcome write opens a second, non-persistent connection
+  (persistence is removed from the copied parameters, so it is never the static one). That connection does not see the
+  test's uncommitted rows (the credential a test just created is not found, nothing is recorded) and what it writes is
+  not rolled back with the test. Set `nowo_auth_kit.health.enabled: false` in the test environment, or assert on the
+  outcome only in tests that commit.
 - Replacing a credential's client secret (`setClientSecret()` with another value) clears the recorded outcome and the
   revocation date. The expiry date is kept: set the new one with the new secret.
 - A Microsoft Entra ID answer `AADSTS7000222` (secret expired) or `AADSTS7000112` (application disabled) dispatches
