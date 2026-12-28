@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.16.1](#to-2161)
 - [To 2.16.0](#to-2160)
   - [Schema: eight nullable columns](#schema-eight-nullable-columns)
   - [What changes at run time](#what-changes-at-run-time)
@@ -213,6 +214,14 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.16.1
+
+From **2.16.0**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
 
 ## To 2.16.0
 
