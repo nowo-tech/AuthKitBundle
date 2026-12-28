@@ -148,6 +148,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The isolated credential-health connection always commits its writes, whatever the host's auto_commit setting.
+
 ## [2.16.0] - 2026-12-28
 
 ### Added

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Tests\Unit\CredentialHealth;
 
+use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -15,7 +16,10 @@ use PDO;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+use function bin2hex;
+use function random_bytes;
 use function sys_get_temp_dir;
+use function unlink;
 
 /**
  * 2.16.0 (audit ZRC-H1): the outcome writes' connection of its own is never persistent and never the host's session.
@@ -59,6 +63,38 @@ final class IsolatedConnectionTest extends TestCase
         self::assertInstanceOf(Connection::class, $isolated);
         self::assertNotSame($shared, $isolated);
         $isolated->close();
+    }
+
+    /**
+     * 2.16.1 (audit ZRF-M1): a host configuration with auto-commit off (DoctrineBundle `auto_commit: false`) never
+     * leaves the isolated writes in a transaction that is not committed; the shared configuration is not changed.
+     */
+    public function testWritesCommitWhateverTheHostsAutoCommit(): void
+    {
+        $file   = sys_get_temp_dir() . '/nowo-isolated-autocommit-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $config = new Configuration();
+        $config->setAutoCommit(false);
+        try {
+            $shared = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file], $config);
+            $shared->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');
+            $shared->commit();
+            self::assertTrue($shared->isTransactionActive(), 'auto-commit off: the host is always inside a transaction');
+
+            $isolated = IsolatedConnection::open($shared);
+            self::assertInstanceOf(Connection::class, $isolated);
+            $isolated->executeStatement('INSERT INTO t (id) VALUES (1)');
+
+            self::assertTrue($isolated->isAutoCommit());
+            self::assertFalse($isolated->isTransactionActive(), 'no transaction left open on the isolated connection');
+            self::assertFalse($config->getAutoCommit(), 'the shared configuration is untouched');
+            $reader = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file]);
+            self::assertSame(1, (int) $reader->fetchOne('SELECT COUNT(*) FROM t'), 'committed: another connection sees it');
+            $reader->close();
+            $isolated->close();
+            $shared->close();
+        } finally {
+            @unlink($file);
+        }
     }
 
     public function testTheHostsOwnSessionIsRefused(): void

@@ -131,16 +131,18 @@ final readonly class SocialCredentialOutcomeRecorder
     }
 
     /**
-     * On AuthKit's connection only outside a transaction and not on MySQL / MariaDB (whose session lock wait cannot be
-     * bounded there without changing the host's session); otherwise through {@see IsolatedConnection}, or not at all
-     * when there can be none.
+     * On AuthKit's connection only in auto-commit mode, outside a transaction and not on MySQL / MariaDB (whose session
+     * lock wait cannot be bounded there without changing the host's session); otherwise through
+     * {@see IsolatedConnection}, or not at all when there can be none.
      */
     private function recordOn(EntityManagerInterface $manager, int $id, SocialCredentialOutcome $outcome, DateTimeImmutable $now, DateTimeImmutable $startedAt): bool
     {
         $shared = $manager->getConnection();
         $before = $this->ledger?->count();
         try {
-            if (!$shared->isTransactionActive() && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            // With auto-commit off the host connection is always inside a transaction (opened when it connects): never
+            // write there.
+            if ($shared->isAutoCommit() && !$shared->isTransactionActive() && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
                 return $this->write($manager, $shared, $id, $outcome, $now, $startedAt);
             }
             $isolated = IsolatedConnection::open($shared);

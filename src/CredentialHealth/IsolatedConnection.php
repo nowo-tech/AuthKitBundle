@@ -25,7 +25,8 @@ use function substr;
  * `ATTR_PERSISTENT`, a mysqli `p:` host, also in primary / replica parameters): a persistent connection would hand back
  * the host's own session. Once connected, the session is checked against the host's (MySQL / MariaDB
  * `CONNECTION_ID()`, PostgreSQL `pg_backend_pid()`) and refused when it is the same. On MySQL / MariaDB the session
- * waits at most {@see self::LOCK_WAIT_SECONDS} for a row lock (`innodb_lock_wait_timeout`). An in-memory SQLite
+ * waits at most {@see self::LOCK_WAIT_SECONDS} for a row lock (`innodb_lock_wait_timeout`). It is always in
+ * auto-commit mode, also when the host's configuration turns auto-commit off. An in-memory SQLite
  * database, which no second connection can reach, gets none.
  *
  * Stateless.
@@ -48,6 +49,10 @@ final class IsolatedConnection
             return null;
         }
         $isolated = DriverManager::getConnection($params, $shared->getConfiguration());
+        // Each write commits on its own, whatever the host's auto_commit (a Configuration with auto-commit off would
+        // leave them in a transaction never committed). The connection's own flag: the shared Configuration is untouched.
+        // @igor-ignore - Connection created here, before its first use, and closed by the caller after the writes.
+        $isolated->setAutoCommit(true);
 
         if (!self::prepare($shared, $isolated)) {
             // MySQL / PostgreSQL only (the session check; prepare() is unit-tested for the refusal).
