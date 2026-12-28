@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Tests\Integration\CredentialHealth;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\DriverManager;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
@@ -328,6 +329,31 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
 
             self::assertSame('expired', $db->row($credential)['last_failure_category'], 'committed on its own: the host rollback does not undo it');
             self::assertCount(1, $db->events);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    /**
+     * 2.16.1 (audit ZRF-M1): a host connection with auto-commit off is always inside a transaction; the outcome goes
+     * through the isolated connection, committed at once, never into the host's open transaction.
+     */
+    public function testAHostWithAutoCommitOffNeverHoldsTheOutcome(): void
+    {
+        $file = sys_get_temp_dir() . '/nowo-credential-health-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $db         = new CredentialHealthHarness($file);
+            $credential = $db->credential('microsoft');
+            $host       = $db->em->getConnection();
+            $host->close();
+            $host->setAutoCommit(false);
+            (new SocialCredentialOutcomeRecorder($db->registry, $this->clock, $db->dispatcher()))->record($credential, TokenEndpointOutcomes::failure(401, ['error_codes' => [7000222]]));
+
+            $reader = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file]);
+            self::assertSame('expired', $reader->fetchOne('SELECT last_failure_category FROM auth_kit_social_credential WHERE id = ?', [$credential->getId()]), 'committed: another connection sees it');
+            $reader->close();
+            self::assertCount(1, $db->events);
+            $host->close();
         } finally {
             @unlink($file);
         }

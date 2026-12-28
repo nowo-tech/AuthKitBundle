@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Tests\Database;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
+use Nowo\AuthKitBundle\CredentialHealth\IsolatedConnection;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Tests\Database\Support\LoadDatabaseTestCase;
+use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use Nowo\CredentialHealthContract\CredentialSource;
 use Nowo\CredentialHealthContract\CredentialStatus;
 use Nowo\CredentialHealthContract\ExpirySource;
@@ -204,6 +209,38 @@ final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
         self::assertSame(1, $this->rows('SELECT COUNT(*) FROM auth_kit_social_credential WHERE revoked_at IS NULL AND last_success_at IS NULL AND last_failure_at IS NULL AND last_failure_category IS NULL AND last_failure_code IS NULL AND secret_expires_at IS NOT NULL'));
     }
 
+    /**
+     * 2.16.1 (audit ZRF-M1): a host configuration with auto-commit off (DoctrineBundle `auto_commit: false`). The outcome
+     * goes through the isolated connection in auto-commit mode: another session sees it at once, and the isolated
+     * connection keeps no transaction open (no row lock held).
+     */
+    public function testAHostWithAutoCommitOffStillCommitsTheOutcome(): void
+    {
+        $credential = $this->credential();
+        $base       = $this->connection();
+        $config     = clone $base->getConfiguration();
+        $config->setAutoCommit(false);
+        $host = DriverManager::getConnection($base->getParams(), $config);
+
+        $isolated = IsolatedConnection::open($host);
+        self::assertInstanceOf(Connection::class, $isolated);
+        $isolated->executeStatement("UPDATE auth_kit_social_credential SET last_success_at = '2026-12-27 09:00:00' WHERE id = " . (int) $credential->getId());
+        self::assertTrue($isolated->isAutoCommit());
+        self::assertFalse($isolated->isTransactionActive(), 'no transaction open on the isolated connection');
+        self::assertMatchesRegularExpression("/^VAL '?1'?$/", $this->otherSession()->value("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_success_at = '2026-12-27 09:00:00'"), 'committed while the isolated connection is still open');
+        $isolated->close();
+
+        $manager  = new EntityManager($host, $this->em->getConfiguration());
+        $recorder = $this->recorder(new MockClock('2026-12-27 10:00:00'), new SingleManagerRegistry($manager));
+        $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+
+        self::assertMatchesRegularExpression("/^VAL '?1'?$/", $this->otherSession()->value("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"), 'the recorded outcome is committed');
+        self::assertCount(1, $this->events);
+        self::assertSame('OK', $this->otherSession()->execute("UPDATE auth_kit_social_credential SET label = 'free' WHERE id = " . (int) $credential->getId()), 'no row lock left behind');
+        self::assertFalse($config->getAutoCommit(), 'the host configuration is untouched');
+        $host->close();
+    }
+
     private function credential(): SocialLoginCredential
     {
         $credential = (new SocialLoginCredential())
@@ -218,11 +255,11 @@ final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
         return $credential;
     }
 
-    private function recorder(MockClock $clock): SocialCredentialOutcomeRecorder
+    private function recorder(MockClock $clock, ?ManagerRegistry $registry = null): SocialCredentialOutcomeRecorder
     {
         $events = &$this->events;
 
-        return new SocialCredentialOutcomeRecorder($this->registry(), $clock, new class($events) implements EventDispatcherInterface {
+        return new SocialCredentialOutcomeRecorder($registry ?? $this->registry(), $clock, new class($events) implements EventDispatcherInterface {
             /** @param list<object> $events */
             public function __construct(private array &$events)
             {
