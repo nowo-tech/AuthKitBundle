@@ -110,6 +110,7 @@ final readonly class AuthRequestContext
             public function remove(string $name): mixed
             {
                 $value = $this->session[$name] ?? null;
+                // @igor-ignore - Per-call session copy owned by this throw-away reader (not shared worker state).
                 unset($this->session[$name]);
 
                 return $value;
