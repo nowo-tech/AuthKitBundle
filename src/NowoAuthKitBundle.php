@@ -10,6 +10,7 @@ use Nowo\AuthKitBundle\DependencyInjection\Compiler\AvailabilityCheckersPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\ConflictResponsePass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\CsrfProtectionPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\EntityManagerOptionPass;
+use Nowo\AuthKitBundle\DependencyInjection\Compiler\HealthReporterAutoconfigurationPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\InvitationsPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\LoginLinkHandlerLocatorPass;
 use Nowo\AuthKitBundle\DependencyInjection\Compiler\LoginThrottleRequiredPass;
@@ -57,6 +58,8 @@ class NowoAuthKitBundle extends Bundle
         $container->addCompilerPass(new AuthKitPortsPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
         // 1.53.0 (REQ-RUNTIME-003): the commit ledger of the conflict answer, before DoctrineBundle reads doctrine.middleware.
         $container->addCompilerPass(new ConflictResponsePass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, ConflictResponsePass::PRIORITY);
+        // 2.16.2: the tag of the credential health reporters, whose interface other bundles register too.
+        $container->addCompilerPass(new HealthReporterAutoconfigurationPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, HealthReporterAutoconfigurationPass::PRIORITY);
 
         $entityDir = __DIR__ . '/Entity';
         if (is_dir($entityDir)) {
