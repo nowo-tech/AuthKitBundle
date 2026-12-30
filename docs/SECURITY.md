@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Threat model](#threat-model)
+  - [Link lifetimes](#link-lifetimes)
 - [Application responsibilities](#application-responsibilities)
 - [Logging](#logging)
 - [Bundle responsibilities](#bundle-responsibilities)

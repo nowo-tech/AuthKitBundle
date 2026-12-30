@@ -20,6 +20,7 @@ Since 1.44. Two opt-in features for applications with background calls (polling,
   - [Background calls keep the saved page](#background-calls-keep-the-saved-page)
 - [Expired-session 401](#expired-session-401)
   - [Front-end handling](#front-end-handling)
+  - [Order with MFA](#order-with-mfa)
 - [Remember-me sessions and full sign-in pages](#remember-me-sessions-and-full-sign-in-pages)
 - [How a request is classified](#how-a-request-is-classified)
 - [Trusted hosts and proxies](#trusted-hosts-and-proxies)

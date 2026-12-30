@@ -11,6 +11,7 @@ without a password. Requires **UserKit ≥ 1.11 sessions** (separate, revocable 
 - [Enable](#enable)
 - [Configuration reference](#configuration-reference)
 - [User menu and chooser](#user-menu-and-chooser)
+  - [Avatars (1.35)](#avatars-135)
 - [Signing out](#signing-out)
 - [Remember-me](#remember-me)
 - [Events](#events)

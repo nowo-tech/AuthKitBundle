@@ -30,6 +30,7 @@
   - [W-04 — OAuth HTTP calls have no bundle-level timeout (Low)](#w-04--oauth-http-calls-have-no-bundle-level-timeout-low)
   - [Info](#info)
   - [W-05 — MFA password-change memo survives a failed flush (Medium, security)](#w-05--mfa-password-change-memo-survives-a-failed-flush-medium-security)
+- [1.46.0 stateful services](#1460-stateful-services)
 - [Worker tests](#worker-tests)
 - [Usage recommendations in worker mode](#usage-recommendations-in-worker-mode)
 - [Re-audit triggers](#re-audit-triggers)

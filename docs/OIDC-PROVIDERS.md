@@ -18,6 +18,8 @@ the same table, buttons, routes, state handling and account-linking rules ([SOCI
 - [What is checked](#what-is-checked)
 - [Outbound requests (SSRF guard)](#outbound-requests-ssrf-guard)
 - [Account linking](#account-linking)
+  - [A provider key and its issuer are one subject namespace](#a-provider-key-and-its-issuer-are-one-subject-namespace)
+  - [Every configured issuer is trusted with e-mail addresses](#every-configured-issuer-is-trusted-with-e-mail-addresses)
 - [Brand marks](#brand-marks)
 - [FrankenPHP worker mode](#frankenphp-worker-mode)
 

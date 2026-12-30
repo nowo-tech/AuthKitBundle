@@ -13,6 +13,7 @@ Invite people by e-mail instead of (or besides) the open registration. Opt-in pe
 - [Accept page](#accept-page)
 - [E-mail delivery](#e-mail-delivery)
 - [PHP API](#php-api)
+  - [Demoted or removed inviters](#demoted-or-removed-inviters)
 - [Host grants (InvitationGrantHandlerInterface)](#host-grants-invitationgranthandlerinterface)
 - [Host with its own invitation UI (1.33)](#host-with-its-own-invitation-ui-133)
 - [Host follow-ups (1.42)](#host-follow-ups-142)

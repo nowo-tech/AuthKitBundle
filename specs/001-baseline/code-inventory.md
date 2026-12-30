@@ -2,8 +2,8 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/auth-kit-bundle`  
-**Last audited**: 2026-12-17 (2.12.0: + 7 Settings, 27 phone verification, `Security/UnlocalizedTwinHttpUtils.php`; 2.10.0, SAML 2.0 SP: 27 PHP + 10 Resources; 2.9.0: + `Doctrine/EncryptedFieldWrite.php`; 2.4.0, passkeys: 23 PHP + 14 Resources)
-**Units**: **626** (`529` PHP under `src/` + `97` Resources)
+**Last audited**: 2026-12-30 (2.16.2: + credential health, last sign-in method, provider marks, passkey rename and the other files added since 2.12.0)
+**Units**: **666** (`560` PHP under `src/` + `106` Resources)
 
 Every production file under `src/` is listed exactly once. Status **Mapped** means a FR in `spec.md` owns it.
 
@@ -808,14 +808,71 @@ Every production file under `src/` is listed exactly once. Status **Mapped** mea
 | `Webauthn/WebauthnRemoval.php` | production | FR-WEBAUTHN-001 | Mapped |
 | `Webauthn/WebauthnStore.php` | production | FR-WEBAUTHN-001 | Mapped |
 
+## Credential health (v2.16.0, opt-out `health.enabled`)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `CredentialHealth/HostSchema.php` | production | FR-CHEALTH-003 | Mapped |
+| `CredentialHealth/IsolatedConnection.php` | production | FR-CHEALTH-003 | Mapped |
+| `CredentialHealth/RefusalLevel.php` | production | FR-CHEALTH-003 | Mapped |
+| `CredentialHealth/ServerSession.php` | production | FR-CHEALTH-003 | Mapped |
+| `CredentialHealth/SocialCredentialHealthReporter.php` | production | FR-CHEALTH-001 | Mapped |
+| `CredentialHealth/SocialCredentialIdentity.php` | production | FR-CHEALTH-001 | Mapped |
+| `CredentialHealth/SocialCredentialOutcome.php` | production | FR-CHEALTH-002 | Mapped |
+| `CredentialHealth/SocialCredentialOutcomeRecorder.php` | production | FR-CHEALTH-002, FR-CHEALTH-003 | Mapped |
+| `CredentialHealth/SocialCredentialSecretChangeListener.php` | production | FR-CHEALTH-004 | Mapped |
+| `CredentialHealth/StoredDate.php` | production | FR-CHEALTH-001, FR-CHEALTH-002 | Mapped |
+| `CredentialHealth/TokenEndpointOutcomes.php` | production | FR-CHEALTH-002 | Mapped |
+| `DependencyInjection/Compiler/HealthReporterAutoconfigurationPass.php` | production | FR-CHEALTH-005 | Mapped |
+| `Form/SocialCredentialSecretExpiryType.php` | production | FR-CHEALTH-004 | Mapped |
+
+## Sign-in layout and last sign-in method (v2.13.0)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `DependencyInjection/LoginConfiguration.php` | production | FR-LASTM-001 | Mapped |
+| `LoginMethod/LoginMethodKey.php` | production | FR-LASTM-001 | Mapped |
+| `LoginMethod/LastLoginMethodCookie.php` | production | FR-LASTM-002 | Mapped |
+| `LoginMethod/LastLoginMethodConsentInterface.php` | production | FR-LASTM-002 | Mapped |
+| `LoginMethod/LastLoginMethod.php` | production | FR-LASTM-003 | Mapped |
+| `LoginMethod/EventSubscriber/LastLoginMethodSubscriber.php` | production | FR-LASTM-003 | Mapped |
+| `LoginMethod/Controller/LastLoginMethodForgetController.php` | production | FR-LASTM-004 | Mapped |
+
+## Provider buttons and marks (v2.13.0, v2.15.2)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `Resources/public/img/social/github-white.svg` | production | FR-UI-002 | Mapped |
+| `Resources/public/img/social/gitlab.svg` | production | FR-UI-002 | Mapped |
+| `Resources/public/img/social/linkedin-white.png` | production | FR-UI-002 | Mapped |
+| `Resources/public/img/social/linkedin.png` | production | FR-UI-002 | Mapped |
+| `Resources/public/img/social/slack.png` | production | FR-UI-002 | Mapped |
+| `Resources/views/security/_provider_icon.html.twig` | production | FR-UI-002 | Mapped |
+| `Resources/views/security/_provider_mark.html.twig` | production | FR-UI-002 | Mapped |
+| `View/ProviderBrandName.php` | production | FR-UI-002 | Mapped |
+
+## Passkey rename (v2.14.0)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `Resources/views/webauthn/_rename_dialog.html.twig` | production | FR-WEBAUTHN-007 | Mapped |
+| `Resources/views/webauthn/rename.html.twig` | production | FR-WEBAUTHN-007 | Mapped |
+
+## Environment values and Microsoft e-mail verification (v2.12.1, v2.14.2)
+
+| Source file | Spec section | Requirement IDs | Status |
+| --- | --- | --- | --- |
+| `DependencyInjection/EnvValues.php` | production | FR-CFG-003 | Mapped |
+| `SocialLogin/Oidc/MicrosoftEmailVerifier.php` | production | FR-SOCIAL-015 | Mapped |
+
 ## Summary
 
 | Metric | Count |
 | --- | ---: |
-| PHP under `src/` | 466 |
-| Resources (config/translations/views/public/sql) | 85 |
-| **Total production sources** | **551** |
-| Audit command | `git ls-files src \| wc -l` → 551 |
+| PHP under `src/` | 560 |
+| Resources (config/translations/views/public/sql) | 106 |
+| **Total production sources** | **666** |
+| Audit command | `git ls-files src \| wc -l` → 666 |
 
 ## Coverage gate
 

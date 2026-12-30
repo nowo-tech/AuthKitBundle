@@ -33,9 +33,9 @@ PHPUnit and PHPStan enforce contracts in CI. There is no separate executable spe
 
 ## Functional scope
 
-**In scope:** configurable user entity/fields, registration modes, login/logout/register routes, password reset (request/code/complete), magic login (request/confirm/check), QR login (desktop↔mobile challenge), OAuth2/OIDC social login including enterprise SSO via `enterpriseSso` credentials ([`SOCIAL-LOGIN.md`](SOCIAL-LOGIN.md), [`SSO.md`](SSO.md)), remember-me, auth embed, locale-aware routing, Twig templates, i18n, `ConfigureSecurityCommand`, optional slide-to-confirm (registration consent + QR approve), optional device intelligence (collect, new-device notify, device rate limit, QR trusted-device step-up), optional OTP input on password-reset code entry. The full product surface is [`specs/001-baseline/spec.md`](../specs/001-baseline/spec.md).
+**In scope:** configurable user entity/fields, registration modes, login/logout/register routes, password reset (request/code/complete), magic login (request/confirm/check), QR login (desktop↔mobile challenge), OAuth2/OIDC social login including enterprise SSO via `enterpriseSso` credentials ([`SOCIAL-LOGIN.md`](SOCIAL-LOGIN.md), [`SSO.md`](SSO.md)), remember-me, auth embed, locale-aware routing, Twig templates, i18n, `ConfigureSecurityCommand`, optional slide-to-confirm (registration consent + QR approve), optional device intelligence (collect, new-device notify, device rate limit, QR trusted-device step-up), optional OTP input on password-reset code entry, invitations, multi-factor authentication, passkeys, SAML 2.0 sign-in (SP-initiated), multi-account switcher, phone verification, last sign-in method and social credential health. The full product surface is [`specs/001-baseline/spec.md`](../specs/001-baseline/spec.md).
 
-**Out of scope (non-goals):** WebAuthn / passkeys (design-only in [`WEBAUTHN.md`](WEBAUTHN.md)), email verification beyond password reset, authorization rules beyond registration role assignment. Demos under `demo/` are illustrative and not part of the Packagist API.
+**Out of scope (non-goals):** IdP-initiated SAML sign-in and SAML Single Logout, email verification beyond password reset, authorization rules beyond registration role assignment. Demos under `demo/` are illustrative and not part of the Packagist API.
 
 ## Validation
 
