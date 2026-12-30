@@ -224,13 +224,14 @@ final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
         $config->setAutoCommit(false);
         $host = DriverManager::getConnection($base->getParams(), $config);
 
-        $isolated = IsolatedConnection::open($host);
-        self::assertInstanceOf(Connection::class, $isolated);
-        $isolated->executeStatement("UPDATE auth_kit_social_credential SET last_success_at = '2026-12-27 09:00:00' WHERE id = " . (int) $credential->getId());
-        self::assertTrue($isolated->isAutoCommit());
-        self::assertFalse($isolated->isTransactionActive(), 'no transaction open on the isolated connection');
-        self::assertMatchesRegularExpression("/^VAL '?1'?$/", $this->otherSession()->value("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_success_at = '2026-12-27 09:00:00'"), 'committed while the isolated connection is still open');
-        $isolated->close();
+        self::assertTrue(IsolatedConnection::run($host, function (Connection $isolated) use ($credential): bool {
+            $isolated->executeStatement("UPDATE auth_kit_social_credential SET last_success_at = '2026-12-27 09:00:00' WHERE id = " . (int) $credential->getId());
+            self::assertTrue($isolated->isAutoCommit());
+            self::assertFalse($isolated->isTransactionActive(), 'no transaction open on the isolated connection');
+            self::assertMatchesRegularExpression("/^VAL '?1'?$/", $this->otherSession()->value("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_success_at = '2026-12-27 09:00:00'"), 'committed while the isolated connection is still open');
+
+            return true;
+        }));
 
         $manager  = new EntityManager($host, $this->em->getConfiguration());
         $recorder = $this->recorder(new MockClock('2026-12-27 10:00:00'), new SingleManagerRegistry($manager));

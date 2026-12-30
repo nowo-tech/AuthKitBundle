@@ -233,9 +233,13 @@ No breaking change, no new option, no schema change.
 - Your own reporters are tagged as before, when they are autoconfigured and AuthKit's health is on.
 - MySQL / MariaDB with an init command that sets `autocommit=0`: the outcome write's own connection turns it on for
   itself. Your connection is not changed.
-- Primary / replica connections: the outcome is read and written through a connection of its own to the primary, also on
-  PostgreSQL outside a transaction. Count one more short connection to the primary per recorded social sign-in there, as
-  on MySQL / MariaDB since 2.16.0.
+- PostgreSQL, and every primary / replica connection: the outcome is read and written through a connection of its own
+  (to the primary), also outside a transaction. Count one more short connection per recorded social sign-in there, as on
+  MySQL / MariaDB since 2.16.0. The health report still reads through your connection.
+- A subclass of DBAL's `PrimaryReadReplicaConnection` as `wrapper_class`: the connection of the outcomes is a plain connection built
+  from the `primary` parameters, so credentials that the subclass computes when it connects are not used there.
+- Tests with a driver that shares one session (`dama/doctrine-test-bundle`): outcomes are not recorded there, now on
+  PostgreSQL outside a DBAL transaction and before your connection is opened too. Expect one `notice` log line.
 
 ## To 2.16.1
 

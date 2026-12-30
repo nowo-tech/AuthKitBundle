@@ -11,11 +11,13 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MySQL84Platform;
 use Doctrine\DBAL\Platforms\PostgreSQL120Platform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Nowo\AuthKitBundle\CredentialHealth\IsolatedConnection;
+use Nowo\AuthKitBundle\Tests\Support\Health\SharedSessionMiddleware;
 use PDO;
+use PDOStatement;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 use function bin2hex;
 use function random_bytes;
@@ -27,6 +29,9 @@ use function unlink;
  */
 final class IsolatedConnectionTest extends TestCase
 {
+    /** @var list<string> */
+    private array $statements = [];
+
     public function testPersistenceIsRemovedEverywhere(): void
     {
         self::assertSame(
@@ -58,30 +63,35 @@ final class IsolatedConnectionTest extends TestCase
 
     public function testASessionOnAReplicaIsNotCompared(): void
     {
-        foreach ([[false, true], [true, false]] as [$onPrimary, $separate]) {
-            $shared = $this->createMock(PrimaryReadReplicaConnection::class);
-            $shared->method('isConnected')->willReturn(true);
-            $shared->method('isConnectedToPrimary')->willReturn($onPrimary);
-            $shared->method('fetchOne')->willReturn('41');
-            self::assertSame($separate, IsolatedConnection::prepare($shared, $this->connection(new PostgreSQL120Platform(), '41')));
-        }
+        $shared = $this->createMock(PrimaryReadReplicaConnection::class);
+        $shared->method('isConnected')->willReturn(true);
+        $shared->method('isConnectedToPrimary')->willReturnOnConsecutiveCalls(false, true);
+        $shared->method('getNativeConnection')->willReturn($this->native('41'));
+        $own = $this->connection(new MySQL84Platform(), '41');
+        self::assertNull(IsolatedConnection::separate($shared, $own));
+        self::assertFalse(IsolatedConnection::separate($shared, $own));
     }
 
     public function testAnInMemoryDatabaseHasNone(): void
     {
         self::assertNull(IsolatedConnection::params(['driver' => 'pdo_sqlite', 'memory' => true]));
         self::assertNull(IsolatedConnection::params(['driver' => 'pdo_sqlite', 'path' => ':memory:']));
-        self::assertNull(IsolatedConnection::open(DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true])));
+        self::assertNull(IsolatedConnection::run(DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]), static fn (Connection $c): bool => true));
     }
 
     public function testASecondSqliteConnectionIsOpened(): void
     {
-        $shared   = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => sys_get_temp_dir() . '/nowo-isolated-connection.sqlite']);
-        $isolated = IsolatedConnection::open($shared);
+        $shared = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => sys_get_temp_dir() . '/nowo-isolated-connection.sqlite']);
+        $used   = null;
 
-        self::assertInstanceOf(Connection::class, $isolated);
-        self::assertNotSame($shared, $isolated);
-        $isolated->close();
+        self::assertTrue(IsolatedConnection::run($shared, static function (Connection $isolated) use (&$used): bool {
+            $used = $isolated;
+
+            return $isolated->isConnected();
+        }));
+        self::assertInstanceOf(Connection::class, $used);
+        self::assertNotSame($shared, $used);
+        self::assertFalse($used->isConnected(), 'closed afterwards');
     }
 
     /**
@@ -99,17 +109,17 @@ final class IsolatedConnectionTest extends TestCase
             $shared->commit();
             self::assertTrue($shared->isTransactionActive(), 'auto-commit off: the host is always inside a transaction');
 
-            $isolated = IsolatedConnection::open($shared);
-            self::assertInstanceOf(Connection::class, $isolated);
-            $isolated->executeStatement('INSERT INTO t (id) VALUES (1)');
+            IsolatedConnection::run($shared, static function (Connection $isolated) use ($file): bool {
+                $isolated->executeStatement('INSERT INTO t (id) VALUES (1)');
+                self::assertTrue($isolated->isAutoCommit());
+                self::assertFalse($isolated->isTransactionActive(), 'no transaction left open on the isolated connection');
+                $reader = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file]);
+                self::assertSame(1, (int) $reader->fetchOne('SELECT COUNT(*) FROM t'), 'committed: another connection sees it');
+                $reader->close();
 
-            self::assertTrue($isolated->isAutoCommit());
-            self::assertFalse($isolated->isTransactionActive(), 'no transaction left open on the isolated connection');
+                return true;
+            });
             self::assertFalse($config->getAutoCommit(), 'the shared configuration is untouched');
-            $reader = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file]);
-            self::assertSame(1, (int) $reader->fetchOne('SELECT COUNT(*) FROM t'), 'committed: another connection sees it');
-            $reader->close();
-            $isolated->close();
             $shared->close();
         } finally {
             @unlink($file);
@@ -118,11 +128,28 @@ final class IsolatedConnectionTest extends TestCase
 
     public function testTheHostsOwnSessionIsRefused(): void
     {
-        self::assertFalse(IsolatedConnection::prepare($this->connection(new MySQL84Platform(), '41'), $this->connection(new MySQL84Platform(), '41')));
-        self::assertFalse(IsolatedConnection::prepare($this->connection(new PostgreSQL120Platform(), '7'), $this->connection(new PostgreSQL120Platform(), '7')));
-        self::assertTrue(IsolatedConnection::prepare($this->connection(new PostgreSQL120Platform(), '7'), $this->connection(new PostgreSQL120Platform(), '8')));
-        self::assertTrue(IsolatedConnection::prepare($this->connection(new MySQL84Platform(), '7', connected: false), $this->connection(new MySQL84Platform(), '7')), 'a host that never connected has no session to share');
-        self::assertTrue(IsolatedConnection::prepare($this->connection(new SQLitePlatform(), '1'), $this->connection(new SQLitePlatform(), '1')));
+        $work = static fn (Connection $c): bool => true;
+        self::assertNull(IsolatedConnection::runOn($this->connection(new MySQL84Platform(), '41'), $this->connection(new MySQL84Platform(), '41'), $work));
+        self::assertTrue(IsolatedConnection::runOn($this->connection(new PostgreSQL120Platform(), '7'), $this->connection(new PostgreSQL120Platform(), '8'), $work));
+        self::assertTrue(IsolatedConnection::runOn($this->connection(new MySQL84Platform(), '7', connected: false), $this->connection(new MySQL84Platform(), '7'), $work), 'a host that never connected has no session to share');
+        self::assertNull(IsolatedConnection::separate($this->connection(new MySQL84Platform(), '0'), $this->connection(new MySQL84Platform(), '1')), 'an unreadable id is not checked');
+        self::assertNull(IsolatedConnection::separate($this->connection(new MySQL84Platform(), '1'), $this->connection(new MySQL84Platform(), '0')));
+    }
+
+    /**
+     * 2.16.2: a driver layer that shares one session with a connection the host did not open yet: nothing runs while a
+     * transaction is open there.
+     */
+    public function testAnUncheckedSessionWithAnOpenTransactionIsRefused(): void
+    {
+        $configuration = new Configuration();
+        $configuration->setMiddlewares([new SharedSessionMiddleware()]);
+        $params = ['driver' => 'pdo_sqlite', 'path' => sys_get_temp_dir() . '/nowo-isolated-connection.sqlite'];
+        $owner  = DriverManager::getConnection($params, $configuration);
+        $owner->beginTransaction();
+        self::assertNull(IsolatedConnection::run(DriverManager::getConnection($params, $configuration), static fn (Connection $c): bool => true));
+        $owner->rollBack();
+        $owner->close();
     }
 
     /**
@@ -130,16 +157,48 @@ final class IsolatedConnectionTest extends TestCase
      */
     public function testMysqlCommitsEachStatementAndBoundsTheLockWait(): void
     {
-        $statements = [];
-        $isolated   = $this->connection(new MySQL84Platform(), '42');
-        $isolated->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
-            $statements[] = $sql;
+        $isolated = $this->recording('42');
+        self::assertTrue(IsolatedConnection::runOn($this->connection(new MySQL84Platform(), '41'), $isolated, static fn (Connection $c): bool => true));
+        self::assertSame(['SET SESSION autocommit = 1', 'SET SESSION innodb_lock_wait_timeout = 2'], $this->statements);
+    }
+
+    /**
+     * 2.16.2: a session that was not compared gets both values back.
+     */
+    public function testAnUncheckedMysqlSessionIsRestored(): void
+    {
+        $shared = $this->connection(new MySQL84Platform(), '41', connected: false);
+        self::assertTrue(IsolatedConnection::runOn($shared, $this->recording('42', '0'), static fn (Connection $c): bool => true));
+        self::assertSame(['SET SESSION autocommit = 1', 'SET SESSION innodb_lock_wait_timeout = 2', 'SET SESSION innodb_lock_wait_timeout = 50', 'SET SESSION autocommit = 0'], $this->statements);
+
+        $this->statements = [];
+        self::assertTrue(IsolatedConnection::runOn($shared, $this->recording('42', '1'), static fn (Connection $c): bool => true));
+        self::assertSame(['SET SESSION innodb_lock_wait_timeout = 2', 'SET SESSION innodb_lock_wait_timeout = 50'], $this->statements);
+
+        $this->statements = [];
+        self::assertTrue(IsolatedConnection::runOn($shared, $this->recording('42', '0', connected: false), static fn (Connection $c): bool => true));
+        self::assertSame(['SET SESSION autocommit = 1', 'SET SESSION innodb_lock_wait_timeout = 2'], $this->statements, 'a lost connection is not opened again');
+
+        // A driver that cannot tell whether a transaction is open.
+        $unknown = $this->createMock(Connection::class);
+        $unknown->method('getDatabasePlatform')->willReturn(new MySQL84Platform());
+        $unknown->method('getNativeConnection')->willReturn(new stdClass());
+        $unknown->method('fetchOne')->willReturn('0');
+        $unknown->expects(self::never())->method('executeStatement');
+        self::assertNull(IsolatedConnection::runOn($shared, $unknown, static fn (Connection $c): bool => true));
+    }
+
+    private function recording(string $session, string $autocommit = '1', bool $connected = true): Connection&MockObject
+    {
+        $isolated = $this->connection(new MySQL84Platform(), $session, $connected);
+        $isolated->method('fetchOne')->willReturnCallback(static fn (string $sql): string => $sql === 'SELECT @@SESSION.autocommit' ? $autocommit : '50');
+        $isolated->method('executeStatement')->willReturnCallback(function (string $sql): int {
+            $this->statements[] = $sql;
 
             return 0;
         });
 
-        self::assertTrue(IsolatedConnection::prepare($this->connection(new MySQL84Platform(), '41'), $isolated));
-        self::assertSame(['SET SESSION autocommit = 1', 'SET SESSION innodb_lock_wait_timeout = 2'], $statements);
+        return $isolated;
     }
 
     private function connection(AbstractPlatform $platform, string $session, bool $connected = true): Connection&MockObject
@@ -147,8 +206,20 @@ final class IsolatedConnectionTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn($platform);
         $connection->method('isConnected')->willReturn($connected);
-        $connection->method('fetchOne')->willReturn($session);
+        $connection->method('getNativeConnection')->willReturn($this->native($session));
 
         return $connection;
+    }
+
+    private function native(string $session): PDO
+    {
+        $statement = $this->createStub(PDOStatement::class);
+        $statement->method('fetchColumn')->willReturn($session);
+        $native = $this->createStub(PDO::class);
+        $native->method('getAttribute')->willReturn('mysql');
+        $native->method('inTransaction')->willReturn(false);
+        $native->method('query')->willReturn($statement);
+
+        return $native;
     }
 }

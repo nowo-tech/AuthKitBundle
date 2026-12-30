@@ -21,6 +21,7 @@ use Nowo\CredentialHealthContract\FailureCategory;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Stringable;
 use Symfony\Component\Clock\MockClock;
@@ -398,6 +399,9 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         $this->db->em->getConnection()->beginTransaction();
         $this->db->queries = [];
         $this->recorder->record($credential, SocialCredentialOutcome::success());
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('notice')->with(self::stringContains('did not record'), ['provider' => 'google']);
+        (new SocialCredentialOutcomeRecorder($this->db->registry, $this->clock, null, $logger))->record($credential, SocialCredentialOutcome::success());
         $queries = $this->db->queries;
         $this->db->em->getConnection()->rollBack();
 
