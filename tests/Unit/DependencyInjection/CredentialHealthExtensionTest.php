@@ -7,6 +7,7 @@ namespace Nowo\AuthKitBundle\Tests\Unit\DependencyInjection;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialHealthReporter;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialSecretChangeListener;
+use Nowo\AuthKitBundle\DependencyInjection\Compiler\HealthReporterAutoconfigurationPass;
 use Nowo\AuthKitBundle\DependencyInjection\NowoAuthKitExtension;
 use Nowo\AuthKitBundle\SocialLogin\OAuth2Client;
 use Nowo\AuthKitBundle\SocialLogin\Oidc\OidcClient;
@@ -35,6 +36,9 @@ final class CredentialHealthExtensionTest extends TestCase
             ['doctrine.event_listener' => [['event' => 'postPersist'], ['event' => 'postUpdate']]],
             $container->getDefinition(SocialCredentialSecretChangeListener::class)->getTags(),
         );
+        self::assertArrayNotHasKey(CredentialHealthReporterInterface::class, $container->getAutoconfiguredInstanceof(), 'never registered by the extension: another bundle may do it too');
+        (new HealthReporterAutoconfigurationPass())->process($container);
+        (new HealthReporterAutoconfigurationPass())->process($container);
         self::assertSame([CredentialHealthReporterInterface::TAG => [[]]], $container->getAutoconfiguredInstanceof()[CredentialHealthReporterInterface::class]->getTags());
         foreach ([OAuth2Client::class, OidcClient::class] as $client) {
             $outcomes = $container->getDefinition($client)->getArgument('$outcomes');
@@ -70,6 +74,7 @@ final class CredentialHealthExtensionTest extends TestCase
 
             self::assertFalse($container->hasDefinition(SocialCredentialOutcomeRecorder::class));
             self::assertFalse($container->hasDefinition(SocialCredentialHealthReporter::class));
+            (new HealthReporterAutoconfigurationPass())->process($container);
             self::assertArrayNotHasKey(CredentialHealthReporterInterface::class, $container->getAutoconfiguredInstanceof());
             self::assertArrayNotHasKey('$outcomes', $container->getDefinition(OAuth2Client::class)->getArguments());
         }

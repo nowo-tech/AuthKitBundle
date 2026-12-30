@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Tests\Integration\CredentialHealth;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\EventSubscriber\StorageFailureSubscriber;
+use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use Nowo\AuthKitBundle\Tests\Support\SqliteManagerRegistry;
 use Nowo\CredentialHealthContract\CredentialKind;
 use Nowo\CredentialHealthContract\CredentialRevokedEvent;
@@ -18,6 +21,7 @@ use Nowo\CredentialHealthContract\FailureCategory;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Stringable;
 use Symfony\Component\Clock\MockClock;
@@ -359,12 +363,53 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         }
     }
 
+    /**
+     * 2.16.2: a primary / replica connection, outside a transaction of the host: the row is read on the primary, never
+     * on a replica, which may lag (the one here has no table, so a read there fails).
+     */
+    public function testThePrimaryIsReadWithAPrimaryReplicaConnection(): void
+    {
+        $file    = sys_get_temp_dir() . '/nowo-credential-health-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $replica = $file . '-replica';
+        try {
+            $db         = new CredentialHealthHarness($file);
+            $credential = $db->credential('microsoft');
+            $config     = $db->em->getConfiguration();
+            $host       = DriverManager::getConnection([
+                'wrapperClass' => PrimaryReadReplicaConnection::class,
+                'driver'       => 'pdo_sqlite',
+                'primary'      => ['path' => $file],
+                'replica'      => [['path' => $replica]],
+            ], $config);
+            $recorder = new SocialCredentialOutcomeRecorder(new SingleManagerRegistry(new EntityManager($host, $config)), $this->clock, $db->dispatcher());
+            $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error_codes' => [7000222]]));
+
+            self::assertSame('expired', $db->row($credential)['last_failure_category']);
+            self::assertCount(1, $db->events);
+            $host->close();
+        } finally {
+            @unlink($file);
+            @unlink($replica);
+        }
+    }
+
     public function testInsideATransactionOnAnInMemoryDatabaseNothingIsRecorded(): void
     {
         $credential = $this->db->credential('google');
         $this->db->em->getConnection()->beginTransaction();
         $this->db->queries = [];
         $this->recorder->record($credential, SocialCredentialOutcome::success());
+        $logger = $this->createMock(LoggerInterface::class);
+        $levels = [];
+        $logger->expects(self::exactly(3))->method('log')->with(self::anything(), self::stringContains('did not record'), ['provider' => 'google'])
+            ->willReturnCallback(static function (mixed $level) use (&$levels): void {
+                $levels[] = $level;
+            });
+        $recorder = new SocialCredentialOutcomeRecorder($this->db->registry, $this->clock, null, $logger);
+        for ($i = 0; $i < 3; ++$i) {
+            $recorder->record($credential, SocialCredentialOutcome::success());
+        }
+        self::assertSame(['notice', 'debug', 'debug'], $levels, 'once per process, then quiet');
         $queries = $this->db->queries;
         $this->db->em->getConnection()->rollBack();
 

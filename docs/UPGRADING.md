@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.16.2](#to-2162)
 - [To 2.16.1](#to-2161)
 - [To 2.16.0](#to-2160)
   - [Schema: eight nullable columns](#schema-eight-nullable-columns)
@@ -214,6 +215,35 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.16.2
+
+From **2.16.1**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No breaking change, no new option, no schema change.
+
+- Credential health can be on in several bundles at once: if you set `nowo_auth_kit.health.enabled: false` only because
+  the container did not compile (`"Nowo\CredentialHealthContract\CredentialHealthReporterInterface" has already been
+  autoconfigured`), remove it. The other bundles must also avoid registering the interface in their extension: at most
+  one installed bundle may still do it.
+- Your own reporters are tagged as before, when they are autoconfigured and AuthKit's health is on.
+- MySQL / MariaDB with an init command that sets `autocommit=0`: the outcome write's own connection turns it on for
+  itself. Your connection is not changed.
+- PostgreSQL, and every primary / replica connection: the outcome is read and written through a connection of its own
+  (to the primary), also outside a transaction. Count one more short connection per recorded social sign-in there, as on
+  MySQL / MariaDB since 2.16.0. The health report still reads through your connection.
+- A subclass of DBAL's `PrimaryReadReplicaConnection` as `wrapper_class`: the connection of the outcomes is a plain connection built
+  from the `primary` parameters, so credentials that the subclass computes when it connects are not used there.
+- Tests with a driver that shares one session (`dama/doctrine-test-bundle`): outcomes are not recorded there, now on
+  PostgreSQL outside a DBAL transaction and before your connection is opened too. Expect one `notice` log line.
+- PostgreSQL with the credential table in several schemas: the outcome goes to the schema of your session. It is not
+  written (logged) when that cannot be told: your transaction is aborted, a primary / replica connection is on a replica,
+  or a pooler hides the session (with PDO, or inside a transaction). With the schema in the mapping nothing has to be told.
+  On MySQL / MariaDB a `USE` at run time is still not followed: name the database in the connection parameters.
 
 ## To 2.16.1
 

@@ -166,7 +166,7 @@ jobs:
         # PHP 8.3: the lowest cell with onelogin/php-saml (the SAML code needs it for coverage).
         if: env.HEAVY == 'true' && matrix.php == '8.3' && matrix.symfony == '7.4'
         run: |
-          composer test-coverage
+          composer test-coverage-ci
           php scripts/check-coverage.php coverage.xml --min-percent=100
 
   code-style-check:
@@ -299,7 +299,7 @@ jobs:
         if: env.HEAVY == 'true'
         with:
           php-version: '8.4'
-          extensions: json, pdo_mysql, pdo_pgsql
+          extensions: json, mysqli, pdo_mysql, pdo_pgsql, pgsql
           coverage: none
           tools: composer:v2
 
@@ -351,7 +351,7 @@ jobs:
           coverage: pcov
           tools: composer:v2
       - run: composer update --prefer-dist --no-interaction
-      - run: composer test-coverage
+      - run: composer test-coverage-ci
       - run: php scripts/check-coverage.php coverage.xml --min-percent=100
 
   # Dependency floor: the code must work with the LOWEST nowo-tech/transaction-* versions composer.json allows (a host

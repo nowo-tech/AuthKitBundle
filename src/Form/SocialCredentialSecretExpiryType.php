@@ -11,7 +11,11 @@ use Nowo\FormKitBundle\Form\FormOptionsTrait;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Translation\TranslatorBagInterface;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Range;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * 2.16.0 (credential health): the optional "client secret expires on" field of a social / SSO credential, for the
@@ -35,6 +39,14 @@ final class SocialCredentialSecretExpiryType extends AbstractType
 {
     use FormOptionsTrait;
 
+    /** Domain where an application may already define the message key (it then wins). */
+    private const VALIDATORS_DOMAIN = 'validators';
+
+    public function __construct(
+        private readonly ?TranslatorInterface $translator = null,
+    ) {
+    }
+
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
@@ -45,13 +57,33 @@ final class SocialCredentialSecretExpiryType extends AbstractType
             'help'               => 'social_credential.secret_expires_at.help',
             'translation_domain' => NowoAuthKitBundle::TRANSLATION_DOMAIN,
             'constraints'        => [
-                new Range(
-                    notInRangeMessage: 'social_credential.secret_expires_at.out_of_range',
-                    min: SocialLoginCredential::SECRET_EXPIRES_MIN,
-                    max: SocialLoginCredential::SECRET_EXPIRES_MAX,
-                ),
+                new Callback($this->validateRange(...)),
             ],
         ]);
+    }
+
+    /**
+     * 2.16.2: the range, with its message in the bundle domain. This field lives in a form of the host, which
+     * {@see Extension\ConstraintMessageTranslationExtension} does not extend, so the domain goes on the violation.
+     */
+    private function validateRange(mixed $value, ExecutionContextInterface $context): void
+    {
+        $range = new Range(
+            notInRangeMessage: 'social_credential.secret_expires_at.out_of_range',
+            min: SocialLoginCredential::SECRET_EXPIRES_MIN,
+            max: SocialLoginCredential::SECRET_EXPIRES_MAX,
+        );
+
+        foreach ($context->getValidator()->validate($value, $range) as $violation) {
+            $key     = $violation->getMessageTemplate();
+            $builder = $context->buildViolation($key, $violation->getParameters())
+                ->setInvalidValue($value)
+                ->setCode($violation->getCode());
+            if (!$this->translator instanceof TranslatorBagInterface || !$this->translator->getCatalogue()->has($key, self::VALIDATORS_DOMAIN)) {
+                $builder->setTranslationDomain(NowoAuthKitBundle::TRANSLATION_DOMAIN);
+            }
+            $builder->addViolation();
+        }
     }
 
     public function getParent(): string

@@ -6,9 +6,10 @@ namespace Nowo\AuthKitBundle\CredentialHealth;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -44,11 +45,12 @@ use function sprintf;
  *   error, another code) is not written over it.
  * - A success clears `revoked_at` only when the exchange started after the revocation was recorded (a success that
  *   was already in flight never undoes a newer revocation).
- * - Never inside the host's transaction (audits ZRB-H1 / ZRC-H1): on PostgreSQL and SQLite outside a transaction the
- *   statements run on AuthKit's connection, each one auto-committed; inside one, and always on MySQL / MariaDB, they
- *   go through {@see IsolatedConnection} (never persistent, never the host's session, opened for this call and
- *   closed after it), so no row or gap lock is held until the host commits and a failed write never rolls the host's
- *   work back. An in-memory SQLite database (no second connection can reach it) is skipped inside a transaction.
+ * - Never inside the host's transaction (audits ZRB-H1 / ZRC-H1) and never through the host's connection to a database
+ *   server (2.16.2: also on PostgreSQL outside a transaction): the statements go through {@see IsolatedConnection}
+ *   (never persistent, never the host's session, the primary of a primary / replica connection, opened for this call
+ *   and closed after it), so no row or gap lock is held until the host commits, a failed write never rolls the host's
+ *   work back and a connection the host lost is left for the host to find. Only on SQLite outside a transaction they run
+ *   on AuthKit's connection, each one auto-committed. An in-memory SQLite database (no second connection can reach it) is skipped inside a transaction.
  *   Lock waits are bounded: {@see self::LOCK_TIMEOUT} on PostgreSQL, {@see IsolatedConnection::LOCK_WAIT_SECONDS}
  *   on MySQL / MariaDB.
  *
@@ -88,6 +90,7 @@ final readonly class SocialCredentialOutcomeRecorder
         private ?LoggerInterface $logger = null,
         private ?CommitLedger $ledger = null,
         private ?RequestStack $requests = null,
+        private RefusalLevel $refusal = new RefusalLevel(),
     ) {
     }
 
@@ -118,6 +121,9 @@ final readonly class SocialCredentialOutcomeRecorder
                 return;
             }
             $moved = $this->recordOn($manager, $id, $outcome, $now, $startedAt ?? $now);
+            if ($moved === null) {
+                $this->logger?->log($this->refusal->next(), 'AuthKit did not record the outcome of a social token exchange: no database session apart from the one of the application, or its schema cannot be told.', ['provider' => $credential->getProvider()]);
+            }
         } catch (Throwable $e) {
             $this->logger?->warning('AuthKit could not record the outcome of a social token exchange.', [
                 'provider'        => $credential->getProvider(),
@@ -125,38 +131,38 @@ final readonly class SocialCredentialOutcomeRecorder
             ]);
         }
 
-        if ($moved) {
+        if ($moved === true) {
             $this->dispatch($credential, $outcome, $now);
         }
     }
 
     /**
-     * On AuthKit's connection only in auto-commit mode, outside a transaction and not on MySQL / MariaDB (whose session
-     * lock wait cannot be bounded there without changing the host's session); otherwise through
-     * {@see IsolatedConnection}, or not at all when there can be none.
+     * On AuthKit's connection only on SQLite, open, in auto-commit mode, outside a transaction and not a primary /
+     * replica connection (whose reads go to a replica); otherwise through {@see IsolatedConnection}, or not at all (null)
+     * when there can be none.
      */
-    private function recordOn(EntityManagerInterface $manager, int $id, SocialCredentialOutcome $outcome, DateTimeImmutable $now, DateTimeImmutable $startedAt): bool
+    private function recordOn(EntityManagerInterface $manager, int $id, SocialCredentialOutcome $outcome, DateTimeImmutable $now, DateTimeImmutable $startedAt): ?bool
     {
         $shared = $manager->getConnection();
         $before = $this->ledger?->count();
         try {
             // With auto-commit off the host connection is always inside a transaction (opened when it connects): never
             // write there.
-            if ($shared->isAutoCommit() && !$shared->isTransactionActive() && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            if ($shared->isConnected() && $shared->isAutoCommit() && !$shared->isTransactionActive() && !$shared instanceof PrimaryReadReplicaConnection && $shared->getDatabasePlatform() instanceof SQLitePlatform) {
                 return $this->write($manager, $shared, $id, $outcome, $now, $startedAt);
             }
-            $isolated = IsolatedConnection::open($shared);
-            if (!$isolated instanceof Connection) {
-                return false;
-            }
-            try {
-                return $this->write($manager, $isolated, $id, $outcome, $now, $startedAt);
-            } finally {
-                $isolated->close();
-            }
+
+            return IsolatedConnection::run($shared, fn (Connection $isolated): ?bool => HostSchema::follow($shared, $isolated, $this->table($manager, $isolated))
+                ? $this->write($manager, $isolated, $id, $outcome, $now, $startedAt)
+                : null);
         } finally {
             $this->keepOutOfTheRequestCommits($before);
         }
+    }
+
+    private function table(EntityManagerInterface $manager, Connection $connection): string
+    {
+        return $manager->getConfiguration()->getQuoteStrategy()->getTableName($manager->getClassMetadata(SocialLoginCredential::class), $connection->getDatabasePlatform());
     }
 
     /**
@@ -168,7 +174,7 @@ final readonly class SocialCredentialOutcomeRecorder
         $metadata = $manager->getClassMetadata(SocialLoginCredential::class);
         $quotes   = $manager->getConfiguration()->getQuoteStrategy();
         $c        = array_map(static fn (string $field): string => $quotes->getColumnName($field, $metadata, $platform), self::COLUMNS);
-        $table    = $quotes->getTableName($metadata, $platform);
+        $table    = $this->table($manager, $connection);
 
         $row = $connection->fetchAssociative(
             sprintf('SELECT %s AS s, %s AS f, %s AS cat, %s AS cls, %s AS code, %s AS r FROM %s WHERE %s = :id', $c['success'], $c['failure'], $c['category'], $c['statusClass'], $c['code'], $c['revoked'], $table, $c['id']),

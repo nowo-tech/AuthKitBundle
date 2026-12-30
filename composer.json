@@ -150,6 +150,7 @@
     "scripts": {
         "test": "@php -d memory_limit=1G vendor/bin/phpunit",
         "test-coverage": "@php -d memory_limit=1G vendor/bin/phpunit --colors=always --coverage-html coverage --coverage-clover coverage.xml --coverage-text",
+        "test-coverage-ci": "@php -d memory_limit=2G vendor/bin/phpunit --colors=always --coverage-clover coverage.xml",
         "test-coverage-100": [
             "@test-coverage",
             "php scripts/check-coverage.php coverage.xml --min-percent=100"
@@ -172,6 +173,7 @@
     "scripts-descriptions": {
         "test": "Run PHPUnit tests",
         "test-coverage": "Run PHPUnit tests with code coverage",
+        "test-coverage-ci": "Run PHPUnit tests with the Clover report only (CI: no HTML report)",
         "test-coverage-100": "Run test-coverage and fail if coverage is below 100%",
         "coverage-check": "Alias for test-coverage-100",
         "cs-check": "Check code style with PHP-CS-Fixer",

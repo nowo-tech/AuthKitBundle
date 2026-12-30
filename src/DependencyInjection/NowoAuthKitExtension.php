@@ -109,7 +109,6 @@ use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataEraser;
 use Nowo\AuthKitBundle\Webauthn\PersonalData\WebauthnPersonalDataExportProvider;
 use Nowo\AuthKitBundle\Webauthn\WebauthnErasure;
 use Nowo\AuthKitBundle\Webauthn\WebauthnStore;
-use Nowo\CredentialHealthContract\CredentialHealthReporterInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\UserKitBundle\PersonalData\PersonalDataEraserInterface;
 use Nowo\UserKitBundle\PersonalData\PersonalDataExportProviderInterface;
@@ -593,7 +592,7 @@ final class NowoAuthKitExtension extends Extension implements PrependExtensionIn
                 '$requests' => new Reference('request_stack', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ])
             ->addTag('monolog.logger', ['channel' => 'security']);
-        $container->registerForAutoconfiguration(CredentialHealthReporterInterface::class)->addTag(CredentialHealthReporterInterface::TAG);
+        // Tagged by autoconfiguration: Compiler\HealthReporterAutoconfigurationPass (2.16.2).
         $container->register(SocialCredentialHealthReporter::class, SocialCredentialHealthReporter::class)
             ->setArguments([
                 '$doctrine'             => new Reference('doctrine'),

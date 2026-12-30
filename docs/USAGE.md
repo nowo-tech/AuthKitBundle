@@ -164,7 +164,7 @@ Symfony uses app translations first; missing keys fall back to the bundle.
 
 ### Constraint messages
 
-Form constraint messages raised by AuthKit forms (`register.password.mismatch`, `reset.code.code_length`, …) live in the **`NowoAuthKitBundle`** catalogues like every other AuthKit string (REQ-I18N-003: the bundle ships no other domain). The Symfony validator translates violations in the global `validators` domain, so `Form\Extension\ConstraintMessageTranslationExtension` rebuilds the AuthKit errors in the form translation domain once the form is validated. Override them in `translations/NowoAuthKitBundle.<locale>.yaml`.
+Form constraint messages raised by AuthKit forms (`register.password.mismatch`, `reset.code.code_length`, …) live in the **`NowoAuthKitBundle`** catalogues like every other AuthKit string (REQ-I18N-003: the bundle ships no other domain). The Symfony validator translates violations in the global `validators` domain, so `Form\Extension\ConstraintMessageTranslationExtension` rebuilds the AuthKit errors in the form translation domain once the form is validated (since 2.16.2 also those of the invitation, two-factor, phone code and QR approval forms). `SocialCredentialSecretExpiryType`, a field for a form of the host, puts the domain on the violation itself. Override them in `translations/NowoAuthKitBundle.<locale>.yaml`.
 
 BC: a key you already override in `translations/validators.<locale>.yaml` (AuthKit <= 1.30) keeps winning; move it to `NowoAuthKitBundle.<locale>.yaml` when convenient.
 
@@ -598,11 +598,17 @@ recorded.
 Writes: an outcome change (success after a failure, failure after a success, another category, status class or code)
 is written at once; the same outcome again at most once a minute per credential. AuthKit reads the row's outcome
 columns first (one plain SELECT, no lock), decides, and writes only when due: a throttled exchange costs that one
-read. The writes never join the host's transaction: on PostgreSQL / SQLite outside a transaction each statement
-auto-commits on AuthKit's connection; inside one, and always on MySQL / MariaDB, they go through a connection of their
-own opened from the same parameters for that call and closed after it. That connection is never persistent
-(`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when the server reports the
-host's own session; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
+read. The writes never join the host's transaction: they go through a connection of their own opened from the same
+parameters (those of the primary) for that call and closed after it (only on SQLite outside a transaction each statement
+auto-commits on AuthKit's connection), which commits each statement also when an init command sets `autocommit=0`. That connection is never persistent
+(`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when it has the native connection or the session id of the
+host's own (read on the native connections, never with a statement through the host's DBAL connection), or when the ids
+cannot be compared and a transaction is open there (a driver that shares one session, as `dama/doctrine-test-bundle`): the outcome is then not
+recorded, with a `notice` once per process and `debug` after it. On PostgreSQL, when several schemas have the table, it
+takes the `search_path` and the role of the host's session, read there with `SHOW` on the native connection, and records
+nothing when they cannot be read. Row-level security that depends on other session settings is not followed, nor is a
+`USE` on MySQL / MariaDB. The report reads through the host's connection, and a connection lost there is the host's error:
+do not go on with a transaction after it; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
 write waits at most 2 seconds for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL /
 MariaDB). An expired or revoked state stays until a success or a new secret: a later failure of another kind is not
 written over it. A success clears the revocation date only when the exchange started after the revocation was
