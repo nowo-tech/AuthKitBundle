@@ -158,8 +158,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   get the tag as before.
 - Credential health: on MySQL / MariaDB the outcomes are committed also when an init command of the application
   (`SET autocommit=0`) turns the server session's autocommit off.
-- Credential health: with a primary / replica connection the outcomes are read and written on the primary, through a
-  plain connection to it, never read on a replica that lags.
+- Credential health: with a primary / replica connection the recorder reads and writes the outcomes on the primary,
+  through a plain connection to it, so its decision never comes from a replica that lags. The report still reads through
+  the application's connection and follows its rules.
+- Credential health: the recorder runs nothing through the application's connection to a database server, whose state and
+  errors stay the application's. The session ids are read on the native connections (one that cannot be read counts as
+  not checked), and on PostgreSQL the outcomes use a connection of their own outside a transaction too.
+- Credential health: a session that is not checked and has a transaction open is left alone; the outcome is not written.
+  An outcome that is not written for want of a separate session is logged at `notice`.
+- `SocialCredentialSecretExpiryType`: the "out of range" message is shown translated in the 7 languages instead of its
+  key, also inside a form of the application. The same for the messages of the invitation, two-factor code, phone code and
+  QR sign-in approval forms. A key that the application defines in its own `validators` catalogue still wins.
 
 ## [2.16.1] - 2026-12-28
 

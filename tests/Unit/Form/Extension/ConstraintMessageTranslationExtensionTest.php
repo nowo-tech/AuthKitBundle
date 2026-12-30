@@ -33,7 +33,7 @@ final class ConstraintMessageTranslationExtensionTest extends TestCase
 
         self::assertContains(RegistrationFormType::class, $types);
         self::assertContains(ResetPasswordFormType::class, $types);
-        self::assertCount(5, $types);
+        self::assertCount(9, $types);
     }
 
     #[Test]

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\Form\Extension;
 
+use Nowo\AuthKitBundle\Form\InvitationFormType;
 use Nowo\AuthKitBundle\Form\MagicLoginRequestFormType;
+use Nowo\AuthKitBundle\Form\QrLoginApproveType;
 use Nowo\AuthKitBundle\Form\RegistrationFormType;
 use Nowo\AuthKitBundle\Form\ResetPasswordCodeFormType;
 use Nowo\AuthKitBundle\Form\ResetPasswordFormType;
 use Nowo\AuthKitBundle\Form\ResetPasswordRequestFormType;
+use Nowo\AuthKitBundle\Mfa\Form\MfaCodeFormType;
 use Nowo\AuthKitBundle\NowoAuthKitBundle;
+use Nowo\AuthKitBundle\PhoneVerification\Form\PhoneVerificationCodeFormType;
 use Symfony\Component\Form\AbstractTypeExtension;
 use Symfony\Component\Form\ClearableErrorsInterface;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -55,6 +59,10 @@ final class ConstraintMessageTranslationExtension extends AbstractTypeExtension
             ResetPasswordRequestFormType::class,
             ResetPasswordCodeFormType::class,
             MagicLoginRequestFormType::class,
+            InvitationFormType::class,
+            QrLoginApproveType::class,
+            MfaCodeFormType::class,
+            PhoneVerificationCodeFormType::class,
         ];
     }
 
