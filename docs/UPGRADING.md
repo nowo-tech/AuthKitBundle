@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.16.2](#to-2162)
 - [To 2.16.1](#to-2161)
 - [To 2.16.0](#to-2160)
   - [Schema: eight nullable columns](#schema-eight-nullable-columns)
@@ -214,6 +215,27 @@
 - [Future upgrades](#future-upgrades)
 
 ## Unreleased
+
+## To 2.16.2
+
+From **2.16.1**:
+
+```bash
+composer update nowo-tech/auth-kit-bundle
+```
+
+No breaking change, no new option, no schema change.
+
+- Credential health can be on in several bundles at once: if you set `nowo_auth_kit.health.enabled: false` only because
+  the container did not compile (`"Nowo\CredentialHealthContract\CredentialHealthReporterInterface" has already been
+  autoconfigured`), remove it. The other bundles must also avoid registering the interface in their extension: at most
+  one installed bundle may still do it.
+- Your own reporters are tagged as before, when they are autoconfigured and AuthKit's health is on.
+- MySQL / MariaDB with an init command that sets `autocommit=0`: the outcome write's own connection turns it on for
+  itself. Your connection is not changed.
+- Primary / replica connections: the outcome is read and written through a connection of its own to the primary, also on
+  PostgreSQL outside a transaction. Count one more short connection to the primary per recorded social sign-in there, as
+  on MySQL / MariaDB since 2.16.0.
 
 ## To 2.16.1
 

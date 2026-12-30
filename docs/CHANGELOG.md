@@ -149,6 +149,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The container compiles when credential health is on in several bundles. The extension registered
+  `CredentialHealthReporterInterface` (of nowo-tech/credential-health-contract) for autoconfiguration, and Symfony
+  accepts that from one extension only (`merge() does not support merging autoconfiguration for the same
+  class/interface`). A compiler pass now does it, and adds the tag only when it is missing. Autoconfigured reporters
+  get the tag as before.
+- Credential health: on MySQL / MariaDB the outcomes are committed also when an init command of the application
+  (`SET autocommit=0`) turns the server session's autocommit off.
+- Credential health: with a primary / replica connection the outcomes are read and written on the primary, through a
+  plain connection to it, never read on a replica that lags.
+
 ## [2.16.1] - 2026-12-28
 
 ### Fixed

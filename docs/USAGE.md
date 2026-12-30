@@ -599,8 +599,9 @@ Writes: an outcome change (success after a failure, failure after a success, ano
 is written at once; the same outcome again at most once a minute per credential. AuthKit reads the row's outcome
 columns first (one plain SELECT, no lock), decides, and writes only when due: a throttled exchange costs that one
 read. The writes never join the host's transaction: on PostgreSQL / SQLite outside a transaction each statement
-auto-commits on AuthKit's connection; inside one, and always on MySQL / MariaDB, they go through a connection of their
-own opened from the same parameters for that call and closed after it. That connection is never persistent
+auto-commits on AuthKit's connection; inside one, and always on MySQL / MariaDB or with a primary / replica connection,
+they go through a connection of their own opened from the same parameters (those of the primary) for that call and
+closed after it, which commits each statement also when an init command sets `autocommit=0`. That connection is never persistent
 (`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when the server reports the
 host's own session; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
 write waits at most 2 seconds for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL /
