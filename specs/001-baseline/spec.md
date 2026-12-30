@@ -4,7 +4,7 @@
 **Status**: Active  
 **Package**: `nowo-tech/auth-kit-bundle` (tag **v1.30.0+**)  
 **Configuration root**: `nowo_auth_kit`  
-**Code inventory**: [`code-inventory.md`](code-inventory.md) — **626** units (529 PHP + 97 Resources), audited **2026-12-17**
+**Code inventory**: [`code-inventory.md`](code-inventory.md) — **666** units (560 PHP + 106 Resources), audited **2026-12-30**
 
 ---
 
@@ -82,6 +82,14 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 
 ---
 
+### US-16 — Credential health (P2, v2.16.0)
+
+**Given** social / SSO credentials and `health.enabled: true` (default), **When** the host asks the reporters of nowo-tech/credential-health-contract, **Then** AuthKit returns one report per enabled credential, without reading the secret and without an outbound call.
+
+### US-17 — Last sign-in method (P2, v2.13.0)
+
+**Given** `login.last_method` enabled and a consent service that allows the cookie, **When** a sign-in completes, **Then** the next sign-in page offers that method and *Use another method* removes it. Without a consent service the cookie is never written.
+
 ## Requirements
 
 ### Bundle & config
@@ -89,6 +97,8 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-BUNDLE-001**: `NowoAuthKitBundle` alias `nowo_auth_kit`.
 - **FR-CFG-001**: `Configuration` — `user_class`, identifier field, registration mode/role, login fields, remember_me, password reset, magic login, QR login, social login, embed, routes, templates, profiles, optional `slide_to_confirm`, optional `device_intelligence`, optional `otp_input`. `beforeNormalization` only maps keys present in each block (legacy flat keys → `profiles.default`, legacy locale keys → `locale`); `default_profile` and legacy locale mirrors are derived in `validate()` after the multi-block merge, so a partial env block never resets `locale` / `default_profile` (v1.23.1).
 - **FR-CFG-002**: `NowoAuthKitExtension` + `FieldConfigNormalizer`, `RememberMeConfigResolver`; `TwigPathsPass` registers bundle Twig paths. `doctrine.register_mapping` (`true` | `false` | `auto`) leaves the `auth_kit_*` entities unmapped when social and QR login are disabled (v1.30.0).
+
+- **FR-CFG-003** (2.14.2 / 2.14.3): format checks of keys that may come from the environment run in the extension's `load()` through `EnvValues`, which skips a value that is or contains an env placeholder; literal values fail the build with the same message and path.
 
 ### HTTP controllers
 
@@ -139,6 +149,8 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-SOCIAL-013** (2.8.0, [spec 010](../010-rp-logout/spec.md)): OpenID Connect RP-initiated logout, opt-in per credential (`rp_initiated_logout`). `OidcDiscovery` reads a safe `end_session_endpoint` (else null); the callback keeps a sealed hint in the session (`RpLogoutSession`); `RpInitiatedLogoutSubscriber` (`LogoutEvent`, priority 32) redirects to the endpoint with `id_token_hint`, `client_id` and an allow-listed `post_logout_redirect_uri` (`PostLogoutRedirectUri`, `social_login.rp_logout.post_logout_redirect_uris`); any doubt keeps the local sign-out, which always completes.
 - **FR-SOCIAL-014** (2.8.0): enterprise client secrets fail closed. `EnterpriseSecretEncryptionGuard` (`onFlush`) refuses to write a credential with `enterprise_sso` and a client secret unless DoctrineEncrypt encrypts on that manager (`EnterpriseSecretNotEncryptedException`; `doctrine.require_enterprise_secret_encryption: false` for tests only).
 
+- **FR-SOCIAL-015** (2.12.1): `MicrosoftEmailVerifier` decides the e-mail verification of the built-in `microsoft` provider from the validated ID token only: verified for the consumer tenant or `xms_edov: true` on a non-guest; a token about another subject or address refuses the sign-in.
+
 ### Profiles & locale
 
 - **FR-PROFILE-001**: `ProfileSettings`, `ProfileRegistry`, `RequestProfileResolver`, `UnknownProfileException`.
@@ -161,6 +173,25 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-ROUT-001**: `AuthKitRouteLoader` (attribute-driven per-profile copies, FR-CTRL-003), locale parameters, custom URL generator. `locale.unlocalized_route_suffix` (default `_unlocalized`) names the bare twins; `routing.skip_disabled_features` registers no route for disabled features (v1.30.0).
 - **FR-ROUT-002**: `AbsoluteUrlGenerator` — optional `absolute_url.base_uri` origin for out-of-band absolute URLs (reset / magic / QR / OAuth `redirect_uri`); router context restored in `finally` (v1.24.0, [spec 002](../002-absolute-url-base-uri/spec.md)). `PublicUrlGenerator` (service `nowo_auth_kit.public_url_generator`) exposes the same origin to host code building out-of-band links, never trusting the request `Host`.
 - **FR-INV-001 – FR-INV-010**: invitations instead of open registration (opt-in `invitations`, `registration_mode: invite_only`; v1.32, [spec 003](../003-invitations/spec.md)).
+- **Invitation host API** (v1.33, [spec 004](../004-invitations-host-api/spec.md)):
+  - **FR-INVH-001** `invitations.registration_role` (nullable `ROLE_*`) used by `UserRegistrar::registerInvited()`.
+  - **FR-INVH-002** `InvitationLinkRejectedEvent`, dispatched by `InvitationAcceptor::lookup(..., report: true)` from the accept page and the social acceptance.
+  - **FR-INVH-003** `InvitationAcceptingEvent` (refuse only), `InvitationRefusal` (translatable), `InvitationRefusedException::because()`, `InvitationAcceptance` and `InvitationAcceptor::attempt()`; the accept page renders the reason on `not_accepted`.
+  - **FR-INVH-004** `InvitationManager::resend(?UserInterface, Invitation, ?int $ttlDays = null, bool $returnLink = false)`, `InvitationRequest::$returnLink`, `InvitationCreatedEvent::DELIVERY_HOST`; the link is returned only to an actor holding every role (`holdsAll()`), never logged.
+  - **FR-INVH-005** `invitations.merge_key`, `invitations.payload_merge` (`replace` | `deep`), `InvitationPayloadMerger`, `InvitationRepository::findOpenByEmailAndPayloadKey()` (newest 100 open rows of the e-mail, strict comparison).
+  - **FR-INVH-006** `InvitationAcceptor::pending()`, `acceptPendingForSocial()`, `InvitationAcceptor::SESSION_KEY` (same value as `InvitationAcceptController::SESSION_KEY`); registration gate, verified equal e-mail, password fields dropped.
+  - **FR-INVH-007** `invitations.admin_routes` (default `true`) in `AuthKitRouteLoader` and the route-name check.
+  - **FR-INVH-008** SEC-004 CD fixes hold: role escalation via resend / re-invite (with merge key and returned link), roles re-check on acceptance, no secrets in events / logs.
+  - **FR-INVH-009** `merge_key`: an absent key is `null` (key-less invitations merge with each other, never with a keyed one; `''`, `0`, `false` are distinct); `payload_merge: deep` lets a later scalar win (documented); `invitations.routes.accept.path` must end with `/{token}`; accept route paths per `locale.in_path` mode tested, and `admin_routes: false` leaves only the accept route (plus its unlocalized twin).
+  - **FR-INVH-010** (SEC-004 CP) `InvitationActionAuthorizerInterface` (deny only) on invite / reinvite / resend / revoke / return_link; returned link needs a non-null actor; `last_sent_by`; dead-link event once per invitation and hour; merge values compared as strings with a fail-closed scan (`TOO_MANY_OPEN`); social e-mail ASCII case-insensitive else NFC byte-equal; a throwing pre-accept listener refuses. Regression: `InvitationCpRegressionTest`.
+  - **FR-INVH-011** (v1.56) `InvitationActionNames` / `InvitationGrantTag` (internal) declare the action names and the tags once; `InvitationActionPolicyInterface` and `InvitationGrantHandlerInterface` expose them with the same values as the deprecated interfaces, so hosts stop referencing the deprecated interfaces before 2.0.
+- **Invitation follow-ups** ([spec 007](../007-invitation-followups/spec.md)):
+  - **FR-INVF-001** `InvitationAcceptor::acceptExisting()`, `InvitationAcceptingEvent::$user` / `isExistingAccount()`, `InvitationAcceptedEvent::$existingAccount`, `$userClass`, `$userId`, `$userIdentifier`, `invitationId()`, `profile()`.
+  - **FR-INVF-002** `InvitationManager::inviteBatch()`, `invitations.batch.{max_size,rate_limit,rate_window}`.
+  - **FR-INVF-003** `attempt_limiter.cache_pool` (default `cache.app`).
+  - **FR-INVF-004** `invitations.social.keep_pending_on_mismatch` in `acceptPendingForSocial()`.
+  - **FR-INVF-005** `invitation` / `invitation_social_providers` template variables, `InvitationAcceptor::snapshot()`, `invitations.social.{accept_page,name_field}`, `invitations.routes.social`, `InvitationAcceptController::social()` and its `SocialCallbackHandlerInterface` methods (tag added only with `accept_page`), notices `social_mismatch` / `social_failed`.
+  - **FR-INVF-006** `InvitationOpeningEvent`, `InvitationAcceptor::precheck()`, notice `unavailable`.
 - **FR-TWIG-001**: Routing + embed Twig extensions and security/embed templates.
 - **FR-TWIG-002**: `AuthKitUiExtension` for shared UI helpers (buttons/providers chrome).
 - **FR-TWIG-003**: CSP — inline `<script>`/`<style>` in bundle templates emit `nonce` from request attribute `csp_nonce` when set; no inline event handlers (enforced by `InlineBlocksDeclareNonceTest`).
@@ -246,6 +277,9 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-WEBAUTHN-005**: UserKit eraser `WebauthnPersonalDataEraser` (`auth_kit_webauthn`) and export section `WebauthnPersonalDataExportProvider` (`passkeys`); since 2.4.1 `WebauthnErasure` (always registered) deletes a user's passkeys whatever the passkey mode, used by `MfaManager::forgetUser()` and `WebauthnManager::forgetUser()` (audit ZBX-v-I2).
 - **FR-WEBAUTHN-006**: 2.6.0 runtime relying party (spec 008, FR-WA-09..11): port `WebAuthnRelyingPartyProviderInterface` (context VO `ValueObject\WebAuthnRelyingPartyContext`; default `RelyingParty\ConfiguredWebAuthnRelyingPartyProvider`, the configuration), asked per ceremony by the internal `RelyingParty\WebAuthnRelyingPartyResolver` and validated by the public `WebAuthnRelyingPartyValidator` (fail closed: `WebauthnFailure::RELYING_PARTY`, logged); internal VO `RelyingParty\WebAuthnRelyingParty`; nullable `rp_id` column per passkey (`WebauthnFailure::RP_ID_MISMATCH`); `WebauthnManager::countCredentialsForRpId()` / `countCredentialsOutsideRpId()`.
 
+- **FR-WEBAUTHN-007** (2.14.0): rename of one passkey on `nowo_auth_kit_webauthn_rename`: `GET` renders the form alone for a UiKit remote dialog request (`_rename_dialog.html.twig`) or a full page (`rename.html.twig`); the route accepts only the user's own passkeys.
+- **FR-WA-12** (2.7.1, [spec 008](../008-webauthn/spec.md)): a remember-me session sees the sign-in form to confirm the identity instead of being redirected, and the account page shows its "sign in again" state.
+
 ### Multi-account switcher (v1.34, opt-in `multi_account.enabled`)
 
 - **FR-MULTI-001**: `AccountVault` keeps several accounts signed in at once in one browser, each with its own session; `AccountState`, `SwitchOutcome`, `VaultEntry`, `VaultCookie` (opaque token per account, no identity inside), `VaultCrypto` (opaque tokens, HMAC lookups, sealed blob), `SessionHopper`, `AccountPresentation` and the presenter SPIs (`AccountPresenterInterface`, framework-free `AccountPresentationProviderInterface`, default `IdentifierAccountPresenter`), `AccountRemovalReason`, enrolment SPIs (`EnrolmentGateInterface`, `EnrolmentPolicyInterface`, `DefaultEnrolmentGate`). `MultiAccountConfiguration` and `Resources/config/multi_account.yaml` register nothing while disabled.
@@ -325,6 +359,21 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-PHONE-007**: `PhoneVerificationManager`, `PhoneVerificationCodes` (hashed, session- and number-bound, single use), `PhoneVerificationCheck`, `PhoneVerificationIssue`, `PhoneVerificationPurpose` and `PhoneVerificationSendOutcome`, also serving the QR SMS step-up (`qr_login.approve_requires: sms_code`).
 - **FR-PHONE-008**: `PhoneVerificationThrottle` applies the send limits (per account, number fingerprint and IP; host named limiters).
 
+### Credential health (v2.16.0)
+
+- **FR-CHEALTH-001**: `SocialCredentialHealthReporter` (kit `auth-kit`) reports each enabled social / SSO credential: expiry date and last token exchange outcome, one query per call; `SocialCredentialIdentity` builds key and label from public columns only; `StoredDate` reads and writes the date columns.
+- **FR-CHEALTH-002**: `SocialCredentialOutcomeRecorder` records the outcome of a token exchange (classified by `TokenEndpointOutcomes`, value `SocialCredentialOutcome`), throttles identical outcomes, dispatches `CredentialRevokedEvent` once per transition and never makes a sign-in fail.
+- **FR-CHEALTH-003**: outcome writes never join the host's transaction: `IsolatedConnection` opens a non-persistent connection of its own, `ServerSession` compares server sessions on the native connections, `HostSchema` follows the PostgreSQL schema of the application, `RefusalLevel` sets the log level of an outcome that is not written.
+- **FR-CHEALTH-004**: `SocialCredentialSecretExpiryType` is the optional secret expiry field of the host's form; `SocialCredentialSecretChangeListener` clears the recorded outcome when the secret is replaced.
+- **FR-CHEALTH-005**: `HealthReporterAutoconfigurationPass` tags autoconfigured reporters with `nowo.credential_health_reporter` (2.16.2).
+
+### Sign-in layout and last sign-in method (v2.13.0)
+
+- **FR-LASTM-001**: `LoginConfiguration` (`profiles.<name>.login`: alternatives `inline` / `collapsed`, last method hint; defaults change nothing) and `LoginMethodKey` (`password`, `passkey`, `magic_link`, `social:<provider>`, `sso:<provider>`; no personal data).
+- **FR-LASTM-002**: `LastLoginMethodCookie` (HttpOnly, SameSite=Lax, `__Host-` prefix on HTTPS) is read and written only while `LastLoginMethodConsentInterface` allows it.
+- **FR-LASTM-003**: `LastLoginMethod` markers and `LastLoginMethodSubscriber` write the cookie after a completed sign-in (after the second step with MFA).
+- **FR-LASTM-004**: `LastLoginMethodForgetController` removes the cookie on a CSRF-protected POST.
+
 ### Other extras
 
 - **FR-AVAIL-001**: `FeatureAvailability` and `FeatureAvailabilityCheckerInterface` (`availability_checker` of magic login / password reset, v1.37).
@@ -333,13 +382,13 @@ Drop-in Symfony **authentication kit**: login/logout, gated registration, rememb
 - **FR-INV-011**: Framework-free invitation SPIs (`InvitationGrantHandlerInterface`, `InvitationActionPolicyInterface`, `InvitationsAccessPolicyInterface`).
 - **FR-ORM-002**: `Resources/config/doctrine-xml*` XML mappings for hosts that map entities by XML (DDD opt-in).
 - **FR-ROUTE-010**: `Security\UnlocalizedTwinHttpUtils` decorates `security.http_utils` so a firewall path given as a route name also matches the bare unlocalized twin (`locale.in_path: both`, `locale.unlocalized: serve`).
-- **FR-UI-002**: `View\ProviderLink` / `ProviderMark` and the shipped provider marks under `Resources/public/img/social`.
+- **FR-UI-002**: `View\ProviderLink` / `ProviderMark`, `ProviderBrandName` (brand casing of the button text), the partials `_provider_mark.html.twig` / `_provider_icon.html.twig` and the shipped provider marks (with dark variants) under `Resources/public/img/social`.
 
 ---
 
 ## Success Criteria
 
-- **SC-001**: All production files in [`code-inventory.md`](code-inventory.md) mapped (**493/493** units under `src/` as of 2026-11-25: 422 PHP + 71 Resources).
+- **SC-001**: All production files in [`code-inventory.md`](code-inventory.md) mapped (**666/666** units under `src/` as of 2026-12-30: 560 PHP + 106 Resources).
 - **SC-002**: 100% PHPUnit line coverage on `src/` (project standard / `make test-coverage-100`).
 - **SC-003**: Config keys match [`docs/CONFIGURATION.md`](../../docs/CONFIGURATION.md).
 - **SC-004**: Product docs exist for each shipped surface: USAGE, CONFIGURATION, PASSWORD-RESET, MAGIC-LOGIN, QR-LOGIN, SOCIAL-LOGIN, OIDC-PROVIDERS, SSO, INVITATIONS, SECURITY.

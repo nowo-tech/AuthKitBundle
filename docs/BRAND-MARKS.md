@@ -10,6 +10,8 @@ a white tile in both themes (a dark variant where the owner publishes one).
 
 - [What the bundle renders](#what-the-bundle-renders)
 - [Marks shipped by the bundle](#marks-shipped-by-the-bundle)
+  - [Light and dark theme (2.13.0)](#light-and-dark-theme-2130)
+  - [Why Google's current asset pack is not the file shipped](#why-googles-current-asset-pack-is-not-the-file-shipped)
 - [Trademark position of each mark](#trademark-position-of-each-mark)
 - [Apple (and any other provider)](#apple-and-any-other-provider)
 - [Replacing or removing a mark](#replacing-or-removing-a-mark)
