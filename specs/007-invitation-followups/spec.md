@@ -5,7 +5,7 @@
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.attempt_limiter.cache_pool`,
 `nowo_auth_kit.profiles.<name>.invitations.{batch,social,routes.social}`  
-**Origin**: Symfony Beacon request `2026-11-10-authkit-invitations-followups` (spec 191 T008 – T012 on AuthKit 1.41);
+**Origin**: host application request `2026-11-10-authkit-invitations-followups` (spec 191 T008 – T012 on AuthKit 1.41);
 builds on [spec 004](../004-invitations-host-api/spec.md)
 
 ---

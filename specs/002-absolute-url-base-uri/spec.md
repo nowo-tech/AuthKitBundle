@@ -4,7 +4,7 @@
 **Status**: Implemented (v1.24.0)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.absolute_url.base_uri`  
-**Origin**: Symfony Beacon spec 134 FR-004 (SEC-MAIL-HOST)
+**Origin**: host application spec 134 FR-004 (SEC-MAIL-HOST)
 
 ---
 

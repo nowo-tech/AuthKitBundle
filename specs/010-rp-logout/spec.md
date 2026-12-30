@@ -4,7 +4,7 @@
 **Status**: Implemented (target v2.8.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Data**: `auth_kit_social_credential.rp_initiated_logout`; session key `_nowo_auth_kit_rp_logout` (sealed)  
-**Origin**: Symfony Beacon request `2026-11-27-authkit-enterprise-oidc` items 5 and 6 (spec 221 block B), deferred from
+**Origin**: host application request `2026-11-27-authkit-enterprise-oidc` items 5 and 6 (spec 221 block B), deferred from
 [spec 009](../009-enterprise-oidc/spec.md); design [`docs/SSO.md`](../../docs/SSO.md#rp-initiated-logout-280)
 
 ---

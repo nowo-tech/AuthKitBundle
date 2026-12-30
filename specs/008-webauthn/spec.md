@@ -4,7 +4,7 @@
 **Status**: Implemented (target v2.4.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.profiles.<name>.webauthn.*`, `mfa.first_factors.webauthn`  
-**Origin**: Symfony Beacon request `2026-11-25-authkit-webauthn` (spec 221 block D, T028; owner D-20261125-05), design
+**Origin**: host application request `2026-11-25-authkit-webauthn` (spec 221 block D, T028; owner D-20261125-05), design
 [`docs/WEBAUTHN.md`](../../docs/WEBAUTHN.md) (1.12.0)
 
 ---
@@ -69,7 +69,7 @@ do.
   demo migration.
 - **FR-WA-07** Templates overridable (`web_ui.templates.webauthn_account`, blocks), script with CSP nonce.
 - **FR-WA-08** FrankenPHP worker mode without kernel reset; REQ-RUNTIME-003.
-- **FR-WA-09** (2.6.0, Beacon request) The RP id and the allowed origins of every ceremony (options, verification,
+- **FR-WA-09** (2.6.0, host application request) The RP id and the allowed origins of every ceremony (options, verification,
   origin check) come from `WebAuthnRelyingPartyProviderInterface`, asked per call (no memo across requests); the
   default answers `webauthn.rp_id` / `webauthn.allowed_origins` (no BC break for configured hosts).
 - **FR-WA-10** (2.6.0) Every answer is validated (`WebAuthnRelyingPartyValidator`: registrable host RP id without
@@ -81,7 +81,7 @@ do.
   a passkey or a challenge of another RP id is refused with `rp_id_mismatch`; `WebauthnManager::countCredentialsForRpId()`
   and `countCredentialsOutsideRpId()` let the host warn before an RP id change.
 
-- **FR-WA-12** (2.7.1, owner-reported Beacon bug) A remember-me session (only `IS_AUTHENTICATED_REMEMBERED`) is
+- **FR-WA-12** (2.7.1, bug reported by the owner in the host application) A remember-me session (only `IS_AUTHENTICATED_REMEMBERED`) is
   never bounced to `login_success_route` by `/login`, `/magic-login` or the passkey sign-in endpoint: it sees the form
   ("Confirm it's you to continue.") and a successful sign-in returns to the saved target path (or a same-origin
   `_target_path` query of the login page). `/account/webauthn` renders its "sign in again" state for it (link to the

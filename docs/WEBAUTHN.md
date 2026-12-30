@@ -26,7 +26,7 @@ Passkeys (WebAuthn Level 3, platform and roaming authenticators) as a **password
 - [Personal data](#personal-data)
 - [Worker mode and concurrency](#worker-mode-and-concurrency)
 - [Differences from the 1.12 design](#differences-from-the-112-design)
-- [Host integration (Beacon and others)](#host-integration-beacon-and-others)
+- [Host integration (the host application and others)](#host-integration-the-host-application-and-others)
 
 ## What it does
 
@@ -62,7 +62,7 @@ nowo_auth_kit:
                 allowed_origins: []        # exact https://host[:port], compared lower-cased; empty = exactly https://<rp_id> (see below)
                 timeout_ms: 60000          # browser timeout; the server challenge lives 30 s longer
                 attestation: none          # none | direct
-                max_credentials: 10        # passkeys per account (Beacon: 10)
+                max_credentials: 10        # passkeys per account (the host application: 10)
                 recent_sign_in: 900        # seconds after a full sign-in to add / rename / remove
                 passwordless: true         # login page button + conditional UI
                 mfa: true                  # a passkey is a second factor (with mfa.enabled)
@@ -459,14 +459,14 @@ nothing to erase.
 
 ## Differences from the 1.12 design
 
-- `user_verification` is not configurable: always `required` (Beacon request 2026-11-25).
+- `user_verification` is not configurable: always `required` (host application request 2026-11-25).
 - `rp_name` is gone: WebAuthn Level 3 deprecates `rp.name` and web-auth/webauthn-lib 5.3 fills it with the RP id.
 - The `id` column is an integer with a separate `public_id` (as the other AuthKit tables), and the credential id is
   found by a unique digest (`credential_id_hash`): a 1,023-byte credential id does not fit a MySQL unique index.
 - New: the second-step routes, the account page, rename, `max_credentials`, `recent_sign_in`, `allowed_origins`,
   `passwordless` / `mfa` switches, `hash_secret`.
 
-## Host integration (Beacon and others)
+## Host integration (the host application and others)
 
 1. `composer update nowo-tech/auth-kit-bundle` (2.4.0 adds `web-auth/webauthn-lib` ^5.3.17, `symfony/serializer`,
    `symfony/uid`; see UPGRADING for the transitive packages), keep `symfony/lock`.
@@ -482,7 +482,7 @@ nothing to erase.
 7. 2.6.0, optional: keep the RP id and the origins in your database with `WebAuthnRelyingPartyProviderInterface`
    ([Relying party at runtime](#relying-party-at-runtime-260); adoption steps in UPGRADING "To 2.6.0").
 8. Audit: listen to the five events (`WebauthnCredentialRenamedEvent` since 2.5.0); `WebauthnAuthenticationFailedEvent` with `reason: counter` may be a cloned key.
-   Notify the user on `WebauthnCredentialAddedEvent` and `WebauthnCredentialRemovedEvent` (Beacon: NotifyKit): the
+   Notify the user on `WebauthnCredentialAddedEvent` and `WebauthnCredentialRemovedEvent` (the host application: NotifyKit): the
    bundle does not mail, and a hijacked fresh session could otherwise bind a passkey silently (audit ZBX-I7).
 8. Account deletion without UserKit: call `WebauthnErasure::forgetUser()` (any mode, 2.4.1), `MfaManager::forgetUser()` or
    `WebauthnManager::forgetUser()` (ZBX-L3).

@@ -2197,7 +2197,7 @@ Target 1.41.0. User ports for DDD / hexagonal hosts (additive; the defaults keep
 Twig blocks for the recovery codes page actions (Beacon AK-1 gap). Audit: Appendix IL, Pass.
 
 Markup only: Twig blocks for the actions of the recovery codes pages. Nothing security-relevant changed (see
-[SECURITY](SECURITY.md#unreleased-markup-only)).
+[SECURITY](SECURITY.md#1400-markup-only)).
 
 ### Added
 

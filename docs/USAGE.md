@@ -536,7 +536,7 @@ With UserKit installed, the entities mapped (`doctrine.register_mapping`) and `n
 
 | UserKit key | Class | Tag priority | Notes |
 | --- | --- | --- | --- |
-| eraser `auth_kit_invitations` | `InvitationUserKitEraser` | 200 | before host identity erasers (Beacon: 80–100), while the account still has its e-mail |
+| eraser `auth_kit_invitations` | `InvitationUserKitEraser` | 200 | before host identity erasers (the host application: 80–100), while the account still has its e-mail |
 | export section `invitations` | `InvitationUserKitExportProvider` | -50 | after host sections, before UserKit's built-ins |
 | export section `social_accounts` | `SocialAccountUserKitExportProvider` | -50 | the links are erased by `auth_kit_social_account` (1.37) |
 
@@ -852,7 +852,7 @@ The class is autoconfigured with the `nowo_auth_kit.invitation_grant` tag.
 
 ## High load
 
-1.50.0 (Beacon spec 239): AuthKit is built for 1,000 concurrent users / 300 requests per second on long-running workers
+1.50.0 (host application spec 239): AuthKit is built for 1,000 concurrent users / 300 requests per second on long-running workers
 (FrankenPHP worker mode with the kernel reset off, RoadRunner, Messenger consumers). The write paths, their
 concurrency controls, the conflict codes and the residual risks are in [CONCURRENCY](CONCURRENCY.md) (REQ-RUNTIME-003).
 
