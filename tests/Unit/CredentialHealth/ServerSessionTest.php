@@ -68,6 +68,17 @@ final class ServerSessionTest extends TestCase
         $connection->rollBack();
     }
 
+    public function testOneNativeConnectionIsOneSession(): void
+    {
+        $native = $this->pdo('mysql', false);
+        self::assertTrue(ServerSession::same($this->connection($native), $this->connection($native)));
+        self::assertFalse(ServerSession::same($this->connection($native), $this->connection($this->pdo('mysql', false))));
+
+        $lost = $this->createStub(Connection::class);
+        $lost->method('getNativeConnection')->willThrowException(new PDOException('gone'));
+        self::assertFalse(ServerSession::same($lost, $this->connection($native)));
+    }
+
     private function pdo(string $driver, PDOStatement|false $statement): PDO
     {
         $pdo = $this->createStub(PDO::class);

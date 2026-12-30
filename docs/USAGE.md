@@ -601,11 +601,14 @@ columns first (one plain SELECT, no lock), decides, and writes only when due: a 
 read. The writes never join the host's transaction: they go through a connection of their own opened from the same
 parameters (those of the primary) for that call and closed after it (only on SQLite outside a transaction each statement
 auto-commits on AuthKit's connection), which commits each statement also when an init command sets `autocommit=0`. That connection is never persistent
-(`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when it has the session id of the
+(`persistent`, PDO `ATTR_PERSISTENT` and a mysqli `p:` host are removed) and is refused when it has the native connection or the session id of the
 host's own (read on the native connections, never with a statement through the host's DBAL connection), or when the ids
-cannot be compared and a transaction is open there (a driver that shares one session, as `dama/doctrine-test-bundle`; mysqli
-on MySQL cannot tell, so there an init command with `autocommit=0` is enough to refuse it): the outcome is then not
-recorded, with a `notice`. The report reads through the host's connection; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
+cannot be compared and a transaction is open there (a driver that shares one session, as `dama/doctrine-test-bundle`): the outcome is then not
+recorded, with a `notice` once per process and `debug` after it. On PostgreSQL, when several schemas have the table, it
+takes the `search_path` and the role of the host's session, read there with `SHOW` on the native connection, and records
+nothing when they cannot be read. Row-level security that depends on other session settings is not followed, nor is a
+`USE` on MySQL / MariaDB. The report reads through the host's connection, and a connection lost there is the host's error:
+do not go on with a transaction after it; an in-memory SQLite database is skipped. No row lock is held until the host commits, and each
 write waits at most 2 seconds for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL /
 MariaDB). An expired or revoked state stays until a success or a new secret: a later failure of another kind is not
 written over it. A success clears the revocation date only when the exchange started after the revocation was

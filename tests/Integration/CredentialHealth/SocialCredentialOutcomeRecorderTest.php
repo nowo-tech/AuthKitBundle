@@ -400,8 +400,16 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
         $this->db->queries = [];
         $this->recorder->record($credential, SocialCredentialOutcome::success());
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('notice')->with(self::stringContains('did not record'), ['provider' => 'google']);
-        (new SocialCredentialOutcomeRecorder($this->db->registry, $this->clock, null, $logger))->record($credential, SocialCredentialOutcome::success());
+        $levels = [];
+        $logger->expects(self::exactly(3))->method('log')->with(self::anything(), self::stringContains('did not record'), ['provider' => 'google'])
+            ->willReturnCallback(static function (mixed $level) use (&$levels): void {
+                $levels[] = $level;
+            });
+        $recorder = new SocialCredentialOutcomeRecorder($this->db->registry, $this->clock, null, $logger);
+        for ($i = 0; $i < 3; ++$i) {
+            $recorder->record($credential, SocialCredentialOutcome::success());
+        }
+        self::assertSame(['notice', 'debug', 'debug'], $levels, 'once per process, then quiet');
         $queries = $this->db->queries;
         $this->db->em->getConnection()->rollBack();
 

@@ -9,23 +9,32 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception as DbalException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
-use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\ORM\EntityManager;
+use mysqli;
+use Nowo\AuthKitBundle\CredentialHealth\IsolatedConnection;
 use Nowo\AuthKitBundle\CredentialHealth\ServerSession;
+use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\Tests\Database\Support\LoadDatabaseTestCase;
 use Nowo\AuthKitBundle\Tests\Support\Health\QueryLogMiddleware;
 use Nowo\AuthKitBundle\Tests\Support\Health\SharedSessionMiddleware;
+use Nowo\AuthKitBundle\Tests\Support\Health\StatementOnConnectMiddleware;
 use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Clock\MockClock;
 use Throwable;
 
+use function error_reporting;
 use function extension_loaded;
+use function mysqli_report;
+use function restore_error_handler;
+use function set_error_handler;
 
 use const MYSQLI_INIT_COMMAND;
+use const MYSQLI_REPORT_ERROR;
+use const MYSQLI_REPORT_STRICT;
 
 /**
  * 2.16.2 (credential health): what a recorded outcome leaves of the application's own database session, on real MySQL,
@@ -111,7 +120,105 @@ final class CredentialOutcomeHostSessionTest extends LoadDatabaseTestCase
     {
         yield 'PDO' => [false, true];
         yield 'PDO, autocommit off' => [false, false];
+        yield 'mysqli / pgsql' => [true, true];
         yield 'mysqli / pgsql, autocommit off' => [true, false];
+    }
+
+    /**
+     * One outcome after another: each one is stored.
+     */
+    #[DataProvider('applications')]
+    public function testEveryOutcomeInARowIsStored(bool $extension, bool $open, bool $statement): void
+    {
+        $configuration = new Configuration();
+        $configuration->setMiddlewares($statement ? [new StatementOnConnectMiddleware()] : []);
+        $host = DriverManager::getConnection($this->hostParams($extension), $configuration);
+        if ($open) {
+            $host->fetchOne('SELECT 1');
+        }
+        $clock    = new MockClock('2026-12-27 10:00:00');
+        $recorder = new SocialCredentialOutcomeRecorder(new SingleManagerRegistry(new EntityManager($host, $this->em->getConfiguration())), $clock);
+        for ($i = 0; $i < 12; ++$i) {
+            $clock->sleep(61);
+            $recorder->record($this->credential, $i % 2 === 0 ? SocialCredentialOutcome::success() : TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client']));
+            $column = $i % 2 === 0 ? 'last_success_at' : 'last_failure_at';
+            self::assertSame(1, $this->rows('SELECT COUNT(*) FROM auth_kit_social_credential WHERE ' . $column . " = '" . $clock->now()->format('Y-m-d H:i:s') . "'"), 'outcome ' . $i);
+        }
+        self::assertSame($open, $host->isConnected(), 'the connection of the application is as it was');
+        $host->close();
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool, bool}>
+     */
+    public static function applications(): iterable
+    {
+        foreach (['PDO' => false, 'mysqli / pgsql' => true] as $driver => $extension) {
+            yield $driver . ', connection open' => [$extension, true, false];
+            yield $driver . ', connection not open' => [$extension, false, false];
+            yield $driver . ', connection not open, a statement on connect' => [$extension, false, true];
+        }
+    }
+
+    /**
+     * One native connection behind two DBAL connections: the same session, told without a statement.
+     */
+    #[DataProvider('drivers')]
+    public function testTwoConnectionsWithOneNativeConnectionAreTheSameSession(bool $extension): void
+    {
+        $queries       = new QueryLogMiddleware();
+        $configuration = new Configuration();
+        $configuration->setMiddlewares([new SharedSessionMiddleware(), $queries]);
+        $params = $this->hostParams($extension);
+        $host   = DriverManager::getConnection($params, $configuration);
+        $second = DriverManager::getConnection($params, $configuration);
+        $host->getNativeConnection();
+
+        self::assertTrue(ServerSession::same($host, $second));
+        self::assertFalse(ServerSession::same($host, $this->observer));
+        self::assertFalse(IsolatedConnection::separate($host, $second));
+        self::assertSame([], $queries->statements);
+        $second->close();
+        $host->close();
+    }
+
+    /**
+     * An application that reports mysqli errors as PHP warnings, without strict mode, gets none from the check.
+     */
+    public function testTheTransactionCheckGivesNoWarning(): void
+    {
+        $host = DriverManager::getConnection($this->hostParams(true));
+        $host->executeStatement('BEGIN');
+        $host->fetchOne('SELECT 1');
+        $mysqli   = $host->getNativeConnection() instanceof mysqli;
+        $warnings = [];
+        $level    = error_reporting();
+        // @phpstan-ignore frankenphp.worker.noSetErrorExceptionHandler (test process only, restored below)
+        set_error_handler(static function (int $severity, string $message) use (&$warnings, $level): bool {
+            // `@` lowers the level while it runs.
+            if (error_reporting() === $level) {
+                $warnings[] = $message;
+            }
+
+            return true;
+        });
+        if ($mysqli) {
+            mysqli_report(MYSQLI_REPORT_ERROR);
+        }
+        try {
+            $open = ServerSession::transactionOpen($host);
+        } finally {
+            if ($mysqli) {
+                mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            }
+            restore_error_handler();
+        }
+
+        self::assertTrue($open);
+        self::assertSame([], $warnings);
+        $host->executeStatement('ROLLBACK');
+        self::assertFalse(ServerSession::transactionOpen($host));
+        $host->close();
     }
 
     /**
@@ -138,9 +245,9 @@ final class CredentialOutcomeHostSessionTest extends LoadDatabaseTestCase
 
         $other = DriverManager::getConnection($this->hostParams($extension));
         self::assertNotSame($id, ServerSession::id($other));
-        self::assertNotTrue(ServerSession::transactionOpen($other));
+        self::assertFalse(ServerSession::transactionOpen($other));
         $other->beginTransaction();
-        self::assertSame($extension && $this->onMySql() && !$this->onMariaDb() ? null : true, ServerSession::transactionOpen($other));
+        self::assertTrue(ServerSession::transactionOpen($other));
         $other->rollBack();
         $other->close();
         $host->close();
@@ -219,11 +326,6 @@ final class CredentialOutcomeHostSessionTest extends LoadDatabaseTestCase
     private function onMySql(): bool
     {
         return $this->observer->getDatabasePlatform() instanceof AbstractMySQLPlatform;
-    }
-
-    private function onMariaDb(): bool
-    {
-        return $this->observer->getDatabasePlatform() instanceof MariaDBPlatform;
     }
 
     private function hostRows(): int

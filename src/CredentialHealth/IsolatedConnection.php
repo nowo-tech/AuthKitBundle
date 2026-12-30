@@ -46,7 +46,7 @@ final class IsolatedConnection
     /**
      * Runs the outcome's statements on a connection of its own, closed afterwards.
      *
-     * @param Closure(Connection): bool $work
+     * @param Closure(Connection): ?bool $work
      *
      * @return bool|null null (nothing run) when there can be no such connection (in-memory SQLite) or when it is, or
      *                   could be, the host's session
@@ -101,7 +101,7 @@ final class IsolatedConnection
      * A session not confirmed to be another one than the host's is refused when a transaction is open there, or may be
      * while its autocommit is off (turning it on would commit it), and gets both values back.
      *
-     * @param Closure(Connection): bool $work
+     * @param Closure(Connection): ?bool $work
      */
     public static function runOn(Connection $shared, Connection $isolated, Closure $work): ?bool
     {
@@ -146,8 +146,8 @@ final class IsolatedConnection
     }
 
     /**
-     * Whether the isolated connection is another server session than the host's, by the ids read on the native
-     * connections ({@see ServerSession}: never a statement through the host's DBAL connection): false when they match,
+     * Whether the isolated connection is another server session than the host's, by the native
+     * connections (the same object is the same session, nothing is sent), then by the ids read on them ({@see ServerSession}: never a statement through the host's DBAL connection): false when they match,
      * null when nothing can be compared (the host's connection is not open, is on a replica, whose ids are another
      * server's, or an id cannot be read).
      */
@@ -155,6 +155,9 @@ final class IsolatedConnection
     {
         if (!($shared instanceof PrimaryReadReplicaConnection ? $shared->isConnectedToPrimary() : $shared->isConnected())) {
             return null;
+        }
+        if (ServerSession::same($shared, $isolated)) {
+            return false;
         }
         $host = ServerSession::id($shared);
         $own  = $host !== null ? ServerSession::id($isolated) : null;

@@ -240,6 +240,10 @@ No breaking change, no new option, no schema change.
   from the `primary` parameters, so credentials that the subclass computes when it connects are not used there.
 - Tests with a driver that shares one session (`dama/doctrine-test-bundle`): outcomes are not recorded there, now on
   PostgreSQL outside a DBAL transaction and before your connection is opened too. Expect one `notice` log line.
+- PostgreSQL with the credential table in several schemas: the outcome goes to the schema of your session. It is not
+  written (logged) when that cannot be told: your transaction is aborted, a primary / replica connection is on a replica,
+  or a pooler hides the session (with PDO, or inside a transaction). With the schema in the mapping nothing has to be told.
+  On MySQL / MariaDB a `USE` at run time is still not followed: name the database in the connection parameters.
 
 ## To 2.16.1
 

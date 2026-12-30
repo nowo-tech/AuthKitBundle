@@ -162,10 +162,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through a plain connection to it, so its decision never comes from a replica that lags. The report still reads through
   the application's connection and follows its rules.
 - Credential health: the recorder runs nothing through the application's connection to a database server, whose state and
-  errors stay the application's. The session ids are read on the native connections (one that cannot be read counts as
-  not checked), and on PostgreSQL the outcomes use a connection of their own outside a transaction too.
+  errors stay the application's. The native connections are compared, then the session ids read on them (one that cannot
+  be read counts as not checked), and on PostgreSQL the outcomes use a connection of their own outside a transaction too.
+- Credential health on PostgreSQL: when several schemas have the credential table, an outcome is stored in the schema that
+  the application's session uses (`SET search_path`, `SET ROLE`), also inside a transaction. When it cannot be told, the
+  outcome is not written.
 - Credential health: a session that is not checked and has a transaction open is left alone; the outcome is not written.
-  An outcome that is not written for want of a separate session is logged at `notice`.
+  An outcome that is not written for one of these reasons is logged at `notice` once per process, then at `debug`.
 - `SocialCredentialSecretExpiryType`: the "out of range" message is shown translated in the 7 languages instead of its
   key, also inside a form of the application. The same for the messages of the invitation, two-factor code, phone code and
   QR sign-in approval forms. A key that the application defines in its own `validators` catalogue still wins.

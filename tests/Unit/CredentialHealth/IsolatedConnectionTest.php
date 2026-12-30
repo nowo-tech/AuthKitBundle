@@ -222,4 +222,20 @@ final class IsolatedConnectionTest extends TestCase
 
         return $native;
     }
+
+    /**
+     * One native connection behind both connections is one session: refused before any id is read.
+     */
+    public function testOneNativeConnectionIsNotApart(): void
+    {
+        $configuration = new Configuration();
+        $configuration->setMiddlewares([new SharedSessionMiddleware()]);
+        $shared = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => sys_get_temp_dir() . '/nowo-isolated-connection.sqlite'], $configuration);
+        $second = DriverManager::getConnection($shared->getParams(), $configuration);
+        $shared->fetchOne('SELECT 1');
+
+        self::assertFalse(IsolatedConnection::separate($shared, $second));
+        $second->close();
+        $shared->close();
+    }
 }

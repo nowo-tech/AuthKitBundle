@@ -90,6 +90,7 @@ final readonly class SocialCredentialOutcomeRecorder
         private ?LoggerInterface $logger = null,
         private ?CommitLedger $ledger = null,
         private ?RequestStack $requests = null,
+        private RefusalLevel $refusal = new RefusalLevel(),
     ) {
     }
 
@@ -121,7 +122,7 @@ final readonly class SocialCredentialOutcomeRecorder
             }
             $moved = $this->recordOn($manager, $id, $outcome, $now, $startedAt ?? $now);
             if ($moved === null) {
-                $this->logger?->notice('AuthKit did not record the outcome of a social token exchange: no database session apart from the one of the application.', ['provider' => $credential->getProvider()]);
+                $this->logger?->log($this->refusal->next(), 'AuthKit did not record the outcome of a social token exchange: no database session apart from the one of the application, or its schema cannot be told.', ['provider' => $credential->getProvider()]);
             }
         } catch (Throwable $e) {
             $this->logger?->warning('AuthKit could not record the outcome of a social token exchange.', [
@@ -151,10 +152,17 @@ final readonly class SocialCredentialOutcomeRecorder
                 return $this->write($manager, $shared, $id, $outcome, $now, $startedAt);
             }
 
-            return IsolatedConnection::run($shared, fn (Connection $isolated): bool => $this->write($manager, $isolated, $id, $outcome, $now, $startedAt));
+            return IsolatedConnection::run($shared, fn (Connection $isolated): ?bool => HostSchema::follow($shared, $isolated, $this->table($manager, $isolated))
+                ? $this->write($manager, $isolated, $id, $outcome, $now, $startedAt)
+                : null);
         } finally {
             $this->keepOutOfTheRequestCommits($before);
         }
+    }
+
+    private function table(EntityManagerInterface $manager, Connection $connection): string
+    {
+        return $manager->getConfiguration()->getQuoteStrategy()->getTableName($manager->getClassMetadata(SocialLoginCredential::class), $connection->getDatabasePlatform());
     }
 
     /**
@@ -166,7 +174,7 @@ final readonly class SocialCredentialOutcomeRecorder
         $metadata = $manager->getClassMetadata(SocialLoginCredential::class);
         $quotes   = $manager->getConfiguration()->getQuoteStrategy();
         $c        = array_map(static fn (string $field): string => $quotes->getColumnName($field, $metadata, $platform), self::COLUMNS);
-        $table    = $quotes->getTableName($metadata, $platform);
+        $table    = $this->table($manager, $connection);
 
         $row = $connection->fetchAssociative(
             sprintf('SELECT %s AS s, %s AS f, %s AS cat, %s AS cls, %s AS code, %s AS r FROM %s WHERE %s = :id', $c['success'], $c['failure'], $c['category'], $c['statusClass'], $c['code'], $c['revoked'], $table, $c['id']),
