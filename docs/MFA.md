@@ -248,7 +248,7 @@ Every page answers `private, no-store`, `X-Frame-Options: DENY`, `Referrer-Polic
 
 ## Administrator reset
 
-PHP API (Beacon calls it from its own user administration):
+PHP API (the host application calls it from its own user administration):
 
 ```php
 $mfa->reset($user, $administrator); // false when the user had no MFA

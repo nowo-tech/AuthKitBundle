@@ -266,7 +266,7 @@ write flushes it); store anything else yourself (2.0: AuthKit's private manager 
 
 ## Host with its own invitation UI (1.33)
 
-For a host (e.g. Symfony Beacon) that issues invitations from its own pages and sends its own e-mail, keeping
+For a host that issues invitations from its own pages and sends its own e-mail, keeping
 AuthKit's storage, accept page and rules:
 
 ```yaml
@@ -288,7 +288,7 @@ sending (`InvitationOutcome::CLOSED`) and accepting** (the accept page answers 4
 `no_invitation`).
 
 **Authorise every action (required when invitations carry no roles).** AuthKit authorises by Symfony roles only;
-for an invitation without roles (e.g. Beacon: base role from `registration_role`, membership and org role in the
+for an invitation without roles (e.g. the host application: base role from `registration_role`, membership and org role in the
 payload) that check always passes, so any actor could resend another organization's invitation or merge into it.
 Implement `Nowo\AuthKitBundle\Invitation\Security\InvitationActionPolicyInterface` (autoconfigured, tag
 `nowo_auth_kit.invitation_action_authorizer`; the action names are its constants):

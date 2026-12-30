@@ -4,14 +4,14 @@
 **Status**: Implemented (v1.32.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.profiles.<name>.invitations`, `registration_mode: invite_only`  
-**Origin**: Symfony Beacon spec 179 (user invitations), audit row KIT-42, OTHER REQ-AUTH-012
+**Origin**: host application spec 179 (user invitations), audit row KIT-42, OTHER REQ-AUTH-012
 
 ---
 
 ## Summary
 
 Administrators invite people by e-mail; the invitee creates the account through AuthKit's registration form from a
-single-use, expiring link. Generalised from Beacon (no project, group, organization or seat concepts: those are host
+single-use, expiring link. Generalised from the host application (no project, group, organization or seat concepts: those are host
 grants through an SPI). Off by default (`invitations.mode: disabled`); `registration_mode: invite_only` closes the
 open registration page so invitations are the only way in.
 
@@ -85,13 +85,13 @@ re-invite or revoke it, **Then** it is refused, no link is shown and no account 
 - **FR-INV-010** No secret material (token, hash) in templates, events or logs: `InvitationSnapshot`,
   `InvitationRow`; the link reaches a page only with `show_link_when_undelivered`.
 
-## Behaviour differences vs Beacon spec 179
+## Behaviour differences vs host application spec 179
 
 - Users are referenced by security identifier (no `User` relations); display names are the host's concern.
 - Projects, groups, organizations and seats are host grants (`InvitationGrantInterface` + payload).
 - Inviting an e-mail that already has an account is not refused (no enumeration); acceptance then fails neutrally.
-- The token moves into the session (Beacon kept it in the accept URL); the accept CSRF token binds the invitation.
-- "Link shown once" is opt-in (`show_link_when_undelivered`); Beacon showed it whenever e-mail was off.
+- The token moves into the session (the host application kept it in the accept URL); the accept CSRF token binds the invitation.
+- "Link shown once" is opt-in (`show_link_when_undelivered`); the host application showed it whenever e-mail was off.
 - No social-provider acceptance, no in-app notification, no "expired link opened" audit row (hosts listen to events).
 
 ## Success criteria

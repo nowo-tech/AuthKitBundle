@@ -4,7 +4,7 @@
 **Status**: Implemented (v1.33.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.profiles.<name>.invitations.{registration_role,merge_key,payload_merge,admin_routes}`  
-**Origin**: Symfony Beacon spec 191 (sessions and invitations on the kits, FR-012), kit-extraction plan approved by
+**Origin**: host application spec 191 (sessions and invitations on the kits, FR-012), kit-extraction plan approved by
 the user; builds on [spec 003](../003-invitations/spec.md)
 
 ---
@@ -76,7 +76,7 @@ names are not checked for duplicates); the accept route stays. Routes remain opt
   (same value as `InvitationAcceptController::SESSION_KEY`); registration gate, verified equal e-mail, password
   fields dropped.
 - **FR-INVH-007** `invitations.admin_routes` (default `true`) in `AuthKitRouteLoader` and the route-name check.
-- **FR-INVH-009** (Beacon review) `merge_key`: an absent key is `null` (key-less invitations merge with each other,
+- **FR-INVH-009** (host application review) `merge_key`: an absent key is `null` (key-less invitations merge with each other,
   never with a keyed one; `''`, `0`, `false` are distinct); `payload_merge: deep` lets a later scalar win (documented);
   `invitations.routes.accept.path` must end with `/{token}`; accept route paths per `locale.in_path` mode tested, and
   `admin_routes: false` leaves only the accept route (plus its unlocalized twin).

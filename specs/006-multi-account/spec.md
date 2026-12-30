@@ -4,7 +4,7 @@
 **Status**: Implemented (target v1.34.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle` (+ `nowo-tech/user-kit-bundle` 1.11, PR #31)  
 **Configuration**: `nowo_auth_kit.profiles.<name>.multi_account`  
-**Origin**: symfony-beacon D-20261103-05 ("Varias cuentas a la vez"); contract `.uic-work/authkit-multiaccount/CONTRACT.md`
+**Origin**: the host application D-20261103-05 ("Varias cuentas a la vez"); contract `.uic-work/authkit-multiaccount/CONTRACT.md`
 (owner decisions D1–D10, 2026-11-03; S0 session-hop spike: GO)
 
 ---

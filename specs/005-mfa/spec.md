@@ -4,7 +4,7 @@
 **Status**: Implemented (target v1.34.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Configuration**: `nowo_auth_kit.profiles.<name>.mfa`  
-**Origin**: symfony-beacon D-20261103-07 ("Sí a MFA en AuthKit"), prerequisite of D-20261103-05 (several accounts);
+**Origin**: the host application D-20261103-07 ("Sí a MFA en AuthKit"), prerequisite of D-20261103-05 (several accounts);
 contract `.uic-work/authkit-multiaccount/CONTRACT-MFA.md` with owner decisions D-M1…D-M11 (2026-11-03)
 
 ---

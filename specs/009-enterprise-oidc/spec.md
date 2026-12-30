@@ -4,7 +4,7 @@
 **Status**: Implemented (target v2.7.0, unreleased)  
 **Package**: `nowo-tech/auth-kit-bundle`  
 **Data**: `auth_kit_social_credential.listed`, `.link_existing_account`, `.mfa_first_factor`, `.mfa_accepted_amr`  
-**Origin**: Symfony Beacon request `2026-11-27-authkit-enterprise-oidc` (spec 221 blocks 0 + A, T001 / T003), design
+**Origin**: host application request `2026-11-27-authkit-enterprise-oidc` (spec 221 blocks 0 + A, T001 / T003), design
 [`docs/SSO.md`](../../docs/SSO.md#enterprise-oidc-per-organization-270)
 
 ---
