@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\CredentialHealth;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -45,9 +46,9 @@ use function sprintf;
  * - A success clears `revoked_at` only when the exchange started after the revocation was recorded (a success that
  *   was already in flight never undoes a newer revocation).
  * - Never inside the host's transaction (audits ZRB-H1 / ZRC-H1): on PostgreSQL and SQLite outside a transaction the
- *   statements run on AuthKit's connection, each one auto-committed; inside one, and always on MySQL / MariaDB, they
- *   go through {@see IsolatedConnection} (never persistent, never the host's session, opened for this call and
- *   closed after it), so no row or gap lock is held until the host commits and a failed write never rolls the host's
+ *   statements run on AuthKit's connection, each one auto-committed; inside one, and always on MySQL / MariaDB or with
+ *   a primary / replica connection (2.16.2: the row is read on the primary), they go through
+ *   {@see IsolatedConnection} (never persistent, never the host's session, opened for this call and closed after it), so no row or gap lock is held until the host commits and a failed write never rolls the host's
  *   work back. An in-memory SQLite database (no second connection can reach it) is skipped inside a transaction.
  *   Lock waits are bounded: {@see self::LOCK_TIMEOUT} on PostgreSQL, {@see IsolatedConnection::LOCK_WAIT_SECONDS}
  *   on MySQL / MariaDB.
@@ -132,8 +133,8 @@ final readonly class SocialCredentialOutcomeRecorder
 
     /**
      * On AuthKit's connection only in auto-commit mode, outside a transaction and not on MySQL / MariaDB (whose session
-     * lock wait cannot be bounded there without changing the host's session); otherwise through
-     * {@see IsolatedConnection}, or not at all when there can be none.
+     * lock wait cannot be bounded there without changing the host's session) nor a primary / replica connection (whose
+     * reads go to a replica); otherwise through {@see IsolatedConnection}, or not at all when there can be none.
      */
     private function recordOn(EntityManagerInterface $manager, int $id, SocialCredentialOutcome $outcome, DateTimeImmutable $now, DateTimeImmutable $startedAt): bool
     {
@@ -142,7 +143,7 @@ final readonly class SocialCredentialOutcomeRecorder
         try {
             // With auto-commit off the host connection is always inside a transaction (opened when it connects): never
             // write there.
-            if ($shared->isAutoCommit() && !$shared->isTransactionActive() && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            if ($shared->isAutoCommit() && !$shared->isTransactionActive() && !$shared instanceof PrimaryReadReplicaConnection && !$shared->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
                 return $this->write($manager, $shared, $id, $outcome, $now, $startedAt);
             }
             $isolated = IsolatedConnection::open($shared);

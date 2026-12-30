@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\Tests\Integration\CredentialHealth;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
 use Nowo\AuthKitBundle\EventSubscriber\StorageFailureSubscriber;
+use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use Nowo\AuthKitBundle\Tests\Support\SqliteManagerRegistry;
 use Nowo\CredentialHealthContract\CredentialKind;
 use Nowo\CredentialHealthContract\CredentialRevokedEvent;
@@ -356,6 +359,36 @@ final class SocialCredentialOutcomeRecorderTest extends TestCase
             $host->close();
         } finally {
             @unlink($file);
+        }
+    }
+
+    /**
+     * 2.16.2: a primary / replica connection, outside a transaction of the host: the row is read on the primary, never
+     * on a replica, which may lag (the one here has no table, so a read there fails).
+     */
+    public function testThePrimaryIsReadWithAPrimaryReplicaConnection(): void
+    {
+        $file    = sys_get_temp_dir() . '/nowo-credential-health-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $replica = $file . '-replica';
+        try {
+            $db         = new CredentialHealthHarness($file);
+            $credential = $db->credential('microsoft');
+            $config     = $db->em->getConfiguration();
+            $host       = DriverManager::getConnection([
+                'wrapperClass' => PrimaryReadReplicaConnection::class,
+                'driver'       => 'pdo_sqlite',
+                'primary'      => ['path' => $file],
+                'replica'      => [['path' => $replica]],
+            ], $config);
+            $recorder = new SocialCredentialOutcomeRecorder(new SingleManagerRegistry(new EntityManager($host, $config)), $this->clock, $db->dispatcher());
+            $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error_codes' => [7000222]]));
+
+            self::assertSame('expired', $db->row($credential)['last_failure_category']);
+            self::assertCount(1, $db->events);
+            $host->close();
+        } finally {
+            @unlink($file);
+            @unlink($replica);
         }
     }
 

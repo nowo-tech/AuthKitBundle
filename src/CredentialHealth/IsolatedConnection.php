@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\AuthKitBundle\CredentialHealth;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -12,6 +13,7 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use PDO;
 
 use function in_array;
+use function is_a;
 use function is_array;
 use function is_string;
 use function str_starts_with;
@@ -22,12 +24,14 @@ use function substr;
  * never joins the host's transaction nor holds a row lock until the host commits.
  *
  * Opened from the parameters of AuthKit's connection with persistence removed (`persistent`, PDO's
- * `ATTR_PERSISTENT`, a mysqli `p:` host, also in primary / replica parameters): a persistent connection would hand back
- * the host's own session. Once connected, the session is checked against the host's (MySQL / MariaDB
+ * `ATTR_PERSISTENT`, a mysqli `p:` host): a persistent connection would hand back the host's own session. For a
+ * primary / replica connection it is a plain connection to the primary (2.16.2): the row is read where it is written,
+ * never on a replica that lags. Once connected, the session is checked against the host's (MySQL / MariaDB
  * `CONNECTION_ID()`, PostgreSQL `pg_backend_pid()`) and refused when it is the same. On MySQL / MariaDB the session
  * waits at most {@see self::LOCK_WAIT_SECONDS} for a row lock (`innodb_lock_wait_timeout`). It is always in
- * auto-commit mode, also when the host's configuration turns auto-commit off. An in-memory SQLite
- * database, which no second connection can reach, gets none.
+ * auto-commit mode, also when the host's configuration turns auto-commit off or an init command turns the MySQL /
+ * MariaDB server session's `autocommit` off (2.16.2). An in-memory SQLite database, which no second connection can
+ * reach, gets none.
  *
  * Stateless.
  *
@@ -67,8 +71,8 @@ final class IsolatedConnection
     }
 
     /**
-     * The parameters of a second connection: the same server and credentials, never persistent; null for an
-     * in-memory SQLite database.
+     * The parameters of a second connection: the same server (the primary of a primary / replica connection) and
+     * credentials, never persistent; null for an in-memory SQLite database.
      *
      * @param array<array-key, mixed> $params
      *
@@ -76,26 +80,25 @@ final class IsolatedConnection
      */
     public static function params(array $params): ?array
     {
+        if (is_array($params['primary'] ?? null)) {
+            // The primary's own parameters over the shared ones, without the replicas and the wrapper class.
+            $primary = $params['primary'];
+            unset($params['primary'], $params['replica'], $params['keepReplica']);
+            if (is_string($params['wrapperClass'] ?? null) && is_a($params['wrapperClass'], PrimaryReadReplicaConnection::class, true)) {
+                unset($params['wrapperClass']);
+            }
+            $params = $primary + $params;
+        }
         if (($params['memory'] ?? false) === true || in_array($params['path'] ?? null, [':memory:', ''], true)) {
             return null;
         }
-        $params = self::withoutPersistence($params);
-        if (is_array($params['primary'] ?? null)) {
-            $params['primary'] = self::withoutPersistence($params['primary']);
-        }
-        if (is_array($params['replica'] ?? null)) {
-            foreach ($params['replica'] as $name => $replica) {
-                if (is_array($replica)) {
-                    $params['replica'][$name] = self::withoutPersistence($replica);
-                }
-            }
-        }
 
-        return $params;
+        return self::withoutPersistence($params);
     }
 
     /**
-     * Refuses the host's own session, then bounds the session's lock waits (MySQL / MariaDB).
+     * Refuses the host's own session, then on MySQL / MariaDB turns the session's autocommit on (an init command of the
+     * host may have turned it off, which DBAL's auto-commit mode cannot see) and bounds its lock waits.
      *
      * @return bool false when the connection is the host's session
      */
@@ -103,10 +106,13 @@ final class IsolatedConnection
     {
         $platform = $isolated->getDatabasePlatform();
         $session  = self::sessionQuery($platform);
-        if ($session !== null && $shared->isConnected() && (string) $shared->fetchOne($session) === (string) $isolated->fetchOne($session)) {
+        // On a replica the host's session id is another server's: nothing to compare.
+        $comparable = $shared instanceof PrimaryReadReplicaConnection ? $shared->isConnectedToPrimary() : $shared->isConnected();
+        if ($session !== null && $comparable && (string) $shared->fetchOne($session) === (string) $isolated->fetchOne($session)) {
             return false;
         }
         if ($platform instanceof AbstractMySQLPlatform) {
+            $isolated->executeStatement('SET SESSION autocommit = 1');
             $isolated->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . self::LOCK_WAIT_SECONDS);
         }
 

@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Tests\Unit\CredentialHealth;
 
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MySQL84Platform;
@@ -28,24 +29,42 @@ final class IsolatedConnectionTest extends TestCase
 {
     public function testPersistenceIsRemovedEverywhere(): void
     {
-        $params = IsolatedConnection::params([
-            'driver'        => 'pdo_mysql',
-            'host'          => 'db',
-            'persistent'    => true,
-            'driverOptions' => [PDO::ATTR_PERSISTENT => true, PDO::ATTR_TIMEOUT => 3],
-            'primary'       => ['host' => 'p:primary', 'persistent' => '1', 'driverOptions' => [PDO::ATTR_PERSISTENT => true]],
-            'replica'       => ['r1' => ['host' => 'p:replica', 'persistent' => true], 'odd' => 'x'],
-        ]);
-
-        self::assertSame([
-            'driver'        => 'pdo_mysql',
-            'host'          => 'db',
-            'persistent'    => false,
-            'driverOptions' => [PDO::ATTR_TIMEOUT => 3],
-            'primary'       => ['host' => 'primary', 'persistent' => false, 'driverOptions' => []],
-            'replica'       => ['r1' => ['host' => 'replica', 'persistent' => false], 'odd' => 'x'],
-        ], $params);
+        self::assertSame(
+            ['driver' => 'pdo_mysql', 'host' => 'db', 'persistent' => false, 'driverOptions' => [PDO::ATTR_TIMEOUT => 3]],
+            IsolatedConnection::params(['driver' => 'pdo_mysql', 'host' => 'db', 'persistent' => true, 'driverOptions' => [PDO::ATTR_PERSISTENT => true, PDO::ATTR_TIMEOUT => 3]]),
+        );
         self::assertSame(['driver' => 'mysqli', 'host' => 'db'], IsolatedConnection::params(['driver' => 'mysqli', 'host' => 'p:db']));
+    }
+
+    /**
+     * 2.16.2: the row is read where it is written, never on a replica.
+     */
+    public function testAPrimaryReplicaConnectionBecomesAPlainConnectionToThePrimary(): void
+    {
+        self::assertSame(
+            ['host' => 'primary', 'persistent' => false, 'driverOptions' => [], 'driver' => 'pdo_mysql', 'serverVersion' => '8.4.0'],
+            IsolatedConnection::params([
+                'wrapperClass'  => PrimaryReadReplicaConnection::class,
+                'driver'        => 'pdo_mysql',
+                'serverVersion' => '8.4.0',
+                'keepReplica'   => true,
+                'primary'       => ['host' => 'p:primary', 'persistent' => '1', 'driverOptions' => [PDO::ATTR_PERSISTENT => true]],
+                'replica'       => ['r1' => ['host' => 'replica']],
+            ]),
+        );
+        self::assertSame(['host' => 'primary', 'wrapperClass' => Connection::class], IsolatedConnection::params(['wrapperClass' => Connection::class, 'primary' => ['host' => 'primary'], 'replica' => []]), 'another wrapper class is kept');
+        self::assertNull(IsolatedConnection::params(['driver' => 'pdo_sqlite', 'primary' => ['memory' => true], 'replica' => []]));
+    }
+
+    public function testASessionOnAReplicaIsNotCompared(): void
+    {
+        foreach ([[false, true], [true, false]] as [$onPrimary, $separate]) {
+            $shared = $this->createMock(PrimaryReadReplicaConnection::class);
+            $shared->method('isConnected')->willReturn(true);
+            $shared->method('isConnectedToPrimary')->willReturn($onPrimary);
+            $shared->method('fetchOne')->willReturn('41');
+            self::assertSame($separate, IsolatedConnection::prepare($shared, $this->connection(new PostgreSQL120Platform(), '41')));
+        }
     }
 
     public function testAnInMemoryDatabaseHasNone(): void
@@ -106,12 +125,21 @@ final class IsolatedConnectionTest extends TestCase
         self::assertTrue(IsolatedConnection::prepare($this->connection(new SQLitePlatform(), '1'), $this->connection(new SQLitePlatform(), '1')));
     }
 
-    public function testMysqlBoundsTheLockWait(): void
+    /**
+     * 2.16.2: also the server session's autocommit, which an init command of the host may have turned off.
+     */
+    public function testMysqlCommitsEachStatementAndBoundsTheLockWait(): void
     {
-        $isolated = $this->connection(new MySQL84Platform(), '42');
-        $isolated->expects(self::once())->method('executeStatement')->with('SET SESSION innodb_lock_wait_timeout = 2');
+        $statements = [];
+        $isolated   = $this->connection(new MySQL84Platform(), '42');
+        $isolated->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
+            $statements[] = $sql;
+
+            return 0;
+        });
 
         self::assertTrue(IsolatedConnection::prepare($this->connection(new MySQL84Platform(), '41'), $isolated));
+        self::assertSame(['SET SESSION autocommit = 1', 'SET SESSION innodb_lock_wait_timeout = 2'], $statements);
     }
 
     private function connection(AbstractPlatform $platform, string $session, bool $connected = true): Connection&MockObject

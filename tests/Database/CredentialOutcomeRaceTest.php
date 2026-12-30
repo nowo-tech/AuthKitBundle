@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\Tests\Database;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
@@ -15,6 +16,7 @@ use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcome;
 use Nowo\AuthKitBundle\CredentialHealth\SocialCredentialOutcomeRecorder;
 use Nowo\AuthKitBundle\CredentialHealth\TokenEndpointOutcomes;
 use Nowo\AuthKitBundle\Entity\SocialLoginCredential;
+use Nowo\AuthKitBundle\Tests\Database\Support\DatabaseTestKernel;
 use Nowo\AuthKitBundle\Tests\Database\Support\LoadDatabaseTestCase;
 use Nowo\AuthKitBundle\Tests\Support\SingleManagerRegistry;
 use Nowo\CredentialHealthContract\CredentialSource;
@@ -238,6 +240,67 @@ final class CredentialOutcomeRaceTest extends LoadDatabaseTestCase
         self::assertCount(1, $this->events);
         self::assertSame('OK', $this->otherSession()->execute("UPDATE auth_kit_social_credential SET label = 'free' WHERE id = " . (int) $credential->getId()), 'no row lock left behind');
         self::assertFalse($config->getAutoCommit(), 'the host configuration is untouched');
+        $host->close();
+    }
+
+    /**
+     * 2.16.2: an init command of the host turns the server session's autocommit off, which DBAL cannot see. The outcome
+     * is committed all the same, and its event describes a committed write. PostgreSQL has no such setting.
+     */
+    public function testAnInitCommandThatTurnsAutocommitOffStillCommitsTheOutcome(): void
+    {
+        $credential = $this->credential();
+        $base       = $this->connection();
+        $params     = $base->getParams();
+        if ($this->mysql()) {
+            // PDO::MYSQL_ATTR_INIT_COMMAND (Pdo\Mysql::ATTR_INIT_COMMAND on PHP 8.4+).
+            $params['driverOptions'] = [1002 => 'SET autocommit = 0'];
+        }
+        $host   = DriverManager::getConnection($params, $base->getConfiguration());
+        $before = $this->mysql() ? (int) $host->fetchOne('SELECT @@SESSION.autocommit') : null;
+        if ($this->mysql() && !DatabaseTestKernel::persistent()) {
+            // PDO pools a persistent session by DSN and user: that leg gets the kernel's, opened without the command.
+            self::assertSame(0, $before);
+        }
+        $recorder = $this->recorder(new MockClock('2026-12-27 10:00:00'), new SingleManagerRegistry(new EntityManager($host, $this->em->getConfiguration())));
+        $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+
+        self::assertCount(1, $this->events);
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"), 'committed: another session sees it');
+        if ($this->mysql()) {
+            self::assertSame($before, (int) $host->fetchOne('SELECT @@SESSION.autocommit'), 'the session of the host is untouched');
+        }
+        $host->close();
+    }
+
+    /**
+     * 2.16.2: with a primary / replica connection the outcome is read and written on the primary, inside a transaction
+     * of the host and outside one. The replica here is a database that does not exist, so any use of it fails.
+     */
+    public function testThePrimaryIsReadAndWrittenWithAPrimaryReplicaConnection(): void
+    {
+        $credential = $this->credential();
+        $base       = $this->connection();
+        $primary    = $base->getParams();
+        $host       = DriverManager::getConnection([
+            'wrapperClass'  => PrimaryReadReplicaConnection::class,
+            'driver'        => $primary['driver'] ?? 'pdo_mysql',
+            'serverVersion' => $primary['serverVersion'] ?? '',
+            'primary'       => $primary,
+            'replica'       => [['dbname' => 'auth_kit_no_such_replica'] + $primary],
+        ], $base->getConfiguration());
+        $clock    = new MockClock('2026-12-27 10:00:00');
+        $recorder = $this->recorder($clock, new SingleManagerRegistry(new EntityManager($host, $this->em->getConfiguration())));
+
+        $recorder->record($credential, SocialCredentialOutcome::success());
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_success_at IS NOT NULL'), 'outside a transaction');
+
+        $host->beginTransaction();
+        $clock->modify('+1 second');
+        $recorder->record($credential, TokenEndpointOutcomes::failure(401, ['error' => 'invalid_client', 'error_codes' => [7000222]]));
+        $host->rollBack();
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM auth_kit_social_credential WHERE last_failure_category = 'expired'"), 'inside a transaction of the host');
+        self::assertCount(1, $this->events);
         $host->close();
     }
 
