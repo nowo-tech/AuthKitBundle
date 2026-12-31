@@ -59,6 +59,9 @@ final class SamlResponseValidator
     /** Longest inline RSA exponent accepted, in base64 characters. */
     public const MAX_RSA_EXPONENT_CHARS = 16;
 
+    /** Most ancestors looked at above an element; the XML parser refuses a document nested deeper than this. */
+    private const MAX_DEPTH = 256;
+
     private const SHA1_ALGORITHMS = [
         'http://www.w3.org/2000/09/xmldsig#rsa-sha1',
         'http://www.w3.org/2000/09/xmldsig#dsa-sha1',
@@ -186,14 +189,33 @@ final class SamlResponseValidator
         if (!$document instanceof DOMDocument) {
             return;
         }
-        $xpath = $this->xpath($document);
-        foreach ($this->nodes($xpath, '//ds:KeyInfo//ds:RSAKeyValue') as $key) {
-            $modulus  = (string) preg_replace('/\s+/', '', (string) $xpath->evaluate('string(ds:Modulus)', $key));
-            $exponent = (string) preg_replace('/\s+/', '', (string) $xpath->evaluate('string(ds:Exponent)', $key));
-            if (strlen($modulus) > self::MAX_RSA_MODULUS_CHARS || strlen($exponent) > self::MAX_RSA_EXPONENT_CHARS) {
-                throw new SamlFailure(SamlFailure::SIGNATURE, 'The SAMLResponse carries an oversized inline RSA key value.');
+        // This check only: `ds` is the prefix registered here, whatever the document declares.
+        $xpath = new DOMXPath($document, false);
+        $xpath->registerNamespace('ds', Constants::NS_DS);
+        foreach ($this->nodes($xpath, '//ds:RSAKeyValue') as $key) {
+            foreach (['string(ds:Modulus)' => self::MAX_RSA_MODULUS_CHARS, 'string(ds:Exponent)' => self::MAX_RSA_EXPONENT_CHARS] as $expression => $limit) {
+                $value = (string) $xpath->evaluate($expression, $key);
+                if (strlen($value) > $limit && $this->isInKeyInfo($key) && strlen((string) preg_replace('/\s+/', '', $value)) > $limit) {
+                    throw new SamlFailure(SamlFailure::SIGNATURE, 'The SAMLResponse carries an oversized inline RSA key value.');
+                }
             }
         }
+    }
+
+    /**
+     * Whether the element is under a `ds:KeyInfo`. One nested deeper than {@see self::MAX_DEPTH} counts as one.
+     */
+    private function isInKeyInfo(DOMNode $key): bool
+    {
+        $ancestor = $key->parentNode;
+        for ($depth = 0; $ancestor instanceof DOMElement && $depth < self::MAX_DEPTH; ++$depth) {
+            if ($ancestor->localName === 'KeyInfo' && $ancestor->namespaceURI === Constants::NS_DS) {
+                return true;
+            }
+            $ancestor = $ancestor->parentNode;
+        }
+
+        return $ancestor instanceof DOMElement;
     }
 
     /**

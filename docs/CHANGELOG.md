@@ -150,6 +150,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- SAML: checking a very large response could take very long. The time now follows the size of the response.
+
 ## [2.16.2] - 2026-12-30
 
 ### Fixed
