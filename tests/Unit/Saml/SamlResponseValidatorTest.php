@@ -26,7 +26,14 @@ use Symfony\Component\Clock\MockClock;
 
 use function base64_decode;
 use function base64_encode;
+use function hrtime;
+use function intdiv;
+use function min;
+use function preg_replace;
 use function str_repeat;
+use function strlen;
+
+use const PHP_INT_MAX;
 
 /**
  * 2.10.0: every check of a SAML response against fixtures signed at test time with throwaway keys.
@@ -328,6 +335,108 @@ final class SamlResponseValidatorTest extends TestCase
                 self::assertContains($failure->reason, [SamlFailure::MALFORMED, SamlFailure::SIGNATURE]);
             }
         }
+    }
+
+    /**
+     * An RSA key value counts under a `ds:KeyInfo` at any depth, and nowhere else; white space does not count.
+     */
+    public function testWhereAnInlineKeyValueCounts(): void
+    {
+        $huge     = str_repeat('A', SamlResponseValidator::MAX_RSA_MODULUS_CHARS + 1);
+        $keyValue = static fn (string $modulus): string => '<ds:RSAKeyValue><ds:Modulus>' . $modulus . '</ds:Modulus></ds:RSAKeyValue>';
+        $refused  = [SamlFailure::SIGNATURE, 'The SAMLResponse carries an oversized inline RSA key value.'];
+        $passed   = [SamlFailure::DECRYPTION, 'A CBC-encrypted assertion needs a signed Response.'];
+        $cases    = [
+            'under a KeyInfo'   => [$refused, '<ds:KeyInfo><a><ds:KeyValue>' . $keyValue($huge) . '</ds:KeyValue></a></ds:KeyInfo>'],
+            'the second one'    => [$refused, $keyValue($huge) . '<ds:KeyInfo>' . $keyValue('AQAB') . $keyValue($huge) . '</ds:KeyInfo>'],
+            'without a KeyInfo' => [$passed, '<ds:KeyInfo/><ds:Object>' . $keyValue($huge) . '</ds:Object>'],
+            'another KeyInfo'   => [$passed, '<KeyInfo>' . $keyValue($huge) . '</KeyInfo>'],
+            'white space'       => [$passed, '<ds:KeyInfo>' . $keyValue(str_repeat(" \n", 1000) . 'AQAB') . '</ds:KeyInfo>'],
+        ];
+        foreach ($cases as $case => [$expected, $content]) {
+            $failure = $this->refusalOf($this->unsignedCbcResponse($content));
+            self::assertSame($expected, [$failure->reason, $failure->getMessage()], $case);
+        }
+    }
+
+    /**
+     * The time of the checks before the library follows the size of the response: four times the elements, about four times
+     * the time.
+     *
+     * @param callable(int): string $content
+     */
+    #[DataProvider('largeResponses')]
+    public function testTheChecksOfALargeResponseScale(int $elements, callable $content, bool $rootDeclaration = true): void
+    {
+        $times = [];
+        foreach ([$elements, 4 * $elements] as $count) {
+            $response = $this->unsignedCbcResponse($content($count), $rootDeclaration);
+            self::assertLessThanOrEqual(SamlResponseValidator::MAX_RESPONSE_BYTES, strlen($response));
+            $best = PHP_INT_MAX;
+            for ($run = 0; $run < 3; ++$run) {
+                $start   = hrtime(true);
+                $failure = $this->refusalOf($response);
+                $best    = min($best, hrtime(true) - $start);
+                self::assertSame('A CBC-encrypted assertion needs a signed Response.', $failure->getMessage());
+            }
+            $times[] = $best;
+        }
+
+        self::assertLessThan(10.0, $times[1] / $times[0]);
+    }
+
+    /**
+     * @return iterable<string, array{0: int, 1: callable(int): string, 2?: bool}>
+     */
+    public static function largeResponses(): iterable
+    {
+        yield 'nested elements' => [4000, static fn (int $count): string => str_repeat('<ds:KeyInfo>', 50) . str_repeat('<ds:RSAKeyValue/>', $count) . str_repeat('</ds:KeyInfo>', 50)];
+        // The prefix is not declared on the root element: libxml2 evaluates an expression in another way then.
+        yield 'nested elements, declared below the root' => [4000, static fn (int $count): string => '<x xmlns="' . Constants::NS_DS . '">' . str_repeat('<KeyInfo>', 50) . str_repeat('<RSAKeyValue/>', $count) . str_repeat('</KeyInfo>', 50) . '</x>', false];
+        yield 'namespace declarations' => [500, static function (int $count): string {
+            $declarations = '';
+            for ($i = 0; $i < intdiv($count, 5); ++$i) {
+                $declarations .= ' xmlns:n' . $i . '="u"';
+            }
+
+            return '<ds:KeyInfo' . $declarations . '>' . str_repeat('<ds:RSAKeyValue/>', $count) . '</ds:KeyInfo>';
+        }];
+    }
+
+    /**
+     * An encrypted assertion (CBC) in a response that gives `ds` another meaning is refused before anything is decrypted,
+     * also when the response carries a signature under another prefix.
+     */
+    public function testCbcEncryptionIsRefusedWhenThePrefixOfTheSignatureMeansSomethingElse(): void
+    {
+        $builder                        = $this->builder();
+        $builder->encryptForCertificate = SamlKeys::pair('sp')['cert'];
+        $builder->encryptionAlgorithm   = XMLSecurityKey::AES256_CBC;
+        $signature                      = '<d:Signature xmlns:d="' . Constants::NS_DS . '"><d:SignedInfo><d:SignatureMethod Algorithm="' . XMLSecurityKey::RSA_SHA256 . '"/></d:SignedInfo><d:SignatureValue>AAAA</d:SignatureValue></d:Signature>';
+        $response                       = (string) preg_replace('/<samlp:Response ([^>]*)>/', '<samlp:Response xmlns:ds="urn:example:x" $1>' . $signature, (string) base64_decode($builder->build(), true), 1);
+        self::assertStringContainsString($signature, $response);
+
+        $failure = $this->refusalOf(base64_encode($response));
+        self::assertSame([SamlFailure::DECRYPTION, 'A CBC-encrypted assertion needs a signed Response.'], [$failure->reason, $failure->getMessage()]);
+    }
+
+    /**
+     * A response that the last check before the library refuses, when no earlier one does.
+     */
+    private function unsignedCbcResponse(string $content, bool $rootDeclaration = true): string
+    {
+        return base64_encode('<samlp:Response xmlns:samlp="' . Constants::NS_SAMLP . '" xmlns:saml="' . Constants::NS_SAML . '"' . ($rootDeclaration ? ' xmlns:ds="' . Constants::NS_DS . '"' : '') . ' xmlns:xenc="' . Constants::NS_XENC . '">' . $content
+            . '<saml:EncryptedAssertion><xenc:EncryptedData><xenc:EncryptionMethod Algorithm="' . XMLSecurityKey::AES256_CBC . '"/></xenc:EncryptedData></saml:EncryptedAssertion></samlp:Response>');
+    }
+
+    private function refusalOf(string $response): SamlFailure
+    {
+        try {
+            $this->validator()->validate(SamlProviders::acme(), $response, '_request-1', self::ACS, self::ENTITY, 60);
+        } catch (SamlFailure $failure) {
+            return $failure;
+        }
+        self::fail('The response was accepted.');
     }
 
     private function validator(): SamlResponseValidator
