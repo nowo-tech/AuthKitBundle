@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-// onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3), which needs PHP 8.3: PHP 8.2 installs without it.
+// onelogin/php-saml 4.7 (xmlseclibs 5) needs PHP 8.3: PHP 8.2 installs without it.
 #[RequiresPhp('>= 8.3')]
 #[CoversClass(SamlServerContext::class)]
 #[BackupGlobals(true)]

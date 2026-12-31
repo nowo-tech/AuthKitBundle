@@ -139,7 +139,7 @@ qa: ensure-up
 	@$(COMPOSE) exec -T $(SERVICE_PHP) composer qa
 
 composer-sync: ensure-up
-	@$(COMPOSE) exec -T $(SERVICE_PHP) sh .scripts/validate-composer.sh
+	@$(COMPOSE) exec -T $(SERVICE_PHP) composer validate --strict
 	@$(COMPOSE) exec -T $(SERVICE_PHP) composer update --no-interaction
 
 
@@ -203,7 +203,7 @@ update: ensure-up
 	@$(COMPOSE) exec -T $(SERVICE_PHP) composer update
 
 validate: ensure-up
-	@$(COMPOSE) exec -T $(SERVICE_PHP) sh .scripts/validate-composer.sh
+	@$(COMPOSE) exec -T $(SERVICE_PHP) composer validate --strict
 
 # REQ-MAKE-008: update-deps (REQ-MAKE-008)
 BUNDLE_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))

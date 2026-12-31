@@ -127,8 +127,7 @@ jobs:
           coverage: ${{ matrix.php == '8.6' && 'none' || 'pcov' }}
           tools: composer:v2
 
-      # composer validate --strict, minus the warning of the temporary onelogin/php-saml fork pin (commit reference).
-      - run: sh .scripts/validate-composer.sh
+      - run: composer validate --strict
         if: env.HEAVY == 'true'
 
       # The nowo-tech packages this bundle requires cap PHP below 8.6 until their next releases: the PHP 8.6 cell
@@ -142,8 +141,8 @@ jobs:
         run: |
           # REQ-SF-002: pin every symfony/* package of composer.json to the cell's minor, so a "7.4" cell
           # cannot float to 8.x through caret ranges.
-          # onelogin/php-saml comes from the nowo-tech fork (xmlseclibs 5.0.3, PHP >= 8.3) until onelogin ships
-          # xmlseclibs-5 support: the PHP 8.2 cell installs without it and skips the SAML tests (RequiresPhp).
+          # onelogin/php-saml 4.7 (xmlseclibs 5) needs PHP >= 8.3: the PHP 8.2 cell installs without it and skips the
+          # SAML tests (RequiresPhp).
           if [ '${{ matrix.php }}' = '8.2' ]; then composer remove --dev onelogin/php-saml --no-update --no-interaction; fi
           CONSTRAINT='${{ matrix.symfony }}.*'
           PACKAGES=$(jq -r --arg c "$CONSTRAINT" '(.require + ."require-dev") | keys[] | select(startswith("symfony/") and (startswith("symfony/polyfill-") | not)) | . + ":" + $c' composer.json)

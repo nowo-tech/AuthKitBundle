@@ -31,13 +31,13 @@ Contract: [specs/011-saml-sp/spec.md](../specs/011-saml-sp/spec.md).
 ## Install
 
 ```bash
-composer require onelogin/php-saml:^4.6 symfony/lock
+composer require onelogin/php-saml:^4.7 symfony/lock
 ```
 
-Every onelogin/php-saml release so far requires `robrichards/xmlseclibs` 4.0.x, which carries security advisories
-that Composer refuses to install by default. Until onelogin ships xmlseclibs-5 support, AuthKit's own tests use the
-nowo-tech fork (`dev-xmlseclibs-5`, xmlseclibs 5.0.3, PHP 8.3+) through a VCS repository; a host can do the same
-(`"onelogin/php-saml": "dev-xmlseclibs-5#93c646c74eda726236382207c5f19c463237769f as 4.6.1"`). This is temporary: go back to a onelogin release once it exists.
+Use onelogin/php-saml 4.7 or later (PHP 8.3+): it requires `robrichards/xmlseclibs` 5.0.3. The 4.6 release still works
+with AuthKit but requires xmlseclibs 4.x, which carries a security advisory (GHSA-c6f7-963g-57x7) and which Composer
+refuses to install by default. A host that used the nowo-tech fork (`dev-xmlseclibs-5`) goes back to the onelogin
+release: remove the VCS repository and require `^4.7`.
 
 The library is optional for the bundle and required by the feature: a container with a profile that sets
 `saml.mode: enabled` fails to build without it, without symfony/lock (`lock.factory`), or, outside the `test`
