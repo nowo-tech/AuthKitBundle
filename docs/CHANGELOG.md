@@ -150,6 +150,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Development
+
+- The SAML tests use the onelogin release of `onelogin/php-saml` again (`^4.7`, `robrichards/xmlseclibs` 5.0.3) instead of
+  the nowo-tech fork; `.scripts/validate-composer.sh` is gone. PHP 8.2 still skips them. See [SAML.md](SAML.md#install).
+
 ## [2.16.2] - 2026-12-30
 
 ### Fixed
