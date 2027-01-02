@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
 use InvalidArgumentException;
 use OpenSSLAsymmetricKey;
+use SensitiveParameter;
 
 use function base64_decode;
 use function chunk_split;
@@ -66,7 +67,7 @@ final class ApplePrivateKey
     /**
      * @throws InvalidArgumentException when the value is not a PEM (or a bare base64 body) of a private key
      */
-    public static function normalise(string $value): string
+    public static function normalise(#[SensitiveParameter] string $value): string
     {
         if (strlen($value) > self::MAX_LENGTH) {
             throw new InvalidArgumentException(self::ERROR_LENGTH);
@@ -111,7 +112,7 @@ final class ApplePrivateKey
      *
      * @throws InvalidArgumentException when the value is not the PEM of a P-256 private key
      */
-    public static function load(string $value): OpenSSLAsymmetricKey
+    public static function load(#[SensitiveParameter] string $value): OpenSSLAsymmetricKey
     {
         $key     = @openssl_pkey_get_private(self::normalise($value));
         $details = $key === false ? false : openssl_pkey_get_details($key);
@@ -135,7 +136,7 @@ final class ApplePrivateKey
      * For save-time validation (a form constraint, a seeder): why the value is refused, or null when it is a P-256
      * private key AuthKit can sign with. The message never carries the key.
      */
-    public static function error(string $value): ?string
+    public static function error(#[SensitiveParameter] string $value): ?string
     {
         try {
             self::load($value);

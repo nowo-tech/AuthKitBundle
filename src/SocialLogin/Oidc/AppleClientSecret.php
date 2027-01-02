@@ -6,6 +6,7 @@ namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
 use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
+use SensitiveParameter;
 
 use function is_string;
 use function json_encode;
@@ -38,7 +39,7 @@ final class AppleClientSecret
     /**
      * @throws OidcException when the stored key is not a P-256 private key
      */
-    public function generate(string $teamId, string $keyId, string $clientId, string $privateKeyPem): string
+    public function generate(string $teamId, string $keyId, string $clientId, #[SensitiveParameter] string $privateKeyPem): string
     {
         try {
             $key = ApplePrivateKey::load($privateKeyPem);
