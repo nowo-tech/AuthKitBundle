@@ -4,20 +4,16 @@ declare(strict_types=1);
 
 namespace Nowo\AuthKitBundle\SocialLogin\Oidc;
 
+use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 
-use function is_array;
 use function is_string;
 use function json_encode;
-use function openssl_error_string;
-use function openssl_pkey_get_details;
-use function openssl_pkey_get_private;
 use function openssl_sign;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 use const OPENSSL_ALGO_SHA256;
-use const OPENSSL_KEYTYPE_EC;
 
 /**
  * Sign in with Apple's client secret (2.3.0): a short-lived ES256 JWT signed with the team's private key (the `.p8`
@@ -26,6 +22,9 @@ use const OPENSSL_KEYTYPE_EC;
  * Header `{alg: ES256, kid: <key_id>}`; claims `iss` = team id, `iat` = now, `exp` = now + 5 minutes (Apple allows up to
  * six months; a fresh one per token request keeps a leaked one short-lived), `aud` = https://appleid.apple.com,
  * `sub` = the Services ID (client id). Built per call; nothing is kept. The key never reaches a message or a log.
+ *
+ * 2.16.4: the stored key goes through {@see ApplePrivateKey::normalise()} first, so a PEM whose line breaks a form
+ * field dropped or mangled still signs.
  */
 final class AppleClientSecret
 {
@@ -41,19 +40,11 @@ final class AppleClientSecret
      */
     public function generate(string $teamId, string $keyId, string $clientId, string $privateKeyPem): string
     {
-        $key     = @openssl_pkey_get_private($privateKeyPem);
-        $details = $key === false ? false : openssl_pkey_get_details($key);
-        // Drain OpenSSL's error queue so nothing about the key surfaces in a later, unrelated error.
-        while (openssl_error_string() !== false) {
-        }
-        $curve = null;
-        if (is_array($details) && $details['type'] === OPENSSL_KEYTYPE_EC) {
-            /** @var array{curve_name?: string} $ec */
-            $ec    = $details['ec'];
-            $curve = $ec['curve_name'] ?? null;
-        }
-        if ($key === false || $curve !== 'prime256v1') {
-            throw new OidcException(OidcException::REASON_CLIENT_SECRET, 'the Apple client secret must be the PEM of the P-256 private key (.p8) of the Sign in with Apple key.');
+        try {
+            $key = ApplePrivateKey::load($privateKeyPem);
+        } catch (InvalidArgumentException $e) {
+            // The previous exception carries the precise, fixed reason (never the key).
+            throw new OidcException(OidcException::REASON_CLIENT_SECRET, 'the Apple client secret must be the PEM of the P-256 private key (.p8) of the Sign in with Apple key.', $e);
         }
 
         $now     = $this->clock->now()->getTimestamp();
