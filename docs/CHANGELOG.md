@@ -151,6 +151,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ApplePrivateKey` (Sign in with Apple): public helper with `normalise()` (the clean PEM of a pasted `.p8` key),
+  `load()` (the P-256 key) and `error()` (why a value is refused, or null), for hosts that validate and store the key.
+
+### Fixed
+
+- Sign in with Apple: a `.p8` key whose line breaks were lost on the way in (pasted into a one-line field, spaces,
+  `\r\n` or literal `\n` instead of line feeds) failed to sign the client secret. The key is now rebuilt as a clean
+  PEM before it is used, and a bare base64 body without the BEGIN / END lines is accepted too. New
+  `ApplePrivateKey::error()` returns a clear message (never the key) for hosts to show as a form error when the key
+  still cannot be used, and `ApplePrivateKey::normalise()` gives the clean PEM to store. A value that is not a PEM
+  key (for example a `file://` path) is now refused: paste the key itself.
+
 ## [2.16.3] - 2026-12-31
 
 ### Fixed
