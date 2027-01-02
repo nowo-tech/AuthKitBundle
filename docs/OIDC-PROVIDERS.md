@@ -118,6 +118,12 @@ GitLab's ID token carries `email_verified`.
 - The client secret Apple expects is a short-lived **ES256 JWT** the bundle signs with that key for each token request
   (`iss` = team id, `sub` = Services ID, `aud` = `https://appleid.apple.com`, 5 minutes). The `.p8` never leaves the
   server and never reaches a log or an exception message.
+- A key typed or pasted into a form (2.16.4) may lose its line breaks. The bundle rebuilds the PEM before it signs,
+  so a key on one line, with spaces, `\r\n` or literal `\n` instead of line feeds, or only the base64 body (no
+  BEGIN / END lines) still works. On save, check the value with
+  `Nowo\AuthKitBundle\SocialLogin\Oidc\ApplePrivateKey::error($pasted)` (null when usable, else a message without
+  the key, for a form error) and store `ApplePrivateKey::normalise($pasted)`. Encrypted keys and other PEM kinds are
+  refused; the value may be at most 4096 bytes.
 - Apple answers with `response_mode=form_post`, a **cross-site POST**. The session cookie (SameSite=Lax by default,
   or Strict) is not sent with it, so the bundle does not touch the session there: it answers a small page whose form
   posts the same fields again from your own origin (automatically with `js/nowo-auth-kit-form-post.js`, or with the

@@ -151,6 +151,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Sign in with Apple: a `.p8` key whose line breaks were lost on the way in (pasted into a one-line field, spaces,
+  `\r\n` or literal `\n` instead of line feeds) failed to sign the client secret. The key is now rebuilt as a clean
+  PEM before it is used, and a bare base64 body without the BEGIN / END lines is accepted too. New
+  `ApplePrivateKey::error()` returns a clear message (never the key) for hosts to show as a form error when the key
+  still cannot be used, and `ApplePrivateKey::normalise()` gives the clean PEM to store.
+
 ## [2.16.3] - 2026-12-31
 
 ### Fixed
